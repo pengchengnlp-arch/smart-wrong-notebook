@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 import "./globals.css";
 import { Providers } from "@/components/providers";
 import { getAppTimeZone, getQuestionNumbering } from "@/lib/config";
+import { BROWSER_COMPAT_SCRIPT } from "@/lib/browser-compat";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 
 export const dynamic = 'force-dynamic';
@@ -56,6 +57,9 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning>
       <head>
         <title>AI智能错题本</title>
+        {/* 旧 WebView 内核补齐 Promise.withResolvers 等新 API，必须先于页面代码执行；
+            Next 自带的 polyfill 以 nomodule 注入，支持 ES Module 的浏览器一律跳过 */}
+        <script dangerouslySetInnerHTML={{ __html: BROWSER_COMPAT_SCRIPT }} />
         {/* 首屏绘制前按本地缓存的主题偏好设置 dark 类，避免深色模式下先闪现浅色页面 */}
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
