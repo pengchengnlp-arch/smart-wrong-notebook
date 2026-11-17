@@ -24,6 +24,10 @@ export function aiAccountExtensionPath(value = process.env.AI_ACCOUNT_EXTENSION)
 }
 
 const nextConfig: NextConfig = {
+  experimental: {
+    // Next.js 官方安全升级通道（next upgrade --agent=security）标记
+    agentUpgrade: 'security',
+  },
   output: 'standalone',
   // dev 服务器会经多种来源访问（本机、局域网 IP、反向代理域名），
   // Next 15.2+ 默认拦截跨来源的 dev 资源请求（/_next/hmr 等），不加白名单会导致页面无法水合
