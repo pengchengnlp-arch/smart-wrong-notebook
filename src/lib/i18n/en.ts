@@ -937,6 +937,16 @@ export const en = {
                     body: "New Volcengine accounts get a free inference quota for each model (500,000 tokens per model, per Volcengine's docs). Turn on worry-free trial mode under Activation Management in the Ark console: calls only use the free quota and pause when it is nearly used up, so you are never charged. To keep going afterwards, verify your identity and switch to the regular Volcengine channel.",
                 },
                 qwenBaseUrlHint: "The default is the Alibaba Cloud Model Studio Token Plan endpoint (recommended; keys start with sk-sp-). For a pay-as-you-go key, enter https://dashscope.aliyuncs.com/compatible-mode/v1.",
+                siliconflowBaseUrlHint: "The default is the free THUDM/GLM-Z1-9B-0414 (text input only). Free chat models do not accept images; for question recognition use a paid vision model under the same key (check the model list) or route image recognition to another channel under Channel routing. For the international site, enter https://api.siliconflow.com/v1.",
+                siliconflowFree: {
+                    title: "Free models",
+                    body: "The SiliconFlow China site makes some chat models free (currently THUDM/GLM-Z1-9B-0414, THUDM/GLM-4-9B-0414 and Qwen/Qwen3-8B among others), available after identity verification with a fixed rate limit. Free chat models take text only: image recognition needs a paid vision model or another channel. Check the official pricing page for the current free list.",
+                },
+                siliconflowGlobalBaseUrlHint: "The international endpoint is fixed at https://api.siliconflow.com/v1 (not the China site's api.siliconflow.cn). The default Qwen/Qwen2.5-VL-7B-Instruct accepts images at about $0.05 per million input tokens, payable from the new-user credit. API keys, accounts and credits do not carry over between the two sites.",
+                siliconflowGlobalFree: {
+                    title: "New-user credit",
+                    body: "New users on the SiliconFlow international site get a $1 trial credit, deducted at live prices; the international site has no permanently free chat models. The default Qwen/Qwen2.5-VL-7B-Instruct is inexpensive and accepts images, so $1 covers roughly 20 million input tokens (output billed separately). Top up when the credit runs out; for permanently free text models, use the SiliconFlow China channel instead.",
+                },
                 minimaxCode: {
                     title: "MiniMax Code account",
                     intro: "Sign in to your MiniMax Code account in the browser. The app uses this login to call MiniMax Code models, so no API key is needed.",
@@ -961,6 +971,11 @@ export const en = {
                     loginFailed: "Sign-in failed",
                     model: "Model",
                     modelHint: "Defaults to MiniMax-M3.1-Flash. Pick one from the list or type a model name.",
+                    globalTitle: "MiniMax Code international account",
+                    globalIntro: "Sign in to a MiniMax Code international account in the browser. The app uses this login to call the international site's models, so no API key is needed.",
+                    globalRisk: "This channel uses the sign-in of the MiniMax Code desktop client rather than an official open API, and MiniMax may change or restrict it at any time. Sign-ins for the international and China sites do not work on each other's hosts.",
+                    globalNetworkHint: "The international endpoint is https://agent.minimax.io. Requests from mainland China are redirected to the China site (agent.minimaxi.com), where the international sign-in does not work; let the server reach it through an overseas network or proxy.",
+                    globalModelHint: "Defaults to MiniMax-M3.1-Flash (accepts images and uses the account's free credits). Pick one from the list or type a model name.",
                     checkinToday: "Today's check-in",
                     checkinAuto: "Checked in automatically today at {time} (+{points} credits, day {days} in a row)",
                     checkinDone: "Checked in today (+{points} credits, day {days} in a row)",
