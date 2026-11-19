@@ -50,3 +50,77 @@ test('做错的题按计划出现在今日复习中，首页显示待复习数�
         expect((await page.request.delete(`/api/notebooks/${notebook.id}`)).ok()).toBeTruthy();
     }
 });
+
+test('复习抽题：按条件抽题并在会话中逐题作答', async ({ page }) => {
+    test.setTimeout(90000);
+    await login(page);
+
+    const stamp = Date.now();
+    const notebookRes = await page.request.post('/api/notebooks', {
+        data: { name: `复习抽题-${stamp}`, stage: 'junior_high', subjectKey: 'chemistry' },
+    });
+    expect(notebookRes.ok()).toBeTruthy();
+    const notebook = await notebookRes.json();
+    // 题干差异足够大，避免触发重复题检测（重复题不会新建记录）
+    const specs = [
+        { text: `写出水的化学式（复习抽题 ${stamp}）`, answer: 'H2O', stars: 1, result: 'wrong' },
+        { text: `碳在氧气中充分燃烧会生成什么（复习抽题 ${stamp}）？`, answer: 'CO2', stars: 2, result: 'correct' },
+        { text: `计算 12 与 30 的最大公约数（复习抽题 ${stamp}）`, answer: '6', stars: null, result: null },
+    ];
+    const items: { id: string }[] = [];
+    try {
+        for (const spec of specs) {
+            const itemRes = await page.request.post('/api/error-items', {
+                data: { subjectId: notebook.id, questionText: spec.text, answerText: spec.answer },
+            });
+            expect(itemRes.ok()).toBeTruthy();
+            const item = await itemRes.json();
+            expect(item.duplicate).not.toBe(true);
+            items.push(item);
+            if (spec.stars !== null) {
+                expect((await page.request.put(`/api/error-items/${item.id}`, { data: { difficultyStars: spec.stars } })).ok()).toBeTruthy();
+            }
+            if (spec.result) {
+                expect((await page.request.post('/api/practice/record', {
+                    data: { errorItemId: item.id, result: spec.result, source: 'manual' },
+                })).ok()).toBeTruthy();
+            }
+        }
+
+        // 没有到期错题时也能主动抽题
+        await page.goto('/review');
+        const drawButton = page.getByRole('button', { name: '复习抽题' });
+        await expect(drawButton).toBeVisible({ timeout: 15000 });
+        await drawButton.click();
+
+        const drawer = page.getByRole('dialog');
+        await expect(drawer.getByRole('heading', { name: '复习试题' })).toBeVisible();
+        await expect(drawer.getByLabel('题目序号')).toBeVisible();
+        await expect(drawer.getByText('已复习', { exact: true })).toBeVisible();
+        await expect(drawer.getByText('上次作答结果')).toBeVisible();
+
+        const notebookCheckbox = drawer.locator('label').filter({ hasText: notebook.name }).getByRole('checkbox');
+        if (!(await notebookCheckbox.isChecked())) await notebookCheckbox.click();
+        await drawer.locator('#review-count').fill('3');
+        await drawer.getByRole('button', { name: '开始复习' }).click();
+
+        // 抽到的题按题目序号升序，会话逐题作答
+        await expect(page.getByText('顺序复习', { exact: true })).toBeVisible({ timeout: 15000 });
+        await expect(page.getByText('第 1 / 3 题')).toBeVisible();
+        await page.getByRole('button', { name: '查看答案与解析' }).click();
+        await expect(page.getByText('参考答案').first()).toBeVisible();
+        await page.getByRole('button', { name: '做对了' }).click();
+        await expect(page.getByText('第 2 / 3 题')).toBeVisible();
+        await page.getByRole('button', { name: '跳过本题' }).click();
+        await expect(page.getByText('第 3 / 3 题')).toBeVisible();
+        await page.getByRole('button', { name: '跳过本题' }).click();
+        await expect(page.getByText('本轮复习完成')).toBeVisible();
+        await page.getByRole('button', { name: '返回复习列表' }).last().click();
+        await expect(page.getByRole('button', { name: '复习抽题' })).toBeVisible();
+    } finally {
+        for (const item of items) {
+            expect((await page.request.delete(`/api/error-items/${item.id}/delete`)).ok()).toBeTruthy();
+        }
+        expect((await page.request.delete(`/api/notebooks/${notebook.id}`)).ok()).toBeTruthy();
+    }
+});

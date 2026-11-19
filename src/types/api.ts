@@ -23,6 +23,19 @@ export interface DueReviewItem extends ErrorItem {
     nextReviewAt: string;
 }
 
+/** 复习抽题返回的题目：顺序复习会话显示与记录所需的字段 */
+export type ReviewQuestionItem = Pick<ErrorItem,
+    'id' | 'shortId' | 'seqNo' | 'subjectId' | 'questionText' | 'answerText' | 'analysis' |
+    'originalImageUrl' | 'figureSvg' | 'figureImage' | 'figureSource' | 'figureScale' | 'figureAlign' |
+    'hasFigure' | 'questionType' | 'difficultyStars'>;
+
+/** POST /api/review/draw 的返回：抽到的题目与符合条件的题目总数 */
+export interface ReviewDrawResponse {
+    items: ReviewQuestionItem[];
+    candidateCount: number;
+    requestedCount: number;
+}
+
 export interface Tag {
     id: string;
     name: string;

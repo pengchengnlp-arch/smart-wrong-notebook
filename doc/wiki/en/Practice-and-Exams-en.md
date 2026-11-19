@@ -32,7 +32,7 @@ Mastery probability is estimated from the actual answer history linked to the or
 - Notebooks can be filtered by these three statuses; the "not mastered" scope of random exam papers covers both to review and reviewing.
 - Without usable answer records, the mastery probability is empty.
 - Evaluation runs in the background, so after recording results you may need to wait or refresh to see the update.
-- In **Review in order**, marking a question right sets its mastery probability to 100% and its status to Mastered immediately; a wrong answer is re-evaluated from the answer history.
+- In **Draw review questions**, marking a question right sets its mastery probability to 100% and its status to Mastered immediately; a wrong answer is re-evaluated from the answer history.
 
 Mastery probability helps plan reviews. It does not guarantee the student understands the question and is not an exam score.
 
@@ -43,10 +43,10 @@ Mastery probability helps plan reviews. It does not guarantee the student unders
 The **Review** page in the navigation lists questions due today, and the home page shows how many are due. On phones, reach it from the **Review** quick entry at the top of the Practice page or the "due today" tile on the home page; the bottom **Practice** button stays highlighted while reviewing.
 
 - Reviews follow intervals of 1, 2, 4, 7, 15 and 30 days: the first review is the day after adding a question; each correct answer moves it to the next interval, and a wrong answer starts over.
-- Intervals count from the most recent answer, whether from similar-question practice, sequential review, manual entry, exams or duplicate imports; "not attempted" records do not change the schedule.
+- Intervals count from the most recent answer, whether from similar-question practice, drawn review questions, manual entry, exams or duplicate imports; "not attempted" records do not change the schedule.
 - After 6 correct answers in a row the question is no longer scheduled. Dates follow the application time zone, and the earliest due questions come first.
 - Open a card for details, or click **Practice** to practice right away; after you record a result the question leaves the list until its next interval.
-- **Review in order** walks through the questions due today one by one: show the question, reveal the answer and analysis, then mark it right (marked as mastered) or wrong (enter the mistake reason, saved in the question's practice history). A recorded question advances automatically to the next; when finished you return to the list. The list has paging at both the top and bottom, and the current page is kept in the URL as `?page=`.
+- **Draw review questions** opens a right-side drawer filtering by notebook, question number, knowledge point, paper level, question type, scope (not mastered / mastered / all), reviewed status, question count, star difficulty and last answer result. Question numbers accept serial numbers, ranges (such as 1000-1010) and 6-character IDs separated by commas; reviewed means the question has at least one recorded answer (similar practice, exam or manual entry). Drawn questions are not limited to those due today and are answered one by one in ascending question-number order: show the question, reveal the answer and analysis, then mark it right (marked as mastered) or wrong (enter the mistake reason, saved in the question's practice history). A recorded question advances automatically to the next; when finished you return to the list. The list has paging at both the top and bottom, and the current page is kept in the URL as `?page=`.
 
 ## Generate an exam paper
 

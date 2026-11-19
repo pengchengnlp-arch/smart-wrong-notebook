@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, CalendarCheck, ListOrdered, Loader2, RefreshCw } from "lucide-react";
 import { ErrorItemCard } from "@/components/error-list/error-item-card";
+import { ReviewDrawDrawer } from "@/components/review/review-draw-drawer";
 import { ReviewSession } from "@/components/review/review-session";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -18,7 +19,7 @@ import { formatDateTime, getDayRange } from "@/lib/date-time";
 import { frontendLogger } from "@/lib/frontend-logger";
 import { usePageTitle } from "@/lib/page-title";
 import { REVIEW_INTERVALS } from "@/lib/review-schedule";
-import type { DueReviewItem, PaginatedResponse } from "@/types/api";
+import type { DueReviewItem, PaginatedResponse, ReviewQuestionItem } from "@/types/api";
 
 /** 页码保存在 ?page= 中，翻页后返回或刷新仍停留在当前页 */
 function parsePage(value: string | null): number {
@@ -35,7 +36,9 @@ function ReviewContent() {
     const searchParams = useSearchParams();
     const page = parsePage(searchParams.get("page"));
     const [data, setData] = useState<PaginatedResponse<DueReviewItem> | null>(null);
-    const [sessionActive, setSessionActive] = useState(false);
+    /** 抽到的复习题目；非空时进入顺序作答会话 */
+    const [sessionItems, setSessionItems] = useState<ReviewQuestionItem[] | null>(null);
+    const [drawOpen, setDrawOpen] = useState(false);
 
     const fetchDue = useCallback(async (targetPage: number) => {
         try {
@@ -60,8 +63,14 @@ function ReviewContent() {
 
     // 结束顺序复习后刷新当前页，掌握状态与到期时间已由服务端更新
     const closeSession = () => {
-        setSessionActive(false);
+        setSessionItems(null);
         void fetchDue(page);
+    };
+
+    // 抽题成功：关闭抽屉并进入逐题作答
+    const startSession = (items: ReviewQuestionItem[]) => {
+        setDrawOpen(false);
+        setSessionItems(items);
     };
 
     const todayStart = getDayRange(new Date(), timeZone).start;
@@ -79,28 +88,32 @@ function ReviewContent() {
             <PageHeader
                 title={t.review.title}
                 description={t.review.desc}
-                actions={hasDue && (
+                actions={(
                     <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded-full bg-primary/10 px-3 py-1 text-sm font-medium text-primary">
-                            {t.review.dueCount.replace("{count}", String(data.total))}
-                        </span>
-                        {sessionActive ? (
+                        {hasDue && (
+                            <span className="rounded-full bg-primary/10 px-3 py-1 text-sm font-medium text-primary">
+                                {t.review.dueCount.replace("{count}", String(data.total))}
+                            </span>
+                        )}
+                        {sessionItems ? (
                             <Button variant="outline" size="sm" onClick={closeSession}>
                                 <ArrowLeft className="mr-1.5 h-3.5 w-3.5" />
                                 {t.review.sessionBack}
                             </Button>
                         ) : (
-                            <Button size="sm" onClick={() => setSessionActive(true)}>
+                            <Button size="sm" onClick={() => setDrawOpen(true)}>
                                 <ListOrdered className="mr-1.5 h-3.5 w-3.5" />
-                                {t.review.sessionStart}
+                                {t.review.drawButton}
                             </Button>
                         )}
                     </div>
                 )}
             />
 
+            <ReviewDrawDrawer open={drawOpen} onOpenChange={setDrawOpen} onDrawn={startSession} />
+
             {/* 顶部页码：方便从当前页直接跳到其他页 */}
-            {!sessionActive && data && data.total > 0 && (
+            {!sessionItems && data && data.total > 0 && (
                 <Pagination
                     page={page}
                     totalPages={data.totalPages}
@@ -111,8 +124,8 @@ function ReviewContent() {
                 />
             )}
 
-            {sessionActive && hasDue ? (
-                <ReviewSession onClose={closeSession} />
+            {sessionItems ? (
+                <ReviewSession items={sessionItems} onClose={closeSession} />
             ) : (
                 <>
                     {!data && (

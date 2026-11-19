@@ -45,6 +45,8 @@ export interface ExamSelection {
     balanceByTag?: boolean;
     /** 原题直出模式要求题目必须有题干文字 */
     requireQuestionText?: boolean;
+    /** 是否只选有 6 位短 ID 的题（试卷记录来源短 ID，默认 true）；复习抽题不受此限制 */
+    requireShortId?: boolean;
     /** 选题来源 key，缺省为默认错题本来源（见 exam-sources.ts 的 DEFAULT_EXAM_SOURCE） */
     source?: string;
     /** 排除已选的原题 ID（A/B 卷平行组卷时避免两卷题目重复） */
@@ -56,7 +58,7 @@ export function buildSourceWhere(userId: string, selection: ExamSelection, maste
     const where: Prisma.ErrorItemWhereInput = {
         userId,
         subjectId: { in: selection.subjectIds },
-        shortId: { not: null },
+        ...(selection.requireShortId === false ? {} : { shortId: { not: null } }),
     };
     // 未掌握包括待复习和复习中
     if (selection.scope === 'unmastered') {
@@ -144,6 +146,15 @@ export function pickBalancedByTag<T extends { id: string; tags: { name: string }
     return picked;
 }
 
+/** 最近一次作答是否符合结果筛选（未作答的题不算答对或答错） */
+export function lastAttemptMatches(lastAttempt: { result: string | null; isCorrect: boolean | null } | null, lastResult: ExamLastResult): boolean {
+    if (lastResult === 'any') return true;
+    if (!lastAttempt) return false;
+    const correct = lastAttempt.result === 'correct' || lastAttempt.isCorrect === true;
+    const wrong = lastAttempt.result === 'wrong' || lastAttempt.isCorrect === false;
+    return lastResult === 'correct' ? correct : wrong;
+}
+
 /** 按抽题规则选取原题，练习次数为该题的全部举一反三记录数，同次数优先选未出现在已有试卷中的题 */
 export async function selectSourceItems(userId: string, selection: ExamSelection) {
     const where = buildSourceWhere(userId, selection, await getMasteryThreshold(userId));
@@ -178,12 +189,7 @@ export async function selectSourceItems(userId: string, selection: ExamSelection
     }
     const lastResult = selection.lastResult ?? 'any';
     if (lastResult !== 'any') {
-        items = items.filter((item) => {
-            if (!item.lastAttempt) return false;
-            const correct = item.lastAttempt.result === 'correct' || item.lastAttempt.isCorrect === true;
-            const wrong = item.lastAttempt.result === 'wrong' || item.lastAttempt.isCorrect === false;
-            return lastResult === 'correct' ? correct : wrong;
-        });
+        items = items.filter((item) => lastAttemptMatches(item.lastAttempt, lastResult));
     }
     const pickRule = selection.pickRule ?? DEFAULT_EXAM_PICK_RULE;
     const tagNames = selection.tagNames ?? [];

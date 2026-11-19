@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { CheckCircle, Eye, Loader2, SkipForward, XCircle } from "lucide-react";
 import { MarkdownRenderer } from "@/components/markdown-renderer";
 import { QuestionFigure } from "@/components/question-figure";
@@ -9,61 +9,30 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { apiClient } from "@/lib/api-client";
-import { DEFAULT_PAGE_SIZE } from "@/lib/constants/pagination";
 import { toast } from "@/lib/feedback";
 import { frontendLogger } from "@/lib/frontend-logger";
-import type { DueReviewItem, PaginatedResponse, PracticeResult } from "@/types/api";
+import type { PracticeResult, ReviewQuestionItem } from "@/types/api";
 
 interface ReviewSessionProps {
+    /** 复习抽题的结果，按题目序号升序 */
+    items: ReviewQuestionItem[];
     /** 结束顺序复习并回到列表 */
     onClose: () => void;
 }
 
 /**
- * 按顺序复习：逐题显示到期错题，用户对照答案后标记做对或做错。
+ * 按顺序复习：逐题显示抽到的错题，用户对照答案后标记做对或做错。
  * 做对直接标记为已掌握；做错要求填写错因，随作答记录保存。
  */
-export function ReviewSession({ onClose }: ReviewSessionProps) {
+export function ReviewSession({ items, onClose }: ReviewSessionProps) {
     const { t } = useLanguage();
-    const [items, setItems] = useState<DueReviewItem[] | null>(null);
-    const [loading, setLoading] = useState(true);
-    const [loadError, setLoadError] = useState<string | null>(null);
     const [index, setIndex] = useState(0);
     const [revealed, setRevealed] = useState(false);
     const [wrongMode, setWrongMode] = useState(false);
     const [reason, setReason] = useState("");
     const [saving, setSaving] = useState(false);
     const [saveError, setSaveError] = useState<string | null>(null);
-    const [completed, setCompleted] = useState(false);
-
-    // 顺序模式读取全部到期错题，跨分页保持最早到期的在前
-    const load = useCallback(async () => {
-        setLoading(true);
-        setLoadError(null);
-        try {
-            const all: DueReviewItem[] = [];
-            for (let page = 1; ; page += 1) {
-                const response = await apiClient.get<PaginatedResponse<DueReviewItem>>(
-                    `/api/review/due?page=${page}&pageSize=${DEFAULT_PAGE_SIZE}`,
-                );
-                all.push(...response.items);
-                if (response.items.length === 0 || page >= response.totalPages) break;
-            }
-            setItems(all);
-            setIndex(0);
-            setCompleted(all.length === 0);
-        } catch (error) {
-            frontendLogger.error('[ReviewSession]', 'Failed to load due reviews', { error });
-            setLoadError(t.review.sessionLoadFailed);
-        } finally {
-            setLoading(false);
-        }
-    }, [t.review.sessionLoadFailed]);
-
-    useEffect(() => {
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- 数据请求：进入顺序模式时加载全部到期错题
-        void load();
-    }, [load]);
+    const [completed, setCompleted] = useState(items.length === 0);
 
     const resetQuestion = () => {
         setRevealed(false);
@@ -74,12 +43,12 @@ export function ReviewSession({ onClose }: ReviewSessionProps) {
 
     const goNext = (currentIndex: number) => {
         resetQuestion();
-        if (!items || currentIndex + 1 >= items.length) setCompleted(true);
+        if (currentIndex + 1 >= items.length) setCompleted(true);
         else setIndex(currentIndex + 1);
     };
 
     const record = async (result: PracticeResult, mistakeAnalysis?: string) => {
-        const item = items?.[index];
+        const item = items[index];
         if (!item) return;
         setSaving(true);
         setSaveError(null);
@@ -100,26 +69,7 @@ export function ReviewSession({ onClose }: ReviewSessionProps) {
         }
     };
 
-    if (loading) {
-        return (
-            <div className="flex justify-center py-12">
-                <Loader2 className="h-7 w-7 animate-spin text-muted-foreground" />
-            </div>
-        );
-    }
-
-    if (loadError) {
-        return (
-            <Card className="border-destructive/30">
-                <CardContent className="pt-6 space-y-3 text-center">
-                    <p className="text-sm text-destructive">{loadError}</p>
-                    <Button variant="outline" onClick={() => void load()}>{t.review.sessionRetry}</Button>
-                </CardContent>
-            </Card>
-        );
-    }
-
-    if (!items || completed) {
+    if (completed || items.length === 0) {
         return (
             <Card className="border-green-500">
                 <CardContent className="pt-6 space-y-3 text-center">
@@ -148,7 +98,13 @@ export function ReviewSession({ onClose }: ReviewSessionProps) {
             <CardContent className="space-y-4">
                 <div className="space-y-2">
                     <MarkdownRenderer content={item.questionText} className="font-medium" />
-                    <QuestionFigure svg={item.figureSvg} scale={item.figureScale} align={item.figureAlign} />
+                    <QuestionFigure
+                        svg={item.figureSvg}
+                        image={item.figureImage}
+                        source={item.figureSource}
+                        scale={item.figureScale}
+                        align={item.figureAlign}
+                    />
                     {!item.questionText && item.originalImageUrl && (
                         <img
                             src={item.originalImageUrl}
