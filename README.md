@@ -156,8 +156,8 @@
 
 - **∑ LaTeX 公式**：题目、答案和解析中的公式用 KaTeX 显示，支持 `$…$`、`$$…$$`、`\(…\)`、`\[…\]`；编辑时可在「源代码 / 预览」之间切换。检测到公式语法错误时，详情页出现「修复 LaTeX」按钮，由 AI 只修复公式写法。
 - **📝 重新生成解答**：详情页「重新生成完整解答」由 AI 重新生成答案和解析（覆盖前二次确认），知识点和错因保持不变。
-- **🖼️ 题目配图**：识别时 AI 先定位配图，再把配图区域裁剪出来单独用 SVG 重绘（先逐项列出线段、箭头和标注再作图，生成后校验 SVG 是否合法），详情页、打印和试卷都使用 SVG 配图；有配图的错题可在详情页设置「配图显示比例」（10%～200%，默认 100%）与「配图显示位置」（居左/居中/居右，默认居中），含配图的试卷也支持按题逐个调整或全卷统一调整配图比例与显示位置，保存后同步用于显示和打印，并随备份恢复。拍照原图可在「查看原题图片」中核对，也可替换或补充上传。重绘配图时先打开原图框选配图区域，只把该区域交给 AI，避免整张照片中的小配图因分辨率不足而失真；也可旋转后再框选。
-- **🧩 配图原图**：识别时会同时保存裁剪出的原配图；化学结构式、复杂示意图等 AI 难以重绘准确的图形，可在详情页把配图来源切换为「原图」，与拍照原图完全一致；简单几何图继续用「AI 重绘」更清晰。原图随备份导出导入（第 17 版起），详情页、打印和试卷均按所选来源显示。
+- **🖼️ 题目配图**：识别时 AI 先定位配图，再把配图区域裁剪出来单独用 SVG 重绘（先逐项列出线段、箭头和标注再作图，生成后校验 SVG 是否合法）；有配图的错题可在详情页设置「配图显示比例」（10%～200%，默认 100%）与「配图显示位置」（居左/居中/居右，默认居中），含配图的试卷也支持按题逐个调整或全卷统一调整配图比例与显示位置，保存后同步用于显示和打印，并随备份恢复。拍照原图可在「查看原题图片」中核对，也可替换或补充上传。重绘配图时先打开原图框选配图区域，只把该区域交给 AI，避免整张照片中的小配图因分辨率不足而失真；也可旋转后再框选。
+- **🧩 配图原图**：识别时会同时保存裁剪出的原配图；化学结构式、复杂示意图等 AI 难以重绘准确的图形，可在详情页把配图来源切换为「原图」，与拍照原图完全一致；简单几何图继续用「AI 重绘」更清晰。试卷会保留来源错题的裁剪原配图，试卷详情和打印预览都可切换「原图 / AI 重绘」。错题原配图从备份第 17 版起保存，试卷的原图与来源快照从第 19 版起保存。
 - **⭐ 难度星级**：导入时由 AI 参考《高思学校竞赛数学导引》的星级标准评定 1~5 星（一二星为课本及校内拔高，三四星为常规奥数，五星为竞赛压轴），可手动修改；4 星及以上默认归入 B 卷。
 - **🏷️ 知识点标签**：错题本创建时选择学段（小学/初中/高中/大学）和学科（创建后不可修改），小学支持数学、英语、语文和科学；内置语文章节与知识点覆盖小学一年级至六年级及初高中，科学知识点来自导入的人教版课标体系，未导入时由 AI 自行命名。本错题本内的题目由 AI 从该学段、该学科的全部知识点中选择标签；大学没有内置课程知识点，由 AI 自行命名并保存为该错题本的标签，再次识别优先复用已有标签。支持自定义标签，单题或整本错题本可让 AI 重新识别知识点和难度。管理员可在「设置 → 用户管理 → 人教版课标知识点」上传 [cn-math-taxonomy](https://github.com/xiaoyang111222/cn-math-taxonomy) 的 [topics.json](https://raw.githubusercontent.com/xiaoyang111222/cn-math-taxonomy/HEAD/data/topics.json)，导入「人教版课标体系」（以数学为主，也包含语文、英语、科学、物理、化学、生物、历史、地理、道德与法治，约 3300 个知识点）；导入后创建错题本时可选择标签体系，与内置体系并存，创建后不可更改。
 
@@ -192,7 +192,7 @@
 - **📈 匿名遥测与使用协议**：管理员在初始化时同意[使用协议](doc/EULA.md)（飞牛OS 在安装向导中勾选），实例默认每 6 小时向错题本收集服务发送一批匿名的功能使用统计和错误指纹，不含用户或实例标识、IP、题目内容、AI 对话或错误原文；存量实例升级后默认不外发，管理员登录时可从提示横幅查看协议后开启。「设置 → 用户管理 → 隐私与遥测」可关闭外发、开启本地记录（只保存在本机，供排查问题）、改为自建收集服务，并查看本实例收集了什么；设置 `TELEMETRY_DISABLED=true` 强制全部关闭。协议升级后管理员需重新同意，期间暂停外发，普通用户不受影响。详见[隐私说明](doc/PRIVACY.md)与[设计](doc/TELEMETRY_DESIGN.md)。
 - **🐞 调试日志**：遇到问题时，管理员在「设置 → 用户管理」中打开调试模式，复现问题后导出调试日志（JSON）发给作者。调试模式下记录包括 debug 级别在内的全部服务端日志和前端错误，导出时自动去除 API Key、密码和令牌；日志只保存在内存中，24 小时后自动关闭，服务重启后清空。
 - **🔌 Openclaw 集成**：外部 Openclaw agent 可通过 `POST /api/openclaw/batch-upload` 批量上传题目图片，配置见[环境变量](#-环境变量)。
-- **🧩 MCP 服务**：外部 agent 可通过 MCP Streamable HTTP 端点 `POST /api/mcp` 读写错题本、错题、知识点与复习数据；配置 `MCP_API_KEY` 与 `MCP_USER_EMAIL` 后启用，工具与接入方式见 [MCP 服务](doc/wiki/MCP-Server.md)。
+- **🧩 MCP 服务**：外部 agent 可通过 MCP Streamable HTTP 端点 `POST /api/mcp` 查询错题本、错题、知识点和今日待复习题，也可创建错题本和带配图的错题；配置 `MCP_API_KEY` 与 `MCP_USER_EMAIL` 后启用，工具与接入方式见 [MCP 服务](doc/wiki/MCP-Server.md)。
 
 ## 🚀 快速开始
 
@@ -414,10 +414,11 @@ GeoGebra 的文字、不等式和标签参数按共用命令清单校验，重�
 | Ollama（本地） | 本机运行 [Ollama](https://ollama.com)，需支持图片输入的模型 | `http://localhost:11434/v1`（Docker 部署填宿主机地址） | `qwen3-vl:8b` |
 | Anthropic 及兼容接口 | [Claude Console](https://platform.claude.com/) | `https://api.anthropic.com`（不含 `/v1`） | `claude-sonnet-5-5` |
 | Azure OpenAI | Azure 门户 → OpenAI 资源 → 密钥和终结点 | 填写资源 Endpoint 和部署名称 | 部署名称 |
-| OpenAI 及兼容接口 | [OpenAI Platform](https://platform.openai.com/api-keys)，可添加多个配置并切换 | `https://api.openai.com/v1` | `gpt-6.1-sol` |
+| OpenAI 及兼容接口（Chat Completions） | [OpenAI Platform](https://platform.openai.com/api-keys)，可添加多个配置并切换 | `https://api.openai.com/v1` | `gpt-6.1-sol` |
+| OpenAI Responses API（通用） | [OpenAI Platform](https://platform.openai.com/api-keys) 或兼容网关的 API Key | `https://api.openai.com/v1` | `gpt-6.1-sol` |
 | Google Gemini | [Google AI Studio](https://aistudio.google.com/apikey) | 官方地址 | `gemini-2.5-flash`（推荐 `gemini-3.8-flash`） |
 
-> **兼容接口**：OpenAI 提供商可接入任何 OpenAI API 格式的第三方服务（如硅基流动），Anthropic 提供商可接入兼容 Messages API 的服务；把 Base URL 改为服务商地址，模型填写对应平台的完整模型 ID。推理模型返回的思考内容会被自动忽略。
+> **兼容接口**：在「设置 → AI 设置」中，Chat Completions 服务选择「OpenAI / Compatible」，Responses 服务选择「OpenAI Responses API（通用）」，Anthropic Messages 服务选择「Anthropic / Compatible」。Responses 渠道可把 Base URL 改为网关地址（如 `https://api.example.com/v1`），应用会拼接 `/responses`。模型填写对应服务的完整 ID；识图需要支持图片输入的模型。推理模型返回的思考内容会被自动忽略。
 
 > **本地 Ollama**：先在 Ollama 中拉取支持图片输入的模型（如 `ollama pull qwen3-vl:8b`），再在「设置 → AI 设置」选择 Ollama，模型留空即用默认值。应用在服务端发起调用，Docker 部署时 `localhost` 指向容器，Base URL 要填宿主机的局域网地址（如 `http://192.168.1.10:11434/v1`）；Ollama 默认只监听本机时，需设置 `OLLAMA_HOST=0.0.0.0` 允许局域网访问。模型越小识别越快，但准确率取决于所选模型的视觉能力。
 
@@ -532,7 +533,7 @@ GeoGebra 的文字、不等式和标签参数按共用命令清单校验，重�
 
 | 环境变量 | 描述 | 默认值 | 说明 |
 | :--- | :--- | :--- | :--- |
-| `AI_PROVIDER` | AI 提供商 | `minimax` | 可选 `minimax`、`minimax-code`、`minimax-code-global`、`glm`、`deepseek`、`kimi`、`qwen`、`stepfun`、`volcengine`、`volcengine-agent`、`volcengine-coding`、`volcengine-free`、`siliconflow`、`siliconflow-global`、`ollama`、`anthropic`、`azure`、`openai`、`gemini` |
+| `AI_PROVIDER` | AI 提供商 | `minimax` | 可选 `minimax`、`minimax-code`、`minimax-code-global`、`glm`、`deepseek`、`kimi`、`qwen`、`stepfun`、`volcengine`、`volcengine-agent`、`volcengine-coding`、`volcengine-free`、`siliconflow`、`siliconflow-global`、`ollama`、`anthropic`、`azure`、`openai`、`openai-responses`、`gemini` |
 | `MINIMAX_API_KEY` / `MINIMAX_BASE_URL` / `MINIMAX_MODEL` | MiniMax | 地址 `https://api.minimax.cn/v1`，模型 `MiniMax-M3.1-Flash` | 地址和模型可留空 |
 | `MINIMAX_CODE_MODEL` | MiniMax Code（国内站）模型 | `MiniMax-M3.1-Flash` | 账号在网页设置中登录，无需 API Key |
 | `MINIMAX_CODE_AUTO_CHECKIN` | MiniMax Code（国内站）每日自动签到 | `true` | 设为 `false` 关闭 |
@@ -561,6 +562,7 @@ GeoGebra 的文字、不等式和标签参数按共用命令清单校验，重�
 | `OPENAI_API_KEY` | OpenAI API Key | 无 | 从 [OpenAI Platform](https://platform.openai.com/api-keys) 获取 |
 | `OPENAI_BASE_URL` | OpenAI API 地址 | `https://api.openai.com/v1` | 使用兼容服务时填写其地址 |
 | `OPENAI_MODEL` | OpenAI 模型 | `gpt-6.1-sol` | 兼容服务填写对应平台的模型 ID |
+| `OPENAI_RESPONSES_API_KEY` / `OPENAI_RESPONSES_BASE_URL` / `OPENAI_RESPONSES_MODEL` | OpenAI Responses API | 地址 `https://api.openai.com/v1`，模型 `gpt-6.1-sol` | 使用 `AI_PROVIDER=openai-responses`；地址和模型可留空 |
 | `GOOGLE_API_KEY` | Gemini API Key | 无 | 从 [Google AI Studio](https://aistudio.google.com/apikey) 获取 |
 | `GEMINI_BASE_URL` | Gemini API 地址 | 官方地址 | 通常无需修改 |
 | `GEMINI_MODEL` | Gemini 模型 | `gemini-2.5-flash` | 推荐 `gemini-3.8-flash` |
@@ -665,6 +667,16 @@ E2E 启动器会在系统临时目录复制应用和依赖、执行正式迁移�
 也可以在 X 上关注作者 [@MargropMe](https://x.com/MargropMe)，获取更新动态或私信交流。
 
 欢迎提交 Issue 和 Pull Request，请先阅读[贡献指南](CONTRIBUTING.md)和[行为准则](CODE_OF_CONDUCT.md)。提问和反馈方式见[获取帮助](SUPPORT.md)，安全漏洞请按[安全策略](SECURITY.md)私下报告。各正式版的改动见[更新日志](CHANGELOG.md)。
+
+## ☕ 支持项目
+
+如果智能错题本帮你节省了整理错题和复习的时间，欢迎用支付宝请作者喝杯咖啡，或帮忙分担测试不同 AI 模型识题、解题效果的 Token 费用。感谢你的支持！
+
+<a href="doc/images/alipay-support.png"><img src="doc/images/alipay-support.png" alt="支付宝收款码，自愿支持智能错题本开发" width="320"></a>
+
+在手机上可以点开原图保存，再打开支付宝「扫一扫」从相册选取。
+
+欢迎匿名支持。如果愿意在项目感谢名单留名，可以通过上方 QQ 群私信作者，告诉我你希望展示的昵称。给项目点个 Star，或在 [Issues](https://github.com/margrop/wrong-notebook/issues) 反馈一个具体的使用问题，也很有帮助。
 
 ## 📄 许可证
 
