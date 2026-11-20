@@ -14,10 +14,13 @@ vi.mock('@/lib/ai', () => ({ getAIService: vi.fn() }));
 
 import {
     MAX_REVIEW_SEQ_NOS,
+    addReviewSeqNo,
     clampReviewCount,
+    isReviewSeqNoSelected,
     parseReviewSeqNoInput,
+    removeReviewSeqNo,
 } from '@/lib/review/review-draw';
-import { selectReviewItems } from '@/lib/review/review-selection';
+import { recommendReviewSeqNos, selectReviewItems } from '@/lib/review/review-selection';
 
 const baseSelection = { subjectIds: ['s1'], scope: 'all' as const, count: 10 };
 
@@ -204,5 +207,83 @@ describe('selectReviewItems', () => {
             practiceRecords: { some: { result: { not: null } } },
             masteryProbability: { gte: 0.5 },
         });
+    });
+});
+
+describe('序号输入辅助', () => {
+    it('判断序号是否已在输入框中（支持区间与补零）', () => {
+        expect(isReviewSeqNoSelected('00001, 00003-00005', 4)).toBe(true);
+        expect(isReviewSeqNoSelected('00001, 00003-00005', 6)).toBe(false);
+        expect(isReviewSeqNoSelected('', 1)).toBe(false);
+    });
+
+    it('追加序号时去重并保留原有写法', () => {
+        expect(addReviewSeqNo('', 3)).toBe('3');
+        expect(addReviewSeqNo('00001, 00005', 3)).toBe('00001, 00005, 3');
+        expect(addReviewSeqNo('00001, 00003-00005', 4)).toBe('00001, 00003-00005');
+    });
+
+    it('移除单独列出的序号，不拆分区间', () => {
+        expect(removeReviewSeqNo('00001, 00003, 00005', 3)).toBe('00001, 00005');
+        expect(removeReviewSeqNo('00001, 00003-00005', 4)).toBe('00001, 00003-00005');
+        expect(removeReviewSeqNo('', 1)).toBe('');
+    });
+});
+
+describe('recommendReviewSeqNos', () => {
+    beforeEach(() => vi.clearAllMocks());
+
+    function recommendRow(seqNo: number, practiceCount: number, last: { result: string; isCorrect: boolean } | null = null) {
+        return {
+            id: `item-${seqNo}`,
+            shortId: `ID${seqNo}`,
+            seqNo,
+            questionText: `题目 ${seqNo}`,
+            _count: { practiceRecords: practiceCount },
+            practiceRecords: last ? [last] : [],
+        };
+    }
+
+    function mockRecommend(rows: ReturnType<typeof recommendRow>[]) {
+        mocks.findMany.mockImplementation(async (args: { skip?: number; take?: number }) => {
+            const start = args.skip ?? 0;
+            return rows.slice(start, start + (args.take ?? rows.length));
+        });
+    }
+
+    it('优先推荐没做过/练习次数少的题，并排除已推荐的序号', async () => {
+        mockRecommend([
+            recommendRow(1001, 2),
+            recommendRow(1002, 0),
+            recommendRow(1003, 0),
+            recommendRow(1005, 1),
+        ]);
+
+        const result = await recommendReviewSeqNos('u1', { ...baseSelection, count: 3, excludeSeqNos: [1004] });
+
+        expect(result.items.map((item) => item.practiceCount)).toEqual([0, 0, 1]);
+        expect(result.items.every((item) => item.seqNo !== 1004)).toBe(true);
+        expect(result.candidateCount).toBe(4);
+        const where = mocks.findMany.mock.calls[0][0].where;
+        expect(where.AND).toContainEqual({ seqNo: { not: null, notIn: [1004] } });
+    });
+
+    it('按上次作答结果过滤推荐', async () => {
+        mockRecommend([
+            recommendRow(1001, 0, { result: 'wrong', isCorrect: false }),
+            recommendRow(1002, 0, { result: 'correct', isCorrect: true }),
+            recommendRow(1003, 0),
+        ]);
+
+        const result = await recommendReviewSeqNos('u1', { ...baseSelection, count: 5, lastResult: 'wrong' });
+
+        expect(result.items.map((item) => item.seqNo)).toEqual([1001]);
+        expect(result.candidateCount).toBe(1);
+    });
+
+    it('没有可推荐题目时返回空列表', async () => {
+        mockRecommend([]);
+        const result = await recommendReviewSeqNos('u1', baseSelection);
+        expect(result).toEqual({ items: [], candidateCount: 0 });
     });
 });

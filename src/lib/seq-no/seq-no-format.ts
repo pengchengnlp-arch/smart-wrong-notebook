@@ -3,15 +3,15 @@
 /** 题目编号的显示方式：shortId 为 6 位随机 ID（默认），seqNo 为用户内的流水号 #123 */
 export const QUESTION_NUMBERING_MODES = ["shortId", "seqNo"] as const;
 export type QuestionNumbering = (typeof QUESTION_NUMBERING_MODES)[number];
-export const DEFAULT_QUESTION_NUMBERING: QuestionNumbering = "shortId";
+export const DEFAULT_QUESTION_NUMBERING: QuestionNumbering = "seqNo";
 
 export function isQuestionNumbering(value: unknown): value is QuestionNumbering {
     return typeof value === "string" && (QUESTION_NUMBERING_MODES as readonly string[]).includes(value);
 }
 
-/** 流水号显示为 #123；没有编号时返回 null */
+/** 题目序号显示为 5 位补零（00001）；超过 5 位时自然增加位数，没有编号时返回 null */
 export function formatSeqNo(seqNo: number | null | undefined): string | null {
-    return typeof seqNo === "number" && seqNo > 0 ? `#${seqNo}` : null;
+    return typeof seqNo === "number" && seqNo > 0 ? String(seqNo).padStart(5, "0") : null;
 }
 
 /** 按显示方式取题目编号；所选编号缺失时退回另一种，都没有时返回 null */

@@ -1,5 +1,5 @@
 /**
- * 复习抽题表单偏好的本机保存与解析。
+ * 复习抽题表单偏好的本机保存与解析（题目数量每次留空，不保存）。
  */
 import { describe, it, expect } from 'vitest';
 import {
@@ -23,25 +23,24 @@ describe('复习抽题偏好', () => {
         const parsed = parseReviewFormPreferences(JSON.stringify({
             scope: 'bad',
             reviewed: 'bad',
-            count: '8',
+            count: 8,
             difficulties: 'bad',
             lastResult: 'bad',
         }));
         expect(parsed).toEqual(DEFAULT_REVIEW_FORM_PREFERENCES);
+        expect(parsed).not.toHaveProperty('count');
     });
 
     it('解析合法字段并去重、过滤非法难度', () => {
         const parsed = parseReviewFormPreferences(JSON.stringify({
             scope: 'mastered',
             reviewed: 'yes',
-            count: 999,
             difficulties: ['3', 'none', '3', '9'],
             lastResult: 'wrong',
         }));
         expect(parsed).toEqual({
             scope: 'mastered',
             reviewed: 'yes',
-            count: 50,
             difficulties: ['3', 'none'],
             lastResult: 'wrong',
         });
@@ -51,7 +50,6 @@ describe('复习抽题偏好', () => {
         const value = {
             scope: 'all' as const,
             reviewed: 'no' as const,
-            count: 7,
             difficulties: ['1', '5'] as const,
             lastResult: 'correct' as const,
         };

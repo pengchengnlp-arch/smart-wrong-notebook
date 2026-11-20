@@ -16,6 +16,18 @@ export interface PaginatedResponse<T> {
     totalPages: number;
 }
 
+/** 按学科分组的可选知识点（name 为空表示自定义标签组） */
+export interface KnowledgeTagGroup {
+    name: string | null;
+    tags: string[];
+}
+
+/** GET /api/tags/grouped 的返回 */
+export interface GroupedTagsResponse {
+    groups: KnowledgeTagGroup[];
+    total: number;
+}
+
 /** 今日待复习列表中的错题，附带复习计划 */
 export interface DueReviewItem extends ErrorItem {
     /** 当前所在轮次（从 0 开始），等于末尾连续做对的次数 */
@@ -28,6 +40,22 @@ export type ReviewQuestionItem = Pick<ErrorItem,
     'id' | 'shortId' | 'seqNo' | 'subjectId' | 'questionText' | 'answerText' | 'analysis' |
     'originalImageUrl' | 'figureSvg' | 'figureImage' | 'figureSource' | 'figureScale' | 'figureAlign' |
     'hasFigure' | 'questionType' | 'difficultyStars'>;
+
+/** 智能推荐的一条题目序号 */
+export interface ReviewRecommendation {
+    seqNo: number;
+    shortId?: string | null;
+    questionText?: string | null;
+    /** 已录入结果的作答次数，0 表示没做过 */
+    practiceCount: number;
+}
+
+/** POST /api/review/recommend-seq 的返回 */
+export interface ReviewRecommendResponse {
+    items: ReviewRecommendation[];
+    candidateCount: number;
+    requestedCount: number;
+}
 
 /** POST /api/review/draw 的返回：抽到的题目与符合条件的题目总数 */
 export interface ReviewDrawResponse {

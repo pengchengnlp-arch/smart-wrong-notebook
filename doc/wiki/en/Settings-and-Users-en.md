@@ -29,9 +29,9 @@ Choose a rule under **Settings → General** and click **Save grade rule**. Regu
 
 ## Question number display
 
-Every question has two numbers: the 6-character ID generated when it is created (such as `oYMCZa`), and a serial number that counts up from `#1000` for each user. When upgrading to a version with serial numbers, existing questions are numbered automatically in the order they were added; numbers of deleted questions are not reused, and new questions continue from the last number.
+Every question has two numbers: the 6-character ID generated when it is created (such as `oYMCZa`), and a question number that counts up from `00001` for each user (zero-padded to 5 digits; it widens automatically beyond 99999). When upgrading to the 5-digit numbering version, existing questions are renumbered in the order they were added; numbers of deleted questions are not reused, and new questions continue from the last number.
 
-Admins choose which number is shown in lists, details, printouts and import results in "Settings → General → Question number display". The 6-character ID is the default, and the setting can be switched at any time without changing any data. It is stored in the `questionNumbering` field of `config/app-config.json` (`shortId` or `seqNo`). Whichever is shown, notebook search and locate-by-number accept both the 6-character ID and the serial number (with or without `#`); question links, the MCP interface and source records in exam papers keep using the 6-character ID. Serial numbers are exported with JSON backups; on restore a number is kept if it is free, otherwise the next number is assigned.
+Admins choose which number is shown in lists, details, printouts and import results in "Settings → General → Question number display". The question number is the default, and the setting can be switched at any time without changing any data. It is stored in the `questionNumbering` field of `config/app-config.json` (`shortId` or `seqNo`). Whichever is shown, notebook search and locate-by-number accept both the 6-character ID and the question number (with or without `#`); question links, the MCP interface and source records in exam papers keep using the 6-character ID. Question numbers are exported with JSON backups, and imports renumber them for the current account so the sequence stays continuous.
 
 ## AI figure self-check
 

@@ -86,3 +86,24 @@ export function parseReviewSeqNoInput(raw: string | null | undefined): ReviewSeq
 export function clampReviewCount(value: number): number {
     return Math.min(MAX_REVIEW_QUESTIONS, Math.max(1, Math.round(value)));
 }
+
+/** 序号框里是否已包含某个序号（区间会展开判断） */
+export function isReviewSeqNoSelected(raw: string | null | undefined, seqNo: number): boolean {
+    return parseReviewSeqNoInput(raw).seqNos.includes(seqNo);
+}
+
+/** 把序号追加到输入框；已包含时不重复添加 */
+export function addReviewSeqNo(raw: string | null | undefined, seqNo: number): string {
+    const current = raw ?? "";
+    if (isReviewSeqNoSelected(current, seqNo)) return current;
+    const trimmed = current.trim();
+    return trimmed ? `${trimmed}, ${seqNo}` : String(seqNo);
+}
+
+/** 从输入框移除单独列出的序号；区间写法不拆分 */
+export function removeReviewSeqNo(raw: string | null | undefined, seqNo: number): string {
+    if (!raw) return "";
+    const tokens = raw.trim().split(TOKEN_SEPARATOR).filter(Boolean);
+    const kept = tokens.filter((token) => RANGE_PATTERN.test(token) || parseSeqNoQuery(token) !== seqNo);
+    return kept.join(", ");
+}

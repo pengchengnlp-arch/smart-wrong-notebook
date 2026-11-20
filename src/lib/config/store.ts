@@ -132,7 +132,7 @@ export function getAppTimeZone(): string {
     return getAppConfig().timeZone || DEFAULT_TIME_ZONE;
 }
 
-/** 题目编号显示方式；配置缺失或非法时按默认（6 位随机 ID） */
+/** 题目编号显示方式；配置缺失或非法时按默认（题目序号） */
 export function getQuestionNumbering(): QuestionNumbering {
     const value = getAppConfig().questionNumbering;
     return isQuestionNumbering(value) ? value : DEFAULT_QUESTION_NUMBERING;

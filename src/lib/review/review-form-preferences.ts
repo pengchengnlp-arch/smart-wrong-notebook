@@ -1,6 +1,4 @@
 import {
-    clampReviewCount,
-    DEFAULT_REVIEW_QUESTIONS,
     REVIEW_DIFFICULTIES,
     REVIEW_LAST_RESULTS,
     REVIEW_REVIEWED_FILTERS,
@@ -14,7 +12,6 @@ export const REVIEW_FORM_PREFERENCES_STORAGE_KEY = "review-form-preferences";
 export interface ReviewFormPreferences {
     scope: ReviewScope;
     reviewed: ReviewReviewedFilter;
-    count: number;
     difficulties: ReviewDifficulty[];
     lastResult: ReviewLastResult;
 }
@@ -22,7 +19,6 @@ export interface ReviewFormPreferences {
 export const DEFAULT_REVIEW_FORM_PREFERENCES: ReviewFormPreferences = {
     scope: "unmastered",
     reviewed: "all",
-    count: DEFAULT_REVIEW_QUESTIONS,
     difficulties: [],
     lastResult: "any",
 };
@@ -51,7 +47,6 @@ export function parseReviewFormPreferences(raw: string | null): ReviewFormPrefer
     return {
         scope: pick(REVIEW_SCOPES, stored.scope, defaults.scope),
         reviewed: pick(REVIEW_REVIEWED_FILTERS, stored.reviewed, defaults.reviewed),
-        count: typeof stored.count === "number" && Number.isFinite(stored.count) ? clampReviewCount(stored.count) : defaults.count,
         difficulties,
         lastResult: pick(REVIEW_LAST_RESULTS, stored.lastResult, defaults.lastResult),
     };

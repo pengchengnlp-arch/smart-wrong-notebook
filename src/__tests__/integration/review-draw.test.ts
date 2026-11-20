@@ -24,6 +24,7 @@ vi.mock('next-auth', () => ({ getServerSession: vi.fn(() => Promise.resolve(mock
 vi.mock('@/lib/auth', () => ({ authOptions: {} }));
 
 import { POST } from '@/app/api/review/draw/route';
+import { POST as RECOMMEND } from '@/app/api/review/recommend-seq/route';
 
 const post = (body: object) => POST(new Request('http://localhost/api/review/draw', {
     method: 'POST',
@@ -152,5 +153,88 @@ describe('POST /api/review/draw', () => {
         expect(response.status).toBe(200);
         const where = mocks.errorItem.findMany.mock.calls[0][0].where;
         expect(JSON.stringify(where)).not.toContain('bogus');
+    });
+});
+
+function recommendRow(seqNo: number, practiceCount: number, record: { result: string; isCorrect: boolean } | null = null) {
+    return {
+        id: `item-${seqNo}`,
+        shortId: `ID${seqNo}`,
+        seqNo,
+        questionText: `题目 ${seqNo}`,
+        _count: { practiceRecords: practiceCount },
+        practiceRecords: record ? [record] : [],
+    };
+}
+
+function mockRecommend(rows: ReturnType<typeof recommendRow>[]) {
+    mocks.errorItem.findMany.mockImplementation(async (args: { skip?: number; take?: number }) => {
+        const start = args.skip ?? 0;
+        return rows.slice(start, start + (args.take ?? rows.length));
+    });
+}
+
+describe('POST /api/review/recommend-seq', () => {
+    const recommend = (body: object) => RECOMMEND(new Request('http://localhost/api/review/recommend-seq', {
+        method: 'POST',
+        body: JSON.stringify({ subjectIds: ['s1'], scope: 'all', count: 3, ...body }),
+        headers: { 'Content-Type': 'application/json' },
+    }));
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mocks.session = { user: { email: 'user@example.com' }, expires: '2099-01-01' };
+        mocks.user.findUnique.mockResolvedValue({ id: 'user-1', masteryThreshold: 50 });
+        mocks.subject.findMany.mockResolvedValue([{ id: 's1' }]);
+        mocks.paperGroup.count.mockResolvedValue(1);
+    });
+
+    afterEach(() => {
+        mocks.session = { user: { email: 'user@example.com' }, expires: '2099-01-01' };
+    });
+
+    it('按练习次数从少到多推荐题目序号', async () => {
+        mockRecommend([recommendRow(1003, 2), recommendRow(1001, 0), recommendRow(1002, 0)]);
+
+        const response = await recommend({ excludeSeqNos: [1009] });
+
+        expect(response.status).toBe(200);
+        const body = await response.json();
+        expect(body.items.map((item: { practiceCount: number }) => item.practiceCount)).toEqual([0, 0, 2]);
+        expect(body.items.every((item: { seqNo: number }) => item.seqNo !== 1009)).toBe(true);
+        expect(body).toMatchObject({ requestedCount: 3, candidateCount: 3 });
+        const where = mocks.errorItem.findMany.mock.calls[0][0].where;
+        expect(where.AND).toContainEqual({ seqNo: { not: null, notIn: [1009] } });
+    });
+
+    it('按上次作答结果过滤推荐', async () => {
+        mockRecommend([
+            recommendRow(1001, 0, { result: 'wrong', isCorrect: false }),
+            recommendRow(1002, 0, { result: 'correct', isCorrect: true }),
+        ]);
+
+        const response = await recommend({ lastResult: 'wrong' });
+        const body = await response.json();
+        expect(body.items.map((item: { seqNo: number }) => item.seqNo)).toEqual([1001]);
+        expect(body.candidateCount).toBe(1);
+    });
+
+    it('没有可选错题本时返回空列表', async () => {
+        mocks.subject.findMany.mockResolvedValue([]);
+        const response = await recommend({});
+        expect(response.status).toBe(200);
+        expect(await response.json()).toMatchObject({ items: [], candidateCount: 0 });
+        expect(mocks.errorItem.findMany).not.toHaveBeenCalled();
+    });
+
+    it('未登录返回 401', async () => {
+        mocks.session = null;
+        expect((await recommend({})).status).toBe(401);
+    });
+
+    it('题数超出范围时返回校验错误', async () => {
+        const response = await recommend({ count: 0 });
+        expect(response.status).toBe(400);
+        expect(mocks.errorItem.findMany).not.toHaveBeenCalled();
     });
 });

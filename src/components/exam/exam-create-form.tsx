@@ -9,7 +9,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { TagInput } from "@/components/tag-input";
+import { KnowledgePointSelect } from "@/components/knowledge-point-select";
 import { ExamModeToggle } from "@/components/exam/exam-mode-toggle";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { apiClient } from "@/lib/api-client";
@@ -66,6 +66,10 @@ export function ExamCreateForm({ onClose }: ExamCreateFormProps) {
     const [error, setError] = useState<string | null>(null);
     const [notice, setNotice] = useState<string | null>(null);
     const { groups: paperGroups, loading: groupsLoading } = usePaperGroups();
+    // 知识点下拉只在该错题本的学科确定时可用：必须恰好选中一个错题本
+    const selectedNotebook = subjectIds.length === 1
+        ? notebooks.find((notebook) => notebook.id === subjectIds[0]) ?? null
+        : null;
 
     useEffect(() => {
         apiClient.get<Notebook[]>("/api/notebooks")
@@ -76,8 +80,16 @@ export function ExamCreateForm({ onClose }: ExamCreateFormProps) {
             .catch(() => setNotebooks([]));
     }, []);
 
+    // 知识点只属于一个错题本的学科：选择变化导致学科不确定时清空，避免旧知识点残留
+    const changeNotebooks = (next: string[]) => {
+        const current = subjectIds.length === 1 ? notebooks.find((notebook) => notebook.id === subjectIds[0]) : null;
+        const target = next.length === 1 ? notebooks.find((notebook) => notebook.id === next[0]) : null;
+        setSubjectIds(next);
+        if (next.length !== 1 || current?.subjectKey !== target?.subjectKey) setTagNames([]);
+    };
+
     const toggleNotebook = (id: string) => {
-        setSubjectIds((prev) => (prev.includes(id) ? prev.filter((value) => value !== id) : [...prev, id]));
+        changeNotebooks(subjectIds.includes(id) ? subjectIds.filter((value) => value !== id) : [...subjectIds, id]);
     };
 
     const togglePaperGroup = (id: string) => {
@@ -151,7 +163,7 @@ export function ExamCreateForm({ onClose }: ExamCreateFormProps) {
                                 <button
                                     type="button"
                                     className="text-xs text-primary hover:underline"
-                                    onClick={() => setSubjectIds(subjectIds.length === notebooks.length ? [] : notebooks.map((n) => n.id))}
+                                    onClick={() => changeNotebooks(subjectIds.length === notebooks.length ? [] : notebooks.map((n) => n.id))}
                                 >
                                     {t.exam.selectAll}
                                 </button>
@@ -170,7 +182,12 @@ export function ExamCreateForm({ onClose }: ExamCreateFormProps) {
 
                     <div className="space-y-2">
                         <Label>{t.exam.tags}</Label>
-                        <TagInput value={tagNames} onChange={setTagNames} placeholder={t.exam.tagsPlaceholder} />
+                        <KnowledgePointSelect
+                            value={tagNames}
+                            onChange={setTagNames}
+                            notebook={selectedNotebook}
+                            placeholder={t.exam.tagsPlaceholder}
+                        />
                     </div>
 
                     {!groupsLoading && paperGroups.filter((g) => g.isActive).length > 0 && (

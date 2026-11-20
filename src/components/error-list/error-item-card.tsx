@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { Flag } from "lucide-react";
 import { DifficultyStars } from "@/components/difficulty-stars";
 import { QuestionSummary } from "@/components/error-list/question-summary";
 import { MASTERY_STATUS_BORDER, MasteryStatusBadge } from "@/components/mastery-status-badge";
@@ -9,11 +10,15 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { apiClient } from "@/lib/api-client";
+import { toast } from "@/lib/feedback";
 import { useQuestionNo } from "@/contexts/QuestionNumberingContext";
 import { useTimeZone } from "@/contexts/TimeZoneContext";
 import { formatDateTime } from "@/lib/date-time";
 import { getItemTags } from "@/lib/tags/item-tags";
 import { getMistakeStatusLabel } from "@/lib/question/mistake-status";
+import { cn } from "@/lib/utils";
+import type { MasteryStatus } from "@/lib/mastery-status";
 import type { ErrorItemSummary } from "@/types/api";
 
 /** 卡片默认显示的知识点个数，其余折叠 */
@@ -38,7 +43,28 @@ export function ErrorItemCard({ item, selectMode, selected, onToggleSelect, sele
     const [tagsExpanded, setTagsExpanded] = useState(false);
     const tags = getItemTags(item);
     const hiddenCount = tags.length - VISIBLE_TAGS;
-    const status = item.masteryStatus ?? "new";
+    // 红旗标记后先在本卡片内更新，避免整页刷新
+    const [status, setStatus] = useState<MasteryStatus>(item.masteryStatus ?? "new");
+    const [probability, setProbability] = useState(item.masteryProbability);
+    const [flagSaving, setFlagSaving] = useState(false);
+    const mastered = status === "mastered";
+
+    const toggleMastery = async () => {
+        if (flagSaving) return;
+        setFlagSaving(true);
+        try {
+            const response = await apiClient.post<{ masteryStatus: MasteryStatus; masteryProbability: number | null }>(
+                `/api/error-items/${item.id}/mastery`,
+                { mastered: !mastered },
+            );
+            setStatus(response.masteryStatus);
+            setProbability(response.masteryProbability);
+        } catch {
+            toast.error(t.mastery.flagFailed);
+        } finally {
+            setFlagSaving(false);
+        }
+    };
 
     return (
         <div className="relative animate-in fade-in duration-300">
@@ -62,8 +88,30 @@ export function ErrorItemCard({ item, selectMode, selected, onToggleSelect, sele
                         <div className={`flex justify-between items-start ${selectMode ? "pl-7" : ""}`}>
                             <MasteryStatusBadge status={status} />
                             <span className="flex items-center gap-2 text-xs text-muted-foreground">
-                                {typeof item.masteryProbability === "number" && (
-                                    <span title={t.mastery.probability}>{Math.round(item.masteryProbability * 100)}%</span>
+                                {!selectMode && (
+                                    <span
+                                        role="button"
+                                        tabIndex={0}
+                                        aria-label={mastered ? t.mastery.flagUnmark : t.mastery.flagMark}
+                                        title={mastered ? t.mastery.flagUnmark : t.mastery.flagMark}
+                                        className={cn("-m-1 rounded p-1 transition-colors", flagSaving && "opacity-50", "hover:bg-muted")}
+                                        onClick={(event) => {
+                                            event.preventDefault();
+                                            event.stopPropagation();
+                                            void toggleMastery();
+                                        }}
+                                        onKeyDown={(event) => {
+                                            if (event.key !== "Enter" && event.key !== " ") return;
+                                            event.preventDefault();
+                                            event.stopPropagation();
+                                            void toggleMastery();
+                                        }}
+                                    >
+                                        <Flag className={cn("h-4 w-4", mastered ? "fill-red-500 text-red-500" : "text-muted-foreground/50")} />
+                                    </span>
+                                )}
+                                {typeof probability === "number" && (
+                                    <span title={t.mastery.probability}>{Math.round(probability * 100)}%</span>
                                 )}
                                 {questionNo && <span className="font-mono">{questionNo}</span>}
                                 {formatDateTime(item.createdAt, "MM/dd", timeZone)}
