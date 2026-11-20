@@ -86,6 +86,8 @@ export function KnowledgePointSelect({ value, onChange, notebook, placeholder, c
 
     const toggleTag = (tag: string) => {
         onChange(value.includes(tag) ? value.filter((item) => item !== tag) : [...value, tag]);
+        // 选中后收起下拉，避免展开的面板遮住表单其余部分；已选知识点在触发区可见，可再次打开继续多选
+        setOpen(false);
     };
 
     const addCustom = () => {

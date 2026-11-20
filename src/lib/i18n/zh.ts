@@ -176,6 +176,7 @@ export const zh = {
             drawStart: "开始复习",
             drawDrawing: "正在抽题…",
             drawNoSource: "没有符合条件的错题。",
+            drawNoSourceHint: "多个条件同时生效，只会抽到全部满足的题目；可减少条件后再试。",
             drawFewer: "符合条件的错题只有 {count} 道，已全部抽出。",
             drawFailed: "抽题失败，请重试",
             drawCountHint: "留空默认 {count} 道",

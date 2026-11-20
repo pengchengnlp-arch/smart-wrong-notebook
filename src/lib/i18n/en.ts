@@ -176,6 +176,7 @@ export const en = {
             drawStart: "Start review",
             drawDrawing: "Drawing…",
             drawNoSource: "No matching questions.",
+            drawNoSourceHint: "All conditions apply at once and only questions meeting every one are drawn; try removing some conditions.",
             drawFewer: "Only {count} matching questions were found; all of them were drawn.",
             drawFailed: "Failed to draw questions. Please try again.",
             drawCountHint: "Leave blank for {count} questions",

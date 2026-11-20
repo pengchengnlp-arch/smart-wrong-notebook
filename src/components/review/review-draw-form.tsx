@@ -187,7 +187,9 @@ export function ReviewDrawForm({ onClose, onDrawn }: ReviewDrawFormProps) {
             onDrawn(response.items);
         } catch (err) {
             const message = (err as { data?: { message?: string } })?.data?.message;
-            setError(message === "NO_SOURCE_ITEMS" ? t.review.drawNoSource : t.review.drawFailed);
+            setError(message === "NO_SOURCE_ITEMS"
+                ? `${t.review.drawNoSource} ${t.review.drawNoSourceHint}`
+                : t.review.drawFailed);
             setSubmitting(false);
         }
     };
