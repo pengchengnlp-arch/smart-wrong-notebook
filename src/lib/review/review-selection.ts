@@ -31,6 +31,13 @@ const ANSWERED: Prisma.ErrorItemWhereInput = { practiceRecords: { some: { result
 /** 从未录入过作答结果 */
 const NOT_ANSWERED: Prisma.ErrorItemWhereInput = { practiceRecords: { none: { result: { not: null } } } };
 
+/**
+ * 候选查询分批大小：SQLite 单条查询的参数上限通常为 999，带 practiceRecords 关联的
+ * 查询按 500 道分批，避免错题超过 1000 道时 Prisma 展开关联查询触发参数溢出。
+ * 与组卷选题（exam.ts 的 EXAM_SELECTION_RELATION_BATCH_SIZE）保持一致。
+ */
+const REVIEW_CANDIDATE_BATCH_SIZE = 500;
+
 /** 复习抽题的轻量查询字段：先筛出题目并按序号排序，再只为抽中的题查完整内容 */
 const REVIEW_CANDIDATE_SELECT = {
     id: true,
@@ -120,12 +127,24 @@ export async function selectReviewItems(userId: string, selection: ReviewSelecti
         where.AND = andConditions;
     }
 
-    const candidates = await prisma.errorItem.findMany({
-        where,
-        // 空序号（旧数据）排在最后：SQLite 升序会把 NULL 排在前面，后面的稳定排序再挪到末尾
-        orderBy: [{ seqNo: "asc" }, { createdAt: "asc" }],
-        select: REVIEW_CANDIDATE_SELECT,
-    });
+    const candidates: Array<{
+        id: string;
+        seqNo: number | null;
+        practiceRecords: { result: string | null; isCorrect: boolean | null }[];
+    }> = [];
+    // 分页必须使用全局稳定顺序（序号、录入时间、id），否则跨批次可能重复或遗漏
+    for (let skip = 0; ; skip += REVIEW_CANDIDATE_BATCH_SIZE) {
+        const page = await prisma.errorItem.findMany({
+            where,
+            // 空序号（旧数据）排在最后：SQLite 升序会把 NULL 排在前面，后面的稳定排序再挪到末尾
+            orderBy: [{ seqNo: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+            skip,
+            take: REVIEW_CANDIDATE_BATCH_SIZE,
+            select: REVIEW_CANDIDATE_SELECT,
+        });
+        candidates.push(...page);
+        if (page.length < REVIEW_CANDIDATE_BATCH_SIZE) break;
+    }
 
     const lastResult = selection.lastResult ?? "any";
     const filtered = lastResult === "any"

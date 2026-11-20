@@ -27,6 +27,7 @@ vi.mock('@/lib/logger', () => ({ createLogger: () => ({ debug: vi.fn(), info: vi
 import { GET as REVIEW_DUE } from '@/app/api/review/due/route';
 import { GET as WEAK_TAGS } from '@/app/api/stats/weak-tags/route';
 import { selectSourceItems } from '@/lib/exam/exam';
+import { selectReviewItems } from '@/lib/review/review-selection';
 
 /** 必须超过 SQLite 的 999 参数上限才能复现 */
 const ITEM_COUNT = 1200;
@@ -125,5 +126,18 @@ describe('错题超过 SQLite 参数上限时', () => {
         expect(items).toHaveLength(10);
         expect(items.every((item) => item.practiceCount === 1)).toBe(true);
         expect(items.every((item) => item.lastAttempt?.result === 'wrong')).toBe(true);
+    });
+
+    it('复习抽题候选题超过 999 道时仍能完成抽题', async () => {
+        const result = await selectReviewItems('scale-user', {
+            subjectIds: ['math'],
+            scope: 'all',
+            count: 10,
+            lastResult: 'wrong',
+        });
+
+        expect(result.items).toHaveLength(10);
+        expect(result.candidateCount).toBe(ITEM_COUNT);
+        expect(result.items.every((item) => item.questionText && item.shortId)).toBe(true);
     });
 });

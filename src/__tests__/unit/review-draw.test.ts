@@ -135,6 +135,29 @@ describe('selectReviewItems', () => {
         expect(mocks.findMany).toHaveBeenCalledTimes(1);
     });
 
+    it('候选题超过一批时分批读取，全部读取后再排序截取', async () => {
+        const rows = Array.from({ length: 501 }, (_, index) => candidate(`item-${index}`, 1000 + index));
+        const details = new Map(rows.map((row) => [row.id, detail(row.id, row.seqNo)]));
+        mocks.findMany.mockImplementation(async (args: { skip?: number; take?: number; where?: { id?: { in?: string[] } } }) => {
+            const ids = args.where?.id?.in;
+            if (ids) {
+                return ids.flatMap((id) => {
+                    const item = details.get(id);
+                    return item ? [item] : [];
+                });
+            }
+            const start = args.skip ?? 0;
+            return rows.slice(start, start + (args.take ?? rows.length));
+        });
+
+        const result = await selectReviewItems('u1', { ...baseSelection, count: 2 });
+
+        const candidateCalls = mocks.findMany.mock.calls.filter(([args]) => !args.where?.id);
+        expect(candidateCalls.map(([args]) => args.skip)).toEqual([0, 500]);
+        expect(result.candidateCount).toBe(501);
+        expect(result.items.map((item) => item.id)).toEqual(['item-0', 'item-1']);
+    });
+
     it('已复习按有无作答记录筛选', async () => {
         mockCandidates([]);
 
@@ -169,7 +192,7 @@ describe('selectReviewItems', () => {
         // 复习抽题不要求短 ID
         expect(where.shortId).toBeUndefined();
         // 按序号升序查询
-        expect(mocks.findMany.mock.calls[0][0].orderBy).toEqual([{ seqNo: 'asc' }, { createdAt: 'asc' }]);
+        expect(mocks.findMany.mock.calls[0][0].orderBy).toEqual([{ seqNo: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }]);
     });
 
     it('范围筛选沿用组卷的掌握条件', async () => {
