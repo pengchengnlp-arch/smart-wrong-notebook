@@ -1664,7 +1664,7 @@ export const en = {
             createdAt: "Uploaded {time}",
             attempts: "Attempt {count}",
             stageEstimate: "Stage estimate, not exact progress",
-            retentionHint: "Drafts awaiting review and failed tasks are kept until you handle them; saved tasks are kept for 7 days.",
+            retentionHint: "Drafts awaiting review and failed tasks are kept until you handle them; tasks are removed as soon as they are saved.",
             status: {
                 analyzing: "Recognizing",
                 review: "Ready for review",

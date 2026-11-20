@@ -1663,7 +1663,7 @@ export const zh = {
             createdAt: "上传于 {time}",
             attempts: "第 {count} 次",
             stageEstimate: "按阶段估算，不是精确进度",
-            retentionHint: "待校对和失败的任务会一直保留到你处理；已保存的任务保留 7 天。",
+            retentionHint: "待校对和失败的任务会一直保留到你处理；确认入库后任务立即清理。",
             status: {
                 analyzing: "识别中",
                 review: "待校对",

@@ -95,7 +95,8 @@ export default function ImportTaskPage() {
     const save = async (data: ReviewedQuestion) => {
         const subjectId = task.targetSubjectId ?? data.subjectId ?? null;
         const saved = await saver.run(() => confirmImportTask(task.id, { ...data, subjectId }), subjectId, !task.batchId);
-        if (saved && (task.batchId || !subjectId)) router.push(backHref);
+        // 单题任务确认入库后已清理：直接返回列表；批次内的题返回批次页继续校对
+        if (saved) router.push(backHref);
         if (!saved) refresh();
     };
 

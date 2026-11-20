@@ -165,17 +165,13 @@ describe('识别导入任务', () => {
         const saved = await confirm(task.id, { questionText: '校对后的题目：求解 x + 2 = 5' });
         expect(saved.status).toBe(201);
         const body = await saved.json();
-        expect(body.importTask).toMatchObject({ status: 'saved', errorItemId: body.id, notebookName: '数学' });
         const item = await database.errorItem.findUniqueOrThrow({ where: { id: body.id } });
         expect(item).toMatchObject({ questionText: '校对后的题目：求解 x + 2 = 5', originalImageUrl: IMAGE, subjectId: 'math', userId: 'user-1', source: '期中数学试卷' });
 
-        // 重复确认：返回原结果，不重复入库
-        const again = await confirm(task.id);
-        expect(again.status).toBe(200);
-        expect(await again.json()).toMatchObject({ id: body.id, alreadySaved: true });
+        // 确认入库后任务立即清理，列表与详情都查不到
+        expect(await database.importTask.count({ where: { id: task.id } })).toBe(0);
+        expect((await getTask(task.id)).response.status).toBe(404);
         expect(await database.errorItem.count()).toBe(1);
-        // 入库后清空任务中的图片，原图保存在错题中
-        expect((await database.importTask.findUniqueOrThrow({ where: { id: task.id } })).imageData).toBe('');
         expect(mocks.analyzeImage).toHaveBeenCalledTimes(1);
     });
 
@@ -185,10 +181,8 @@ describe('识别导入任务', () => {
         const responses = await Promise.all([confirm(task.id), confirm(task.id), confirm(task.id)]);
         const statuses = responses.map((response) => response.status).sort();
         expect(statuses.filter((status) => status === 201)).toHaveLength(1);
-        expect(statuses.every((status) => [200, 201, 409].includes(status))).toBe(true);
-        for (const response of responses.filter((item) => item.status === 200)) {
-            expect(await response.json()).toMatchObject({ alreadySaved: true });
-        }
+        // 任务确认后已清理：并发中的其余请求查不到任务
+        expect(statuses.every((status) => [201, 404, 409].includes(status))).toBe(true);
         expect(await database.errorItem.count()).toBe(1);
         // 没有走到判重（判重会额外记一次做错记录），说明只执行了一次保存
         expect(await database.practiceRecord.count()).toBe(0);
@@ -210,15 +204,15 @@ describe('识别导入任务', () => {
         const first = await create();
         expect(first.task.mode).toBe('auto');
         await waitForImportTaskForTest(first.task.id);
-        const saved = (await getTask(first.task.id)).task;
-        expect(saved).toMatchObject({ status: 'saved', duplicate: false, unread: true, notebookName: '数学' });
-        expect(saved.errorItemShortId).toEqual(expect.any(String));
-        expect((await database.errorItem.findUniqueOrThrow({ where: { id: saved.errorItemId } })).originalImageUrl).toBe(IMAGE);
+        // 自动入库成功后任务立即清理，错题已保存
+        expect(await database.importTask.count({ where: { id: first.task.id } })).toBe(0);
+        const item = await database.errorItem.findFirstOrThrow({ where: { userId: 'user-1' } });
+        expect(item.originalImageUrl).toBe(IMAGE);
 
         // 相同题目再次导入：判为重复题，记录做错历史，不新增错题
         const second = await create();
         await waitForImportTaskForTest(second.task.id);
-        expect((await getTask(second.task.id)).task).toMatchObject({ status: 'saved', duplicate: true, errorItemId: saved.errorItemId });
+        expect(await database.importTask.count({ where: { id: second.task.id } })).toBe(0);
         expect(await database.errorItem.count()).toBe(1);
         expect(await database.practiceRecord.count({ where: { source: 'duplicate_import' } })).toBe(1);
     });
@@ -226,8 +220,9 @@ describe('识别导入任务', () => {
     it('批量框选强制直接入库，即使开启了人工确认', async () => {
         const { task } = await create({ mode: 'auto', targetSubjectId: 'physics' });
         await waitForImportTaskForTest(task.id);
-        const stored = (await getTask(task.id)).task;
-        expect(stored).toMatchObject({ mode: 'auto', status: 'saved', notebookName: '物理' });
+        expect(await database.importTask.count({ where: { id: task.id } })).toBe(0);
+        const item = await database.errorItem.findFirstOrThrow({ where: { userId: 'user-1' } });
+        expect(item.subjectId).toBe('physics');
     });
 
     it('同一请求编号重复提交返回同一任务，不重复识别', async () => {
@@ -288,7 +283,7 @@ describe('识别导入任务', () => {
 
         expect((await RETRY(json({}), params(task.id))).status).toBe(202);
         await waitForImportTaskForTest(task.id);
-        expect((await getTask(task.id)).task).toMatchObject({ status: 'saved', attempts: 2 });
+        expect(await database.importTask.count({ where: { id: task.id } })).toBe(0);
         expect(mocks.analyzeImage).toHaveBeenCalledTimes(1);
         expect(await database.errorItem.count()).toBe(1);
     });
@@ -339,16 +334,15 @@ describe('识别导入任务', () => {
         expect((await getTask(task.id)).response.status).toBe(404);
     });
 
-    it('待校对任务不会按 30 分钟过期，已保存任务超过保留期后清理', async () => {
+    it('待校对任务不会按 30 分钟过期，确认入库的任务立即从列表消失', async () => {
         const review = await create();
         await waitForImportTaskForTest(review.task.id);
         const saved = await create();
         await waitForImportTaskForTest(saved.task.id);
         await confirm(saved.task.id);
-        const old = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-        await database.importTask.updateMany({ data: { createdAt: old, finishedAt: old } });
         const ids = (await (await LIST()).json()).tasks.map((task: { id: string }) => task.id);
         expect(ids).toEqual([review.task.id]);
+        expect(await database.importTask.count({ where: { id: saved.task.id } })).toBe(0);
     });
 
     it('拒绝非图片或非法的上传内容', async () => {
@@ -372,7 +366,8 @@ describe('识别导入任务', () => {
         open();
         const responses = await Promise.all(pending);
         expect(responses.filter((response) => response.status === 201)).toHaveLength(1);
-        expect((await getTask(task.id)).task.status).toBe('saved');
+        // 确认成功后任务立即清理
+        expect(await database.importTask.count({ where: { id: task.id } })).toBe(0);
         expect(await database.errorItem.count()).toBe(1);
     });
 
@@ -386,15 +381,13 @@ describe('识别导入任务', () => {
 
         expect((await RETRY(json({}), params(task.id))).status).toBe(202);
         await waitForImportTaskForTest(task.id);
-        const saved = (await getTask(task.id)).task;
-        expect(saved).toMatchObject({ status: 'saved', duplicate: false });
+        expect(await database.importTask.count({ where: { id: task.id } })).toBe(0);
         expect(await database.errorItem.count()).toBe(1);
         expect(await database.practiceRecord.count()).toBe(0);
 
-        // 已提交的保存在重启后仍为已保存，不能再次重试
+        // 任务已清理，重启后也无法再重试
         simulateRestartForTest();
-        expect((await getTask(task.id)).task).toMatchObject({ status: 'saved', errorItemId: saved.errorItemId });
-        expect((await RETRY(json({}), params(task.id))).status).toBe(409);
+        expect((await RETRY(json({}), params(task.id))).status).toBe(404);
         expect(mocks.analyzeImage).toHaveBeenCalledTimes(1);
     });
 
@@ -487,23 +480,23 @@ describe('识别导入任务', () => {
         expect((await withImage.json()).task.imageData).toBe(large);
         const list = await (await LIST()).text();
         expect(list.length).toBeLessThan(8192);
-        // 后台入库仍使用服务端保存的原图
+        // 后台入库仍使用服务端保存的原图；确认后任务立即清理
         expect((await confirm(id)).status).toBe(201);
-        const task = await database.importTask.findUniqueOrThrow({ where: { id } });
-        expect((await database.errorItem.findUniqueOrThrow({ where: { id: task.errorItemId! } })).originalImageUrl).toBe(large);
+        expect(await database.importTask.count({ where: { id } })).toBe(0);
+        const item = await database.errorItem.findFirstOrThrow({ where: { userId: 'user-1' } });
+        expect(item.originalImageUrl).toBe(large);
         simulateRestartForTest();
     });
 
-    it('已保存任务的错题被删除后，任务仍可查询且不再指向错题，不能重试', async () => {
+    it('确认入库后任务立即清理：详情不可查、不能再重试或确认', async () => {
         const { task } = await create();
         await waitForImportTaskForTest(task.id);
         const saved = await (await confirm(task.id)).json();
-        await database.errorItem.delete({ where: { id: saved.id } });
-        const { response, task: current } = await getTask(task.id);
-        expect(response.status).toBe(200);
-        expect(current).toMatchObject({ status: 'saved', errorItemId: null, errorItemShortId: null });
-        expect((await RETRY(json({}), params(task.id))).status).toBe(409);
-        expect((await confirm(task.id)).status).toBe(409);
+        expect(await database.errorItem.findUniqueOrThrow({ where: { id: saved.id } })).toMatchObject({ userId: 'user-1' });
+        expect(await database.importTask.count({ where: { id: task.id } })).toBe(0);
+        expect((await getTask(task.id)).response.status).toBe(404);
+        expect((await RETRY(json({}), params(task.id))).status).toBe(404);
+        expect((await confirm(task.id)).status).toBe(404);
     });
 
     it('任务同时带有原图与 inputText 时按图片识别，inputText 作为参考文字传给模型', async () => {
@@ -532,9 +525,7 @@ describe('识别导入任务', () => {
         expect(mocks.analyzeImage).toHaveBeenCalledTimes(1);
         // 第 8 个参数是 referenceText（前 7 个：base64, mimeType, language, grade, subject, gradeSemester, candidateTags）
         expect(mocks.analyzeImage.mock.calls[0][7]).toBe(reference);
-        const task = await database.importTask.findUniqueOrThrow({ where: { id: taskId } });
-        expect(task.status).toBe('saved');
-        expect(task.error).toBeNull();
+        expect(await database.importTask.count({ where: { id: taskId } })).toBe(0);
         // 额度按图片识别计 analyze
         expect(await database.aiUsage.count({ where: { userId: 'user-1', kind: 'analyze' } })).toBe(1);
         expect(await database.aiUsage.count({ where: { userId: 'user-1', kind: 'reanswer' } })).toBe(0);

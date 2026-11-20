@@ -68,32 +68,31 @@ for (const profile of viewports) {
             await question.fill(`校对后的方程 x + 2 = 5。${scenario.marker}`);
             await page.getByRole('button', { name: /保存|Save/ }).click();
             await expect.poll(() => scenario.db.errorItem.count({ where: { userId: scenario.user.id } })).toBe(1);
-            const task = await scenario.db.importTask.findFirstOrThrow({ where: { userId: scenario.user.id } });
-            expect(task).toMatchObject({ status: 'saved', imageData: '' });
-            const item = await scenario.db.errorItem.findUniqueOrThrow({ where: { id: task.errorItemId! } });
+            // 确认入库后任务立即清理，并跳转回识别任务列表
+            await expect(page).toHaveURL(/\/import-tasks$/);
+            expect(await scenario.db.importTask.count({ where: { userId: scenario.user.id } })).toBe(0);
+            const item = await scenario.db.errorItem.findFirstOrThrow({ where: { userId: scenario.user.id } });
             expect(item.questionText).toBe(`校对后的方程 x + 2 = 5。${scenario.marker}`);
             expect(item.originalImageUrl).toMatch(/^data:image\/webp;base64,/);
             expect(await analysisCalls(scenario)).toBe(1);
         });
 
-        test('[E2E-T02] 自动入库任务离开页面后在服务端完成，入口提示未读并可查看错题', async ({ page, scenario }, testInfo) => {
+        test('[E2E-T02] 自动入库任务在服务端完成后立即清理，不产生未读提示', async ({ page, scenario }, testInfo) => {
             await scenario.db.user.update({ where: { id: scenario.user.id }, data: { confirmBeforeImport: false } });
             await upload(page, scenario, `/?notebook=${scenario.book.id}`);
             await page.goto('/notebooks');
             await scenario.control({ hold: false });
             await expect.poll(() => scenario.db.errorItem.count({ where: { userId: scenario.user.id } })).toBe(1);
+            // 入库完成即清理任务：识别任务列表为空、无未读红点
+            await expect.poll(() => scenario.db.importTask.count({ where: { userId: scenario.user.id } })).toBe(0);
             await page.reload();
-            await expect(page.getByTestId('import-tasks-unread')).toHaveText('1');
+            // 无未读时红点不渲染
+            await expect(page.getByTestId('import-tasks-unread')).toHaveCount(0);
             await page.getByTestId('import-tasks-entry').click();
-            const card = page.getByTestId('import-task-card').first();
-            await expect(card).toHaveAttribute('data-status', 'saved');
-            await expect(card).toContainText('数学');
-            await snap(page, testInfo, `${profile.name}-saved`);
-            await card.getByRole('button', { name: '查看错题' }).click();
+            await expect(page.getByText('暂无识别任务')).toBeVisible();
+            await snap(page, testInfo, `${profile.name}-empty`);
             const item = await scenario.db.errorItem.findFirstOrThrow({ where: { userId: scenario.user.id } });
-            await expect(page).toHaveURL(new RegExp(`/error-items/${item.id}$`));
             expect(item.subjectId).toBe(scenario.book.id);
-            await expect.poll(async () => (await scenario.db.importTask.findFirstOrThrow({ where: { userId: scenario.user.id } })).readAt).not.toBeNull();
             expect(await analysisCalls(scenario)).toBe(1);
         });
 

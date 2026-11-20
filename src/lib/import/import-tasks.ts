@@ -48,8 +48,7 @@ const logger = createLogger('import-tasks');
 const HEARTBEAT_MS = 15_000;
 /** 多实例部署时心跳超过此时长视为中断 */
 const STALE_HEARTBEAT_MS = 90_000;
-/** 列表最多返回的已结束任务数（待校对与失败的任务全部返回） */
-const MAX_LISTED_SAVED = 20;
+
 /** 题目图片 data URL 的最大长度（约 11MB 图片） */
 const MAX_IMAGE_DATA_LENGTH = 15 * 1024 * 1024;
 
@@ -299,6 +298,10 @@ async function saveTask(task: ImportTask, user: User, input: unknown): Promise<S
                     },
                 });
                 if (linked.count === 0) throw new Error('IMPORT_TASK_STATE_CHANGED');
+                // 人工确认（或自动）入库后立即清理单题任务；批次内的任务保留，批次页按已导入状态展示
+                if (task.batchId === null) {
+                    await tx.importTask.delete({ where: { id: task.id } });
+                }
             },
         })
         : {
@@ -578,22 +581,12 @@ export async function createImportTask(user: User, raw: unknown, measured: { rec
 export async function listImportTasks(user: Pick<User, 'id'>): Promise<ImportTaskListResponse> {
     await reconcileInterrupted(user.id);
     await pruneSaved(user.id);
-    const [pending, saved] = await Promise.all([
-        prisma.importTask.findMany({
-            where: { userId: user.id, batchId: null, status: { not: 'saved' } },
-            select: summarySelect,
-            orderBy: { createdAt: 'desc' },
-        }),
-        prisma.importTask.findMany({
-            where: { userId: user.id, batchId: null, status: 'saved' },
-            select: summarySelect,
-            orderBy: { finishedAt: 'desc' },
-            take: MAX_LISTED_SAVED,
-        }),
-    ]);
-    const tasks = [...pending, ...saved]
-        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
-        .map(toSummary);
+    // 单题任务确认入库后立即清理，列表只显示执行中、待校对与失败的任务
+    const tasks = (await prisma.importTask.findMany({
+        where: { userId: user.id, batchId: null },
+        select: summarySelect,
+        orderBy: { createdAt: 'desc' },
+    })).map(toSummary);
     return {
         tasks,
         activeCount: tasks.filter((task) => task.status === 'analyzing' || task.status === 'saving').length,
@@ -708,8 +701,9 @@ export async function confirmImportTask(user: User, id: string, raw: unknown): P
     try {
         const outcome = await saveTask(task, user, { ...parsed.data, source: parsed.data.source ?? task.source, subjectId, originalImageUrl: task.imageData });
         if (!outcome.ok) return questionSaveFailureToResponse(outcome.failure);
-        const saved = await prisma.importTask.findUniqueOrThrow({ where: { id }, include: withItem });
-        return NextResponse.json({ ...outcome.body, importTask: toSummary(saved) }, { status: outcome.status });
+        // 单题任务保存成功后已从数据库删除，批次任务仍返回摘要给批次页
+        const saved = await prisma.importTask.findUnique({ where: { id }, include: withItem });
+        return NextResponse.json({ ...outcome.body, ...(saved ? { importTask: toSummary(saved) } : {}) }, { status: outcome.status });
     } catch (error) {
         // 保存过程中出现意外错误：退回待校对，草稿不丢失
         await serializeWrite(() => prisma.importTask.updateMany({ where: { id, status: 'saving' }, data: { status: 'review', error: 'QUESTION_SAVE_FAILED' } }));
