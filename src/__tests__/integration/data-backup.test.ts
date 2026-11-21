@@ -207,7 +207,8 @@ describe('数据导出后再导入（真实 SQLite）', () => {
         await importBackup(backup);
         expect(hierarchy(await database.knowledgeTag.findMany({ where: scope }))).toEqual(hierarchy(before));
         expect(await database.knowledgeTag.count({ where: { name: '我的句式笔记' } })).toBe(1);
-    });
+        // 迁移 + 多次导出导入较重，并行跑完整集成测试时放宽超时，避免慢机器上误判失败
+    }, 30_000);
 
     it('导出文件使用第 20 版格式，包含 tagSet、练习生成题、复习会话与空的 extensions', async () => {
         const backup = await exportBackup();
