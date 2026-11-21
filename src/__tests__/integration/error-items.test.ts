@@ -736,6 +736,25 @@ describe('/api/error-items', () => {
             expect(mocks.mockPrismaErrorItem.update).not.toHaveBeenCalled();
         });
 
+        it('移动到其他错题本时按目标错题本重新编号', async () => {
+            mocks.mockPrismaErrorItem.findUnique.mockResolvedValue({ id: 'e1', userId: 'user-123', subjectId: 'old-notebook', subject: null });
+            mocks.mockPrismaSubject.findUnique.mockResolvedValue({ id: 'new-notebook', userId: 'user-123' });
+            mocks.mockPrismaSubject.update.mockResolvedValue({ errorItemSeq: 7 });
+            mocks.mockPrismaErrorItem.update.mockResolvedValue({ id: 'e1', subjectId: 'new-notebook', seqNo: 7 });
+
+            const response = await PUT(new Request('http://localhost/api/error-items/e1', {
+                method: 'PUT', body: JSON.stringify({ subjectId: 'new-notebook' }),
+            }), { params: Promise.resolve({ id: 'e1' }) });
+
+            expect(response.status).toBe(200);
+            expect(mocks.mockPrismaSubject.update).toHaveBeenCalledWith({
+                where: { id: 'new-notebook' },
+                data: { errorItemSeq: { increment: 1 } },
+                select: { errorItemSeq: true },
+            });
+            expect(mocks.mockPrismaErrorItem.update.mock.calls[0][0].data).toMatchObject({ subjectId: 'new-notebook', seqNo: 7 });
+        });
+
         it('未设置卷别的题目补评为 4 星时默认归 B 卷分组', async () => {
             mocks.mockPrismaErrorItem.findUnique.mockResolvedValue({ id: 'e1', userId: 'user-123', paperLevel: null });
             mocks.mockPrismaErrorItem.update.mockResolvedValue({ id: 'e1' });
@@ -1081,12 +1100,22 @@ describe('/api/error-items', () => {
         });
 
         it.each([
-            ['new', { practiceRecords: { none: { result: { not: null } } } }],
+            ['new', {
+                masteryLevel: { not: 2 },
+                practiceRecords: { none: { result: { not: null } } },
+                OR: [{ masteryProbability: null }, { masteryProbability: { lt: 0.5 } }],
+            }],
             ['reviewing', {
+                masteryLevel: { not: 2 },
                 practiceRecords: { some: { result: { not: null } } },
                 OR: [{ masteryProbability: null }, { masteryProbability: { lt: 0.5 } }],
             }],
-            ['mastered', { practiceRecords: { some: { result: { not: null } } }, masteryProbability: { gte: 0.5 } }],
+            ['mastered', {
+                OR: [
+                    { masteryLevel: 2 },
+                    { practiceRecords: { some: { result: { not: null } } }, masteryProbability: { gte: 0.5 } },
+                ],
+            }],
         ])('应该支持按复习状态 %s 筛选', async (status, condition) => {
             mocks.mockPrismaErrorItem.count.mockResolvedValue(0);
             mocks.mockPrismaErrorItem.findMany.mockResolvedValue([]);

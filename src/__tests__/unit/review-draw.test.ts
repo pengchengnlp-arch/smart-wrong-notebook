@@ -204,8 +204,10 @@ describe('selectReviewItems', () => {
         await selectReviewItems('u1', { ...baseSelection, scope: 'unmastered' });
 
         expect(mocks.findMany.mock.calls[0][0].where.NOT).toEqual({
-            practiceRecords: { some: { result: { not: null } } },
-            masteryProbability: { gte: 0.5 },
+            OR: [
+                { masteryLevel: 2 },
+                { practiceRecords: { some: { result: { not: null } } }, masteryProbability: { gte: 0.5 } },
+            ],
         });
     });
 });

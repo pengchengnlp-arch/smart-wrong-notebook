@@ -157,12 +157,22 @@ describe('buildErrorListWhere', () => {
     });
 
     it.each([
-        ['new', { practiceRecords: { none: { result: { not: null } } } }],
+        ['new', {
+            masteryLevel: { not: 2 },
+            practiceRecords: { none: { result: { not: null } } },
+            OR: [{ masteryProbability: null }, { masteryProbability: { lt: 0.5 } }],
+        }],
         ['reviewing', {
+            masteryLevel: { not: 2 },
             practiceRecords: { some: { result: { not: null } } },
             OR: [{ masteryProbability: null }, { masteryProbability: { lt: 0.5 } }],
         }],
-        ['mastered', { practiceRecords: { some: { result: { not: null } } }, masteryProbability: { gte: 0.5 } }],
+        ['mastered', {
+            OR: [
+                { masteryLevel: 2 },
+                { practiceRecords: { some: { result: { not: null } } }, masteryProbability: { gte: 0.5 } },
+            ],
+        }],
     ] as const)('按复习状态 %s 筛选', async (status, condition) => {
         const deps = makeDeps();
         const where = await buildErrorListWhere(
@@ -176,9 +186,12 @@ describe('buildErrorListWhere', () => {
         const where = await buildErrorListWhere(
             { ...baseParams, mastery: 'mastered' }, 'u1', 80, deps
         );
-        expect(where.AND).toEqual([
-            { practiceRecords: { some: { result: { not: null } } }, masteryProbability: { gte: 0.8 } },
-        ]);
+        expect(where.AND).toEqual([{
+            OR: [
+                { masteryLevel: 2 },
+                { practiceRecords: { some: { result: { not: null } } }, masteryProbability: { gte: 0.8 } },
+            ],
+        }]);
     });
 
     it('timeRange=week 时 createdAt >= 七天前', async () => {

@@ -5,6 +5,7 @@ import { forbidden, notFound, badRequest, validationError, internalError } from 
 import { withUser } from "@/lib/api-handler";
 import type { AuthenticatedContext } from "@/lib/api-handler";
 import { createLogger } from "@/lib/logger";
+import { allocateSeqNo } from "@/lib/seq-no/seq-no";
 import { resolveOrCreateTags, inferTagScope } from "@/lib/tags/tag-resolver";
 import { normalizeMistakeStatusForSave } from "@/lib/question/mistake-status";
 import { getDefaultPaperLevelGroupId } from "@/lib/paper-level";
@@ -145,6 +146,11 @@ export const PUT = withUser(async (req: Request, { user, params }: RouteContext 
 
         // 将「解析标签 + 更新错题记录（含标签 set/connect）」放入同一事务，保证中途失败不会留下新建的孤立标签或半更新状态
         const updated = await prisma.$transaction(async (tx) => {
+            // 移动到其他错题本时按目标错题本重新编号，避免与现有题目序号冲突
+            const targetSubjectId = subjectId === "" ? null : subjectId;
+            if (subjectId !== undefined && targetSubjectId !== errorItem.subjectId) {
+                updateData.seqNo = await allocateSeqNo(tx, { userId: user.id, subjectId: targetSubjectId });
+            }
             // 处理 knowledgePoints (标签)
             if (knowledgePoints !== undefined) {
                 const tagNames: string[] = Array.isArray(knowledgePoints)

@@ -134,6 +134,32 @@ describe('POST /api/error-items/batch-move', () => {
         expect((await database.errorItem.findUnique({ where: { id: theirs.id } }))?.subjectId).toBe(null);
     });
 
+    it('移动后按目标错题本重新编号，不与已有题目序号冲突', async () => {
+        const source = await createNotebook(alice.id, '数学', 'math');
+        const target = await createNotebook(alice.id, '英语', 'english');
+        const existing = await database.errorItem.create({
+            data: { userId: alice.id, subjectId: target.id, originalImageUrl: '', seqNo: 1 },
+        });
+        await database.subject.update({ where: { id: source.id }, data: { errorItemSeq: 2 } });
+        await database.subject.update({ where: { id: target.id }, data: { errorItemSeq: 1 } });
+        const first = await database.errorItem.create({
+            data: { userId: alice.id, subjectId: source.id, originalImageUrl: '', seqNo: 1 },
+        });
+        const second = await database.errorItem.create({
+            data: { userId: alice.id, subjectId: source.id, originalImageUrl: '', seqNo: 2 },
+        });
+        signInAs(alice);
+
+        const response = await send({ ids: [first.id, second.id, existing.id], subjectId: target.id });
+
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual({ moved: 3, failed: [] });
+        const rows = await database.errorItem.findMany({ where: { subjectId: target.id }, orderBy: { seqNo: 'asc' } });
+        // 已在目标错题本的题保持原号，移入的题接着目标计数器编号
+        expect(rows.map((item) => item.seqNo)).toEqual([1, 2, 3]);
+        expect((await database.subject.findUniqueOrThrow({ where: { id: target.id } })).errorItemSeq).toBe(3);
+    });
+
     it('目标错题本不存在或属于其他用户时拒绝，且不改动错题', async () => {
         const source = await createNotebook(alice.id, '数学', 'math');
         const bobNotebook = await createNotebook(bob.id, '数学', 'math');

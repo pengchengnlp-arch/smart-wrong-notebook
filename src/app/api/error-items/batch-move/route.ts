@@ -5,6 +5,7 @@ import { withUser } from "@/lib/api-handler";
 import type { AuthenticatedContext } from "@/lib/api-handler";
 import { createLogger } from "@/lib/logger";
 import { batchMoveSchema } from "@/lib/schemas/error-items";
+import { allocateSeqNo } from "@/lib/seq-no/seq-no";
 
 const logger = createLogger('api:error-items:batch-move');
 
@@ -29,18 +30,21 @@ export const POST = withUser(async (req: Request, { user }: AuthenticatedContext
 
         const owned = await prisma.errorItem.findMany({
             where: { id: { in: ids }, userId: user.id },
-            select: { id: true },
+            select: { id: true, subjectId: true },
         });
         const ownedIds = owned.map((item) => item.id);
         const failed = ids.filter((id) => !ownedIds.includes(id));
 
-        let movedCount = 0;
-        if (ownedIds.length > 0) {
-            const result = await prisma.errorItem.updateMany({
-                where: { id: { in: ownedIds }, userId: user.id },
-                data: { subjectId },
+        // 题目序号按错题本编号：移动后按目标错题本重新分配，不能沿用原序号
+        const movedCount = owned.length;
+        if (owned.length > 0) {
+            await prisma.$transaction(async (tx) => {
+                for (const item of owned) {
+                    if (item.subjectId === subjectId) continue;
+                    const seqNo = await allocateSeqNo(tx, { userId: user.id, subjectId });
+                    await tx.errorItem.update({ where: { id: item.id }, data: { subjectId, seqNo } });
+                }
             });
-            movedCount = result.count;
         }
 
         logger.info({ userId: user.id, subjectId, movedCount, failedCount: failed.length }, 'Batch move completed');

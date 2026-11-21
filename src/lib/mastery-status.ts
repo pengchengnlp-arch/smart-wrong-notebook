@@ -28,20 +28,34 @@ export function isMasteryStatus(value: unknown): value is MasteryStatus {
     return typeof value === 'string' && (MASTERY_STATUSES as readonly string[]).includes(value);
 }
 
-// 只有录入了结果的记录才算举一反三记录
-const HAS_PRACTICE_RECORDS: Prisma.ErrorItemWhereInput = { practiceRecords: { some: { result: { not: null } } } };
-
-/** 查询某一复习状态的错题条件，合并到其他条件时放进 AND；threshold 为错题所属用户的已掌握阈值 */
+/**
+ * 查询某一复习状态的错题条件，合并到其他条件时放进 AND；threshold 为错题所属用户的已掌握阈值。
+ * 与 masteryStatusOf 保持一致：手动点红旗或复习做对会写入 masteryLevel=2，概率达标的旧数据也按已掌握处理。
+ */
 export function masteryStatusWhere(status: MasteryStatus, threshold = DEFAULT_MASTERY_THRESHOLD): Prisma.ErrorItemWhereInput {
-    if (status === 'new') {
-        return { practiceRecords: { none: { result: { not: null } } } };
-    }
+    const masteredLevel = masteryLevelOf('mastered');
+    const belowThreshold: Prisma.ErrorItemWhereInput = {
+        OR: [{ masteryProbability: null }, { masteryProbability: { lt: probabilityOf(threshold) } }],
+    };
     if (status === 'mastered') {
-        return { ...HAS_PRACTICE_RECORDS, masteryProbability: { gte: probabilityOf(threshold) } };
+        return {
+            OR: [
+                { masteryLevel: masteredLevel },
+                { practiceRecords: { some: { result: { not: null } } }, masteryProbability: { gte: probabilityOf(threshold) } },
+            ],
+        };
+    }
+    if (status === 'new') {
+        return {
+            masteryLevel: { not: masteredLevel },
+            practiceRecords: { none: { result: { not: null } } },
+            ...belowThreshold,
+        };
     }
     return {
-        ...HAS_PRACTICE_RECORDS,
-        OR: [{ masteryProbability: null }, { masteryProbability: { lt: probabilityOf(threshold) } }],
+        masteryLevel: { not: masteredLevel },
+        practiceRecords: { some: { result: { not: null } } },
+        ...belowThreshold,
     };
 }
 

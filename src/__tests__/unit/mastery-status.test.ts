@@ -30,10 +30,30 @@ describe('masteryStatusOf', () => {
 });
 
 describe('masteryStatusWhere', () => {
-    it('默认以 50% 为界，传入阈值时换算为 0~1 的概率', () => {
-        expect(masteryStatusWhere('mastered')).toMatchObject({ masteryProbability: { gte: 0.5 } });
-        expect(masteryStatusWhere('mastered', 80)).toMatchObject({ masteryProbability: { gte: 0.8 } });
+    it('已掌握：掌握等级为 2，或有作答记录且概率达标', () => {
+        expect(masteryStatusWhere('mastered')).toMatchObject({
+            OR: [
+                { masteryLevel: 2 },
+                { practiceRecords: { some: { result: { not: null } } }, masteryProbability: { gte: 0.5 } },
+            ],
+        });
+        expect(masteryStatusWhere('mastered', 80)).toMatchObject({
+            OR: [
+                { masteryLevel: 2 },
+                { practiceRecords: { some: { result: { not: null } } }, masteryProbability: { gte: 0.8 } },
+            ],
+        });
+    });
+
+    it('待复习与复习中排除已掌握，并按阈值换算概率', () => {
+        expect(masteryStatusWhere('new')).toMatchObject({
+            masteryLevel: { not: 2 },
+            practiceRecords: { none: { result: { not: null } } },
+            OR: [{ masteryProbability: null }, { masteryProbability: { lt: 0.5 } }],
+        });
         expect(masteryStatusWhere('reviewing', 80)).toMatchObject({
+            masteryLevel: { not: 2 },
+            practiceRecords: { some: { result: { not: null } } },
             OR: [{ masteryProbability: null }, { masteryProbability: { lt: 0.8 } }],
         });
     });

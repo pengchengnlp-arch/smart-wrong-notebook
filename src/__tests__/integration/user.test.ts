@@ -184,7 +184,15 @@ describe('/api/user', () => {
             expect(mocks.mockPrismaUser.update.mock.calls[0][0].data).toEqual({ masteryThreshold: 80 });
             const syncCalls = mocks.mockPrismaErrorItem.updateMany.mock.calls as unknown as [{ where: unknown; data: unknown }][];
             expect(syncCalls.map(([args]) => args)).toEqual(expect.arrayContaining([
-                expect.objectContaining({ where: { AND: expect.arrayContaining([{ userId: 'user-1', masteryLevel: { not: 2 } }, expect.objectContaining({ masteryProbability: { gte: 0.8 } })]) }, data: { masteryLevel: 2 } }),
+                expect.objectContaining({
+                    where: {
+                        AND: expect.arrayContaining([
+                            { userId: 'user-1', masteryLevel: { not: 2 } },
+                            { OR: [{ masteryLevel: 2 }, expect.objectContaining({ masteryProbability: { gte: 0.8 } })] },
+                        ]),
+                    },
+                    data: { masteryLevel: 2 },
+                }),
                 expect.objectContaining({ data: { masteryLevel: 1 } }),
             ]));
         });

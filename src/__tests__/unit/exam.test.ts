@@ -11,7 +11,7 @@ import { buildExamHtmlDocument, examFileName, KATEX_CSS_URL } from '@/lib/exam/e
 import { regionFromPoints } from '@/lib/image-crop';
 
 describe('buildSourceWhere', () => {
-    const MASTERED = { practiceRecords: { some: { result: { not: null } } }, masteryProbability: { gte: 0.5 } };
+    const MASTERED = { OR: [{ masteryLevel: 2 }, { practiceRecords: { some: { result: { not: null } } }, masteryProbability: { gte: 0.5 } }] };
 
     it('未掌握范围选待复习和复习中的题', () => {
         const where = buildSourceWhere('u1', { subjectIds: ['s1'], scope: 'unmastered', count: 5 });
@@ -31,7 +31,7 @@ describe('buildSourceWhere', () => {
 
     it('按用户的已掌握阈值划分掌握范围', () => {
         const where = buildSourceWhere('u1', { subjectIds: ['s1'], scope: 'mastered', count: 5 }, 80);
-        expect(where.AND).toEqual([{ ...MASTERED, masteryProbability: { gte: 0.8 } }]);
+        expect(where.AND).toEqual([{ OR: [{ masteryLevel: 2 }, { practiceRecords: { some: { result: { not: null } } }, masteryProbability: { gte: 0.8 } }] }]);
     });
 
     it('全部范围不限制掌握状态', () => {
