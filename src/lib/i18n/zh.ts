@@ -207,6 +207,7 @@ export const zh = {
             historyEmpty: "还没有复习记录",
             historyEmptyHint: "点上方「复习抽题」选择题目开始复习，结束后这里会出现本次记录。",
             historySummary: "{total} 题 · 正确率 {accuracy}% · 用时 {duration}",
+            historySummaryNoAccuracy: "{total} 题 · 尚未作答 · 用时 {duration}",
             historyUnfinished: "未完成 {done}/{total} 题",
             historyOpen: "查看详情",
             sessionTitle: "复习答题",
@@ -247,6 +248,8 @@ export const zh = {
             summaryBack: "返回复习记录",
             summaryViewNow: "查看小结",
             sessionNotFound: "复习记录不存在或已被删除",
+            sessionCreateFailed: "创建复习记录失败，请重试",
+            sessionEmpty: "这次复习的题目已被全部删除",
         },
         nav: {
             home: "录入",

@@ -207,6 +207,7 @@ export const en = {
             historyEmpty: "No review records yet",
             historyEmptyHint: "Click Draw questions above to start; the record appears here when you finish.",
             historySummary: "{total} questions · {accuracy}% correct · {duration}",
+            historySummaryNoAccuracy: "{total} questions · no answers yet · {duration}",
             historyUnfinished: "Unfinished {done}/{total}",
             historyOpen: "View details",
             sessionTitle: "Reviewing",
@@ -247,6 +248,8 @@ export const en = {
             summaryBack: "Back to review history",
             summaryViewNow: "View summary",
             sessionNotFound: "This review record does not exist or was deleted",
+            sessionCreateFailed: "Failed to create the review record. Please try again.",
+            sessionEmpty: "All questions in this review have been deleted",
         },
         nav: {
             home: "Add",

@@ -108,7 +108,8 @@ describe('复习会话', () => {
         const data = await response.json();
         expect(data.total).toBe(1);
         expect(data.items[0]).toMatchObject({
-            id: 's1', total: 3, answered: 2, correct: 1, wrong: 1, notAttempted: 0,
+            // 尚未作答的题也计入「未作答」，未结束的会话查看小结时能看到剩余题目
+            id: 's1', total: 3, answered: 2, correct: 1, wrong: 1, notAttempted: 1,
             accuracy: 50, finished: false,
         });
         // 30s + 45s + 10s

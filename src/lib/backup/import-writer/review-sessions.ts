@@ -27,7 +27,7 @@ export async function importReviewSessions(ctx: ImportContext): Promise<void> {
                 userId: targetUserId,
                 ...(session.startedAt ? { startedAt: session.startedAt } : {}),
                 finishedAt: session.finishedAt ?? null,
-                durationMs: session.raw.durationMs ?? null,
+                durationMs: session.durationMs,
                 items: { create: items },
             },
             select: { id: true },

@@ -138,6 +138,7 @@ export interface NormalizedReviewSession {
     raw: ImportedBackupReviewSession;
     startedAt: Date | undefined;
     finishedAt: Date | undefined;
+    durationMs: number | null;
     items: {
         errorItemId: string;
         order: number;
@@ -239,8 +240,15 @@ const REVIEW_ITEM_RESULTS = ['correct', 'wrong', 'not_attempted'] as const;
 
 /** 复习会话：只保留合法的题目结果与用时，题目 ID 是否有效由写库侧按映射过滤 */
 function normalizeReviewSession(session: ImportedBackupReviewSession): NormalizedReviewSession {
+    // 同一会话内同一道题只保留第一次出现，避免唯一约束冲突
+    const seen = new Set<string>();
     const items = (Array.isArray(session.items) ? session.items : [])
-        .filter((item) => typeof item?.errorItemId === 'string' && item.errorItemId.length > 0)
+        .filter((item) => {
+            if (typeof item?.errorItemId !== 'string' || item.errorItemId.length === 0) return false;
+            if (seen.has(item.errorItemId)) return false;
+            seen.add(item.errorItemId);
+            return true;
+        })
         .map((item, index) => ({
             errorItemId: item.errorItemId,
             order: Number.isInteger(item.order) ? item.order : index,
@@ -249,10 +257,13 @@ function normalizeReviewSession(session: ImportedBackupReviewSession): Normalize
             answeredAt: safeParseDate(item.answeredAt),
             mistakeAnalysis: typeof item.mistakeAnalysis === 'string' ? item.mistakeAnalysis : null,
         }));
+    const durationMs = typeof session.durationMs === 'number' && Number.isFinite(session.durationMs) && session.durationMs >= 0
+        ? Math.round(session.durationMs) : null;
     return {
         raw: session,
         startedAt: safeParseDate(session.startedAt),
         finishedAt: safeParseDate(session.finishedAt),
+        durationMs,
         items,
     };
 }

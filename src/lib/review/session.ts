@@ -66,7 +66,8 @@ function summarize(session: SessionRow) {
     const total = session.items.length;
     const correct = session.items.filter((item) => item.result === 'correct').length;
     const wrong = session.items.filter((item) => item.result === 'wrong').length;
-    const notAttempted = session.items.filter((item) => item.result === 'not_attempted').length;
+    // 未作答：明确标记的未作答 + 尚未作答的题（未结束的会话查看小结时也应计入）
+    const notAttempted = session.items.filter((item) => item.result !== 'correct' && item.result !== 'wrong').length;
     const answered = correct + wrong;
     const durationMs = session.durationMs ?? session.items.reduce((sum, item) => sum + (item.durationMs ?? 0), 0);
     return {

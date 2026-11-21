@@ -11,6 +11,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { apiClient } from "@/lib/api-client";
+import { toast } from "@/lib/feedback";
 import { frontendLogger } from "@/lib/frontend-logger";
 import { usePageTitle } from "@/lib/page-title";
 import type { PaginatedResponse, ReviewQuestionItem, ReviewSessionSummary } from "@/types/api";
@@ -92,6 +93,7 @@ function ReviewContent() {
             router.push(`/review/sessions/${created.id}`);
         } catch (error) {
             frontendLogger.error('[Review]', 'Failed to create review session', { error });
+            toast.error(t.review.sessionCreateFailed);
         } finally {
             setStarting(false);
         }

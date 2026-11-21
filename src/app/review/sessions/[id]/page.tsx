@@ -59,24 +59,27 @@ export default function ReviewSessionPage() {
         );
     }
 
-    const showSummary = session.finished || view === "summary";
+    // 题目被全部删除的空会话没有可作答内容，直接显示小结
+    const showSummary = session.finished || view === "summary" || session.total === 0;
 
     return (
         <main className="mx-auto max-w-4xl space-y-4 px-4 py-6 md:px-8 md:py-8">
-            <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
-                <Link href="/review">
-                    <Button variant="ghost" size="sm">
-                        <ArrowLeft className="mr-1.5 h-4 w-4" />
-                        {t.review.summaryBack}
-                    </Button>
-                </Link>
-                {!session.finished && !showSummary && (
-                    <Button variant="outline" size="sm" onClick={() => setView("summary")}>
-                        <ClipboardList className="mr-1.5 h-4 w-4" />
-                        {t.review.summaryViewNow}
-                    </Button>
-                )}
-            </div>
+            {!showSummary && (
+                <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
+                    <Link href="/review">
+                        <Button variant="ghost" size="sm">
+                            <ArrowLeft className="mr-1.5 h-4 w-4" />
+                            {t.review.summaryBack}
+                        </Button>
+                    </Link>
+                    {!session.finished && (
+                        <Button variant="outline" size="sm" onClick={() => setView("summary")}>
+                            <ClipboardList className="mr-1.5 h-4 w-4" />
+                            {t.review.summaryViewNow}
+                        </Button>
+                    )}
+                </div>
+            )}
 
             {showSummary ? (
                 <ReviewSessionSummaryView

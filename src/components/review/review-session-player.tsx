@@ -98,7 +98,6 @@ export function ReviewSessionPlayer({ session, onFinished }: ReviewSessionPlayer
         setSaveError(null);
         setNow(Date.now());
         setIndex(nextIndex);
-        setVisitStartedAt(Date.now());
     }, [index, items, visitStartedAt]);
 
     /** 记录结果后，从当前题之后找下一道未作答的题 */
@@ -174,7 +173,9 @@ export function ReviewSessionPlayer({ session, onFinished }: ReviewSessionPlayer
         }
     };
 
-    if (!current) return null;
+    if (!current) {
+        return <p className="p-6 text-center text-sm text-muted-foreground">{t.review.sessionEmpty}</p>;
+    }
 
     const showAnswer = revealed || savedResult === "correct" || savedResult === "wrong";
     const progress = items.length > 0 ? Math.round((answered / items.length) * 100) : 0;

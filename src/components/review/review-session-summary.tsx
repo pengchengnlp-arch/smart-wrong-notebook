@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { CheckCircle2, Clock, Loader2, PlayCircle, XCircle } from "lucide-react";
+import { CheckCircle2, Clock, PlayCircle, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -32,7 +32,7 @@ export function ReviewSessionSummaryView({ session, onContinue }: ReviewSessionS
     const { t } = useLanguage();
     const { timeZone } = useTimeZone();
     const wrong = session.items.filter((item) => item.result === "wrong");
-    const notAttempted = session.items.filter((item) => item.result === "not_attempted");
+    const notAttempted = session.items.filter((item) => item.result !== "correct" && item.result !== "wrong");
     const correct = session.items.filter((item) => item.result === "correct");
 
     const stats = [
@@ -178,7 +178,7 @@ export function ReviewHistoryCard({ session }: { session: ReviewSessionSummary }
             className="flex items-center gap-4 rounded-xl border bg-card p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md"
         >
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                {session.finished ? <CheckCircle2 className="h-5 w-5" /> : <Loader2 className="h-5 w-5" />}
+                {session.finished ? <CheckCircle2 className="h-5 w-5" /> : <Clock className="h-5 w-5" />}
             </div>
             <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -190,9 +190,9 @@ export function ReviewHistoryCard({ session }: { session: ReviewSessionSummary }
                     )}
                 </div>
                 <p className="mt-1 text-sm text-muted-foreground">
-                    {t.review.historySummary
+                    {(session.accuracy === null ? t.review.historySummaryNoAccuracy : t.review.historySummary)
                         .replace("{total}", String(session.total))
-                        .replace("{accuracy}", session.accuracy === null ? "—" : String(session.accuracy))
+                        .replace("{accuracy}", String(session.accuracy ?? 0))
                         .replace("{duration}", formatDuration(session.durationMs))}
                 </p>
             </div>
