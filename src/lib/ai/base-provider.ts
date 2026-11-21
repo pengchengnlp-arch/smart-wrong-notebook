@@ -1,10 +1,10 @@
 import "server-only";
 
-import type { AIService, GradeLevel, ParsedQuestion, DifficultyLevel, ReanswerQuestionResult, GeogebraAnalysisResult, MasteryEvaluationInput, MasteryEvaluationResult, AnswerGradingInput, AnswerGradingResult, TagSuggestionInput, TagSuggestionResult, CandidateTags, FigureResult } from "./types";
+import type { AIService, GradeLevel, ParsedQuestion, DifficultyLevel, ReanswerQuestionResult, GeogebraAnalysisResult, MasteryEvaluationInput, MasteryEvaluationResult, AnswerGradingInput, AnswerGradingResult, TagSuggestionInput, TagSuggestionResult, CandidateTags, FigureResult, FigureLocation } from "./types";
 import type { LatexFixInput, LatexFixResult } from './latex-fix';
 import type { QuestionSplitInput, QuestionSplitResult } from './question-split';
 import type { TextFixInput, TextFixResult } from './text-fix';
-import { generateGradeRecognitionRequest, generateAnalyzeRequest, generateSimilarQuestionRequest, generateReanswerRequest, generateGeogebraRequest, generateMasteryRequest, generateGradingRequest, generateTagSuggestRequest, generateFigureRequest, generateFigureFixRequest, generateFigureReviewRequest, generateSvgAnimationRequest, generateSvgNarrationRequest, generateLatexFixRequest, generateQuestionSplitRequest, generateTextFixRequest } from './prompt-requests';
+import { generateGradeRecognitionRequest, generateAnalyzeRequest, generateSimilarQuestionRequest, generateReanswerRequest, generateGeogebraRequest, generateMasteryRequest, generateGradingRequest, generateTagSuggestRequest, generateFigureRequest, generateFigureLocateRequest, generateFigureFixRequest, generateFigureReviewRequest, generateSvgAnimationRequest, generateSvgNarrationRequest, generateLatexFixRequest, generateQuestionSplitRequest, generateTextFixRequest } from './prompt-requests';
 import { parseNarration, sanitizeSvgAnimation } from '../svg-animation';
 import type { NarrationSegment } from '../svg-animation';
 import { parseLatexFix } from './latex-fix';
@@ -386,6 +386,32 @@ export abstract class BaseAIProvider implements AIService {
             return await this.drawFigure(imageBase64, mimeType, questionText, { deadlineAt: flowDeadline(Date.now()) });
         } catch (error) {
             logger.error({ error, stack: error instanceof Error ? error.stack : undefined }, 'Error during figure SVG generation');
+            this.handleError(error);
+            throw error;
+        }
+    }
+
+    /**
+     * 在原题图片中定位本题配图的位置：整页图片里可能有多道题，题干用于区分；只定位，不绘制。
+     * 图片先按重绘流程缩放到适合模型查看的尺寸，模型未给出有效位置时 box 为 null。
+     */
+    async locateFigureBox(imageBase64: string, mimeType: string, questionText?: string | null): Promise<FigureLocation> {
+        const prompt = generateFigureLocateRequest(questionText);
+        const image = await prepareFigureImage(imageBase64, mimeType, null);
+        logger.info({ provider: this.providerName, imageSize: image.base64.length }, 'Figure Locate Request');
+        try {
+            const text = await this.run({
+                task: 'figure',
+                system: prompt.system,
+                user: prompt.user,
+                image: { base64: image.base64, mimeType: image.mimeType },
+            });
+            logger.debug({ rawResponse: text }, 'Figure Locate AI raw response');
+            const box = parseFigureBox(extractTag(text, 'figure_box'));
+            const hasFigure = extractTag(text, 'has_figure')?.trim().toLowerCase() === 'true';
+            return { hasFigure: hasFigure || box !== null, box };
+        } catch (error) {
+            logger.error({ error, stack: error instanceof Error ? error.stack : undefined }, 'Error locating figure box');
             this.handleError(error);
             throw error;
         }

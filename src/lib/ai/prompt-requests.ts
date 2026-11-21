@@ -4,7 +4,7 @@ import {
     createPromptRequest, promptDataReference as ref,
     generateAnalyzePrompt, generateSimilarQuestionPrompt, generateReanswerPrompt,
     generateGeogebraPrompt, generateMasteryPrompt, generateGradingPrompt,
-    generateTagSuggestPrompt, generateFigurePrompt, generateFigureFixPrompt, generateFigureReviewPrompt, generateSvgAnimationPrompt,
+    generateTagSuggestPrompt, generateFigurePrompt, generateFigureLocatePrompt, generateFigureFixPrompt, generateFigureReviewPrompt, generateSvgAnimationPrompt,
     generateSvgNarrationPrompt, generateLatexFixPrompt, generateGradeRecognitionPrompt, generateQuestionSplitPrompt,
     generateTextFixPrompt,
     SVG_ANIMATION_REQUEST, SVG_NARRATION_REQUEST,
@@ -136,6 +136,11 @@ function safeCanvas(canvas?: FigureCanvas | null): FigureCanvas | null {
 
 export function generateFigureRequest(questionText?: string | null, canvas?: FigureCanvas | null): PromptRequest {
     return createPromptRequest(generateFigurePrompt(ref('questionText'), safeCanvas(canvas)), { questionText });
+}
+
+/** 在原题图片中定位本题配图的位置；题干用于在整页图片中区分本题 */
+export function generateFigureLocateRequest(questionText?: string | null): PromptRequest {
+    return createPromptRequest(generateFigureLocatePrompt(ref('questionText')), { questionText });
 }
 
 export function generateFigureFixRequest(figureSvg: string, xmlError: string): PromptRequest {

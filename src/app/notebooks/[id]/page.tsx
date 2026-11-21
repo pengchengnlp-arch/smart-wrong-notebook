@@ -10,6 +10,7 @@ import Link from "next/link";
 import { ErrorList } from "@/components/error-list";
 import { RenameNotebookDialog } from "@/components/rename-notebook-dialog";
 import { RetagNotebookButton } from "@/components/retag-notebook-button";
+import { RepairFiguresButton } from "@/components/repair-figures-button";
 import { NotebookScopeLabel } from "@/components/notebook-scope-label";
 
 import { Notebook } from "@/types/api";
@@ -119,6 +120,7 @@ export default function NotebookDetailPage() {
                                 <span className="hidden sm:inline">{t.common.delete}</span>
                             </Button>
                             <RetagNotebookButton notebookId={notebook.id} onFinished={() => setListVersion(v => v + 1)} />
+                            <RepairFiguresButton notebookId={notebook.id} onFinished={() => setListVersion(v => v + 1)} />
                             <Link href={`/notebooks/${notebook.id}/add`}>
                                 <Button aria-label={t.notebooks?.addError || "Add Error"}>
                                     <Plus className="h-4 w-4" />

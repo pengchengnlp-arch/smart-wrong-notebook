@@ -2,7 +2,7 @@
  * 题目配图重绘提示词模板与生成函数：识别后的配图重绘、详情页「AI 重新生成配图」、XML 修复与比对校正
  */
 
-import { FIGURE_SVG_RULES, replaceVariables } from './shared';
+import { FIGURE_BOX_RULES, FIGURE_SVG_RULES, replaceVariables } from './shared';
 
 /** 发给模型的配图图片尺寸：已知时 SVG 坐标与图片像素一一对应 */
 export interface FigureCanvas {
@@ -61,6 +61,40 @@ ${FIGURE_SVG_RULES}
 ${FIGURE_ACCURACY_RULES}
 如果 has_figure 为 false，请留空。
 </figure_svg>`;
+
+/**
+ * 在原题图片中定位本题配图的提示词：图片可能是一整页、含多道题，用题干区分；只定位，不画 SVG
+ */
+export const DEFAULT_FIGURE_LOCATE_TEMPLATE = `【角色与核心任务 (ROLE AND CORE TASK)】
+你是一位试题排版助手。用户提供一张题目图片（可能是一整页，含多道题），并给出其中一道题的题干。请找出这道题自己的配图（几何图形、函数图像、示意图、统计图、实验装置图、电路图等，不含学生的作答痕迹和纯文字表格）。
+
+【题目文字（用于区分同页的其他题目）】
+{{question_text}}
+
+【判断规则】
+- 只框住这道题的配图及图内的标注文字，不要框题干、选项、解答或其他题目的图。
+- 题干不依赖图形即可理解、或图片中没有这道题的配图时，has_figure 填 false。
+- 配图在图片中很小时也要准确框出，不要退回整张图片。
+
+【输出格式】
+按顺序只输出以下两个标签，不要输出其他内容：
+
+<has_figure>
+有配图填 true，否则填 false。
+</has_figure>
+
+<figure_box>
+${FIGURE_BOX_RULES}
+</figure_box>`;
+
+/**
+ * 生成定位配图的提示词；题干用于在整页图片中区分本题
+ */
+export function generateFigureLocatePrompt(questionText?: string | null): string {
+  return replaceVariables(DEFAULT_FIGURE_LOCATE_TEMPLATE, {
+    question_text: questionText?.trim() || '（无题目文字）',
+  }).trim();
+}
 
 /**
  * 生成重绘配图的提示词；canvas 为发给模型的图片尺寸，未知时只要求按比例绘制

@@ -364,6 +364,32 @@ describe('BaseAIProvider', () => {
         });
     });
 
+    describe('locateFigureBox', () => {
+        it('只定位配图，返回归一化坐标且不绘制 SVG', async () => {
+            provider.completeText.mockResolvedValue('<has_figure>true</has_figure><figure_box>100,200,500,800</figure_box>');
+
+            const result = await provider.locateFigureBox('QUJD', 'image/jpeg', '如图，求阴影面积');
+
+            expect(result).toEqual({ hasFigure: true, box: { x1: 100, y1: 200, x2: 500, y2: 800 } });
+            expect(figureImage.prepareFigureImage).toHaveBeenCalledWith('QUJD', 'image/jpeg', null);
+            expect(provider.completeText).toHaveBeenCalledWith(expect.objectContaining({
+                task: 'figure',
+                image: { base64: 'QUJD', mimeType: 'image/jpeg' },
+            }));
+            const request = provider.completeText.mock.calls[0][0];
+            expect(request.user).toContain('如图，求阴影面积');
+            expect(request.system).not.toContain('<figure_svg>');
+        });
+
+        it('框过小时忽略位置，没有配图时返回 false', async () => {
+            provider.completeText.mockResolvedValueOnce('<has_figure>true</has_figure><figure_box>10,10,15,15</figure_box>');
+            expect(await provider.locateFigureBox('QUJD', 'image/jpeg')).toEqual({ hasFigure: true, box: null });
+
+            provider.completeText.mockResolvedValueOnce('<has_figure>false</has_figure>');
+            expect(await provider.locateFigureBox('QUJD', 'image/jpeg')).toEqual({ hasFigure: false, box: null });
+        });
+    });
+
     describe('fixLatex', () => {
         it('task 为 latex-fix', async () => {
             await provider.fixLatex({ answerText: { text: '$x$', issues: [] } });

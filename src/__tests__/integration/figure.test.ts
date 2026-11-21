@@ -45,8 +45,8 @@ describe('POST /api/error-items/:id/figure', () => {
         expect(mocks.generateFigureSvg).toHaveBeenCalledWith('QUJD', 'image/png', '如图，求三角形面积');
         // 用量记在发起操作的用户名下
         expect(getAIService).toHaveBeenCalledWith({ userId: 'user-1', kind: 'figure' });
-        expect(mocks.errorItem.update).toHaveBeenCalledWith(expect.objectContaining({ data: { hasFigure: true, figureSvg: svg } }));
-        expect(await response.json()).toEqual({ hasFigure: true, figureSvg: svg });
+        expect(mocks.errorItem.update).toHaveBeenCalledWith(expect.objectContaining({ data: { hasFigure: true, figureSvg: svg, figureSource: 'svg' } }));
+        expect(await response.json()).toEqual({ hasFigure: true, figureSvg: svg, figureSource: 'svg' });
     });
     it('优先使用框选的配图区域，而不是整张原图', async () => {
         mocks.generateFigureSvg.mockResolvedValue({ hasFigure: true, figureSvg: svg });

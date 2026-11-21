@@ -73,7 +73,13 @@ async function handlePost(
             const figure = await ai.generateFigureSvg(imageBase64, mimeType, item.questionText);
             return prisma.errorItem.update({
                 where: { id },
-                data: { hasFigure: figure.hasFigure, figureSvg: figure.figureSvg, ...(figure.figureImage ? { figureImage: figure.figureImage } : {}) },
+                data: {
+                    hasFigure: figure.hasFigure,
+                    figureSvg: figure.figureSvg,
+                    // 重绘出新的配图后切回 AI 重绘；批量修复配图把来源切为「原图」后不会看不到新结果
+                    ...(figure.figureSvg ? { figureSource: 'svg' } : {}),
+                    ...(figure.figureImage ? { figureImage: figure.figureImage } : {}),
+                },
                 select: { hasFigure: true, figureSvg: true, figureImage: true },
             });
         });

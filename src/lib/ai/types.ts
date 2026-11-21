@@ -27,6 +27,15 @@ export interface ReanswerQuestionResult {
 }
 
 export type { FigureResult } from './schema';
+import type { FigureBox } from './figure-box';
+
+/** 在原题图片中定位到的配图位置 */
+export interface FigureLocation {
+    /** 模型判断本题是否带配图 */
+    hasFigure: boolean;
+    /** 配图位置（0~1000 归一化坐标）；未给出或格式无效时为 null */
+    box: FigureBox | null;
+}
 export type { LatexFixInput, LatexFixResult } from './latex-fix';
 export type { TextFixInput, TextFixResult } from './text-fix';
 import type { LatexFixInput, LatexFixResult } from './latex-fix';
@@ -112,6 +121,8 @@ export interface AIService {
     generateSimilarQuestion(originalQuestion: string, knowledgePoints: string[], language?: 'zh' | 'en', difficulty?: DifficultyLevel, gradeSemester?: string | null, originalFigureSvg?: string | null): Promise<ParsedQuestionFromSchema>;
     /** 根据题目图片单独重绘配图 */
     generateFigureSvg(imageBase64: string, mimeType: string, questionText?: string | null): Promise<FigureResult>;
+    /** 在原题图片中定位本题配图的位置（不绘制）；批量修复配图使用 */
+    locateFigureBox(imageBase64: string, mimeType: string, questionText?: string | null): Promise<FigureLocation>;
     reanswerQuestion(questionText: string, language?: 'zh' | 'en', subject?: string | null, imageBase64?: string, gradeSemester?: string | null, candidateTags?: CandidateTags): Promise<ReanswerQuestionResult>;
     analyzeForGeogebra(questionText: string, answerText: string, analysis: string, previousErrors?: string): Promise<GeogebraAnalysisResult>;
     /** 只修复各字段中的 LaTeX 语法，返回 AI 修复后的字段内容 */

@@ -11,6 +11,7 @@ import {
     generateGradingPrompt,
     generateTagSuggestPrompt,
     generateFigurePrompt,
+    generateFigureLocatePrompt,
     generateGradeInstruction,
     gradeSemesterToDisplayName,
     gradeSemesterToGradeNumber,
@@ -71,6 +72,17 @@ describe('AI Prompts', () => {
             expect(prompt).toContain('viewBox="0 0 800 468"');
             expect(prompt).toContain('已从题目图片中裁剪出配图区域');
             expect(generateFigurePrompt('如图', { width: 800, height: 468, cropped: false })).not.toContain('裁剪');
+        });
+
+        it('单独定位配图的提示词带题干、只输出位置不画 SVG', () => {
+            const prompt = generateFigureLocatePrompt('如图，在正方形 ABCD 中，AB=5');
+            expect(prompt).toContain('如图，在正方形 ABCD 中，AB=5');
+            expect(prompt).toContain('<has_figure>');
+            expect(prompt).toContain('<figure_box>');
+            expect(prompt).toContain('归一化到 0~1000');
+            expect(prompt).toContain('不要框题干、选项、解答或其他题目的图');
+            expect(prompt).not.toContain('<figure_svg>');
+            expect(generateFigureLocatePrompt(null)).toContain('（无题目文字）');
         });
 
         it('提供错题本候选知识点时只列出这些标签，不再按学科、年级取标签', () => {

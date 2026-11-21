@@ -11,6 +11,7 @@
 | 修复 LaTeX（错题详情页） | `POST /api/error-items/:id/fix-latex` | `error-item:<id>:fix-latex` |
 | 单题重新标注（错题详情页） | `POST /api/error-items/:id/retag` | `error-item:<id>:retag` |
 | 重绘配图 | `POST /api/error-items/:id/figure` | `error-item:<id>:figure` |
+| 错题本批量修复配图 | `POST /api/notebooks/:id/repair-figures` | `notebook:<id>:figures` |
 | SVG 动画讲解 | `POST /api/error-items/:id/svg-animation` | `error-item:<id>:svg-animation:<语言>` |
 | 讲解稿 | `POST /api/error-items/:id/svg-animation/narration` | `error-item:<id>:svg-narration:<语言>` |
 | 云端语音 | `POST /api/tts/batch`（带错题 id 时） | `error-item:<id>:tts-voice:<语言>` |

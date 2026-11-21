@@ -38,6 +38,7 @@ export type BackgroundTaskKind =
     | 'reanswer'         // 重新生成解答
     | 'fix_latex'        // 修复 LaTeX
     | 'figure'           // 重绘配图
+    | 'figure_repair'    // 错题本批量修复配图
     | 'geogebra'         // 生成 GeoGebra 演示
     | 'retag'            // 重新生成知识点（单题）
     | 'retag_notebook'   // 错题本批量重新生成知识点
