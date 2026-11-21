@@ -49,15 +49,22 @@ export const POST = withUser(async (req: Request, { user, params }: RouteContext
 
         // 配图跟着转：裁剪原图按同一方向旋转，SVG 通过 viewBox 互换 + transform 旋转
         const rotatedFigure = item.figureImage ? await rotateImageDataUrl(item.figureImage, parsed.data.direction) : null;
-        // 旋转后的裁剪原图仍按配图长度上限校验，超长时只旋转原图
+        // 旋转后的裁剪原图仍按配图长度上限校验；无法旋转或超长时清空，避免显示方向错误的旧配图
         const figureImage = rotatedFigure ? sanitizeFigureImage(rotatedFigure.dataUrl) : null;
+        if (item.figureImage && !figureImage) {
+            logger.warn({ errorItemId: id }, 'Failed to rotate cropped figure, clearing it');
+        }
         const figureSvg = item.figureSvg ? rotateFigureSvg(item.figureSvg, parsed.data.direction) : null;
+        if (item.figureSvg && !figureSvg) {
+            logger.warn({ errorItemId: id }, 'Failed to rotate figure SVG, keeping the original');
+        }
 
         const updated = await prisma.errorItem.update({
             where: { id },
             data: {
                 originalImageUrl: rotated.dataUrl,
-                ...(figureImage ? { figureImage } : {}),
+                // 原本有裁剪配图时把旋转结果（可能为空）写回，避免旧方向配图残留
+                ...(item.figureImage ? { figureImage } : {}),
                 ...(figureSvg ? { figureSvg } : {}),
             },
             select: { originalImageUrl: true, figureImage: true, figureSvg: true },

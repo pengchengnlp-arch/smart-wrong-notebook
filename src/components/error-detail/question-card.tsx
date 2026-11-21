@@ -78,7 +78,7 @@ export function QuestionCard({ item, educationStage, saveFields, onUpdate, reloa
                         onVisibleChange={setShowImage}
                         onEnlarge={onEnlarge}
                         actions={<>
-                            {item.originalImageUrl && (
+                            {item.originalImageUrl?.startsWith("data:") && (
                                 <RotateImageButtons errorItemId={item.id} onUpdated={onUpdate} />
                             )}
                             {item.originalImageUrl && (

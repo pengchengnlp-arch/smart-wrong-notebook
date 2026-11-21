@@ -70,6 +70,26 @@ describe('POST /api/error-items/:id/image/rotate', () => {
         }));
     });
 
+    it('裁剪配图无法旋转时清空，避免显示旧方向的配图；SVG 无法旋转时保留原图', async () => {
+        mocks.errorItem.findUnique.mockResolvedValue({
+            userId: 'user-1',
+            originalImageUrl: original,
+            figureImage,
+            figureSvg: '<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>',
+        });
+        mocks.rotateImageDataUrl
+            .mockResolvedValueOnce({ dataUrl: 'data:image/jpeg;base64,Uk9U', mimeType: 'image/jpeg' })
+            .mockResolvedValueOnce(null);
+
+        const response = await post({ direction: 'right' });
+
+        expect(response.status).toBe(200);
+        const data = mocks.errorItem.update.mock.calls[0][0].data;
+        expect(data).toHaveProperty('figureImage', null);
+        // 没有 viewBox 的 SVG 无法确定画布尺寸，保留原 SVG
+        expect(data).not.toHaveProperty('figureSvg');
+    });
+
     it('非法方向返回 400；他人题目 404；外部链接原图 400；旋转失败 400', async () => {
         expect((await post({ direction: 'up' })).status).toBe(400);
 

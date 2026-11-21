@@ -234,7 +234,7 @@ export default function ErrorDetailPage() {
             <ImageViewer
                 src={viewerImageUrl}
                 onClose={() => setViewerImageUrl(null)}
-                actions={item && viewerImageUrl === item.originalImageUrl ? (
+                actions={item && viewerImageUrl === item.originalImageUrl && item.originalImageUrl?.startsWith("data:") ? (
                     <RotateImageButtons
                         errorItemId={item.id}
                         onUpdated={(patch) => {
