@@ -180,6 +180,8 @@ export function ErrorListContent({ subjectId, subjectName, tagSet = 'default', i
                             if (e.key !== "Enter" || !isShortId(value)) return;
                             const found = await locateByShortId(value);
                             if (found?.kind === "found") router.push(`/error-items/${found.id}`);
+                            // 题目序号按错题本编号，全局搜索时可能命中多本；引导用户到「定位编号」选择
+                            else if (found?.kind === "ambiguous") toast.info(t.shortId.ambiguous);
                         }}
                     />
                 </div>
