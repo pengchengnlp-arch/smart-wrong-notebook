@@ -10,6 +10,7 @@ import { ImageViewer } from "@/components/error-detail/image-viewer";
 import { MarkdownFieldCard } from "@/components/error-detail/markdown-field-card";
 import { NotesCard } from "@/components/error-detail/notes-card";
 import { QuestionCard } from "@/components/error-detail/question-card";
+import { RotateImageButtons } from "@/components/error-detail/rotate-image-buttons";
 import { ToggleImage } from "@/components/error-detail/toggle-image";
 import { WrongAnswerCard } from "@/components/error-detail/wrong-answer-card";
 import { FixLatexButton } from "@/components/fix-latex-button";
@@ -230,7 +231,20 @@ export default function ErrorDetailPage() {
                 </div>
             </div>
 
-            <ImageViewer src={viewerImageUrl} onClose={() => setViewerImageUrl(null)} />
+            <ImageViewer
+                src={viewerImageUrl}
+                onClose={() => setViewerImageUrl(null)}
+                actions={item && viewerImageUrl === item.originalImageUrl ? (
+                    <RotateImageButtons
+                        errorItemId={item.id}
+                        onUpdated={(patch) => {
+                            updateItem(patch);
+                            // 旋转后原图地址已更新，全屏查看同步换成新图片
+                            setViewerImageUrl(patch.originalImageUrl);
+                        }}
+                    />
+                ) : undefined}
+            />
         </main>
     );
 }

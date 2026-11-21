@@ -106,3 +106,57 @@ export function sanitizeFigureSvg(raw: unknown, maxLength: number = MAX_FIGURE_S
 export function figureSvgToDataUri(svg: string): string {
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(repairDuplicateSvgAttributes(svg))}`;
 }
+
+/** 旋转方向：left 逆时针 90°，right 顺时针 90° */
+export type FigureRotateDirection = 'left' | 'right';
+
+const SVG_OPEN = /^\s*(<svg\b[^>]*>)([\s\S]*?)(<\/svg>\s*)$/i;
+
+/** 读取 viewBox 宽高；缺失时退回 width/height 的像素值 */
+function svgCanvasSize(openTag: string): { width: number; height: number; viewBox: boolean } | null {
+    const viewBox = /\bviewBox\s*=\s*"([^"]*)"/i.exec(openTag)?.[1]
+        ?? /\bviewBox\s*=\s*'([^']*)'/i.exec(openTag)?.[1];
+    if (viewBox) {
+        const numbers = viewBox.trim().split(/[\s,]+/).map(Number);
+        if (numbers.length === 4 && numbers.every(Number.isFinite) && numbers[2] > 0 && numbers[3] > 0) {
+            return { width: numbers[2], height: numbers[3], viewBox: true };
+        }
+    }
+    const width = Number(/\bwidth\s*=\s*"([\d.]+)"/i.exec(openTag)?.[1]);
+    const height = Number(/\bheight\s*=\s*"([\d.]+)"/i.exec(openTag)?.[1]);
+    if (Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0) {
+        return { width, height, viewBox: false };
+    }
+    return null;
+}
+
+/** 交换 SVG 根元素上的 width/height 数值（只匹配独立属性，避开 stroke-width 等） */
+function swapSvgSizeAttributes(openTag: string, size: { width: number; height: number }): string {
+    return openTag
+        .replace(/(\s)width\s*=\s*"[\d.]+"/i, `$1width="${size.width}"`)
+        .replace(/(\s)height\s*=\s*"[\d.]+"/i, `$1height="${size.height}"`);
+}
+
+/**
+ * 把配图整体旋转 90°：viewBox 宽高互换，内容包进一层带 transform 的 <g>，坐标与图形保持一致。
+ * 无法识别画布尺寸时返回 null，由调用方保留原图。
+ */
+export function rotateFigureSvg(svg: string, direction: FigureRotateDirection): string | null {
+    const match = SVG_OPEN.exec(svg);
+    if (!match) return null;
+    const [, openTag, inner, closeTag] = match;
+    const size = svgCanvasSize(openTag);
+    if (!size) return null;
+
+    // 旋转后画布宽高互换；顺时针绕左上角转 90° 后内容落在 x∈[0,h]，需向右平移 h
+    const nextWidth = size.height;
+    const nextHeight = size.width;
+    const transform = direction === 'right'
+        ? `translate(${size.height} 0) rotate(90)`
+        : `translate(0 ${size.width}) rotate(-90)`;
+
+    let root = openTag.replace(/\bviewBox\s*=\s*(["'])[^"']*\1/i, `viewBox="0 0 ${nextWidth} ${nextHeight}"`);
+    root = swapSvgSizeAttributes(root, { width: nextWidth, height: nextHeight });
+
+    return `${root}<g transform="${transform}">${inner}</g>${closeTag}`;
+}

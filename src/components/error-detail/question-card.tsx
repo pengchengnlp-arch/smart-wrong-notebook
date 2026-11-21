@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { EditButton, SaveCancelButtons, SectionHeader } from "./edit-controls";
 import { CropFromOriginalImageButton } from "./crop-from-original-image-button";
+import { RotateImageButtons } from "./rotate-image-buttons";
 import { FigureScaleEditor } from "./figure-scale-editor";
 import { QuestionMetadata } from "./question-metadata";
 import { QuestionTags } from "./question-tags";
@@ -77,6 +78,9 @@ export function QuestionCard({ item, educationStage, saveFields, onUpdate, reloa
                         onVisibleChange={setShowImage}
                         onEnlarge={onEnlarge}
                         actions={<>
+                            {item.originalImageUrl && (
+                                <RotateImageButtons errorItemId={item.id} onUpdated={onUpdate} />
+                            )}
                             {item.originalImageUrl && (
                                 <CropFromOriginalImageButton
                                     errorItemId={item.id}
