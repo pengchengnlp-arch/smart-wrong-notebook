@@ -49,8 +49,10 @@ export const importSchema = z.object({
     paperLevel: z.string().max(MAX_PAPER_LEVEL_LENGTH).nullish(),
     difficultyStars: z.number().int().min(1).max(5).nullish(),
     hasFigure: z.boolean().optional(),
-    figureSvg: z.string().max(MAX_FIGURE_SVG_LENGTH).nullish(),
-    figureImage: z.string().max(MAX_FIGURE_IMAGE_LENGTH).nullish(),
+    // 配图原图/ SVG 在入库时本来就会净化并按长度上限截断；这里先净化，避免识别裁剪出的原图
+    // 超过上限（复杂配图的 1600px PNG 可能超过 2MB）时整个保存请求被判为非法
+    figureSvg: z.preprocess((value) => sanitizeFigureSvg(value), z.string().max(MAX_FIGURE_SVG_LENGTH).nullish()),
+    figureImage: z.preprocess((value) => sanitizeFigureImage(value), z.string().max(MAX_FIGURE_IMAGE_LENGTH).nullish()),
     figureSource: z.enum(["svg", "image"]).optional(),
     figureScale: z.number().int().min(MIN_FIGURE_SCALE).max(MAX_FIGURE_SCALE).default(DEFAULT_FIGURE_SCALE),
     figureAlign: z.enum(FIGURE_ALIGNS).default(DEFAULT_FIGURE_ALIGN),

@@ -6,6 +6,7 @@ vi.mock('@/lib/logger', () => ({
 }));
 
 import { prepareFigureImage, renderFigureComparison } from '@/lib/ai/figure-image';
+import { MAX_FIGURE_IMAGE_LENGTH } from '@/lib/figure-image';
 
 async function pageImage(width: number, height: number): Promise<string> {
     const buffer = await sharp({ create: { width, height, channels: 3, background: '#ffffff' } }).png().toBuffer();
@@ -30,6 +31,22 @@ describe('prepareFigureImage', () => {
     it('过大的图缩小到长边 1600 像素', async () => {
         const image = await prepareFigureImage(await pageImage(3200, 1000), 'image/png', null);
         expect(image).toMatchObject({ width: 1600, height: 500 });
+    });
+
+    it('PNG 超过配图长度上限时等比缩小，保证能保存到错题', async () => {
+        // 噪声图无法用 PNG 压缩，1600×1200 会明显超过 2MB
+        const width = 1600;
+        const height = 1200;
+        const raw = Buffer.alloc(width * height * 3);
+        for (let index = 0; index < raw.length; index++) raw[index] = Math.floor(Math.random() * 256);
+        const buffer = await sharp(raw, { raw: { width, height, channels: 3 } }).png().toBuffer();
+
+        const image = await prepareFigureImage(buffer.toString('base64'), 'image/png', null);
+
+        expect("data:image/png;base64,".length + image.base64.length).toBeLessThanOrEqual(MAX_FIGURE_IMAGE_LENGTH);
+        expect(Math.max(image.width!, image.height!)).toBeLessThan(1600);
+        // 等比缩放，宽高比保持在 4:3 附近
+        expect(Math.abs(image.width! / image.height! - 4 / 3)).toBeLessThan(0.05);
     });
 
     it('无法解码时原样返回整张图', async () => {

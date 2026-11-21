@@ -33,6 +33,7 @@ import type {
 } from "@/lib/import/import-task-types";
 import { createLogger } from "@/lib/logger";
 import { parsedQuestionToSavePayload } from "@/lib/question/parsed-question-payload";
+import { sanitizeFigureImage } from "@/lib/figure-image";
 import { serializeWrite } from "@/lib/db-write-queue";
 import { prisma } from "@/lib/prisma";
 import { analyzeQuestionForUser, analyzeQuestionTextForUser, mapAnalysisError } from "@/lib/question/question-analysis";
@@ -473,11 +474,15 @@ async function executeTask(id: string): Promise<void> {
             const analyzeMs = Date.now() - started;
             const next: ImportTaskStatus = task.mode === 'auto' ? 'saving' : 'review';
             const timings = mergeTimings(task.timings, { server: { analyze: analyzeMs } });
+            // 复杂配图裁剪出的 PNG 可能超过配图上限（2MB），保存时会被丢弃；先置空，避免任务结果和校对请求携带超大字段
+            const storableResult = result.figureImage !== undefined
+                ? { ...result, figureImage: sanitizeFigureImage(result.figureImage) }
+                : result;
             const updated = await serializeWrite(() => prisma.importTask.updateMany({
                 where: { id, status: 'analyzing' },
                 data: {
                     status: next,
-                    result: JSON.stringify(task?.source ? { ...result, source: task.source } : result),
+                    result: JSON.stringify(task?.source ? { ...storableResult, source: task.source } : storableResult),
                     error: null,
                     timings,
                     heartbeatAt: new Date(),

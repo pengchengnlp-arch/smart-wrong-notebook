@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createLogger } from "../logger";
+import { MAX_FIGURE_IMAGE_LENGTH } from "../figure-image";
 import { figureBoxToRegion } from "./figure-box";
 import type { FigureBox } from "./figure-box";
 
@@ -39,6 +40,11 @@ export interface PreparedFigureImage {
 const MIN_LONG_SIDE = 800;
 const MAX_LONG_SIDE = 1600;
 
+/** 输出 PNG 超过配图长度上限时逐次缩小：最多 5 次、每边保留至少 320 像素 */
+const MAX_SHRINK_ATTEMPTS = 5;
+const SHRINK_RATIO = 0.8;
+const MIN_SHRINK_SIDE = 320;
+
 /**
  * 准备重绘用的配图图片：有配图位置时裁剪出该区域（四周留白），长边缩放到 800~1600 像素，
  * 输出白底 PNG 并返回尺寸，供提示词要求 SVG 坐标与图片像素一一对应。
@@ -57,13 +63,30 @@ export async function prepareFigureImage(base64: string, mimeType: string, box: 
         const region = box ? figureBoxToRegion(box, width, height) : { left: 0, top: 0, width, height };
         const longSide = Math.max(region.width, region.height);
         const scale = Math.min(Math.max(longSide, MIN_LONG_SIDE), MAX_LONG_SIDE) / longSide;
-        const { data, info } = await sharp(input)
-            .extract(region)
-            .resize(Math.max(1, Math.round(region.width * scale)), Math.max(1, Math.round(region.height * scale)), { fit: "fill" })
-            .flatten({ background: "#ffffff" })
-            .png()
-            .toBuffer({ resolveWithObject: true });
-        return { base64: data.toString("base64"), mimeType: "image/png", width: info.width, height: info.height, cropped: !!box };
+        let outputWidth = Math.max(1, Math.round(region.width * scale));
+        let outputHeight = Math.max(1, Math.round(region.height * scale));
+        const maxBase64Length = MAX_FIGURE_IMAGE_LENGTH - "data:image/png;base64,".length;
+
+        // 复杂配图的 1600px PNG 仍可能超过配图长度上限（2MB），逐次缩小直到能保存，
+        // 否则识别结果会带着一个无法入库的裁剪图，校对后保存会失败
+        for (let attempt = 0; ; attempt++) {
+            const { data, info } = await sharp(input)
+                .extract(region)
+                .resize(outputWidth, outputHeight, { fit: "fill" })
+                .flatten({ background: "#ffffff" })
+                .png()
+                .toBuffer({ resolveWithObject: true });
+            const base64 = data.toString("base64");
+            const longEdge = Math.max(outputWidth, outputHeight);
+            if (base64.length <= maxBase64Length || attempt >= MAX_SHRINK_ATTEMPTS || longEdge <= MIN_SHRINK_SIDE) {
+                return { base64, mimeType: "image/png", width: info.width, height: info.height, cropped: !!box };
+            }
+            // 按长边等比缩小，避免两个方向分别取整后比例失真
+            const nextLongEdge = Math.max(MIN_SHRINK_SIDE, Math.round(longEdge * SHRINK_RATIO));
+            const factor = nextLongEdge / longEdge;
+            outputWidth = Math.max(1, Math.round(outputWidth * factor));
+            outputHeight = Math.max(1, Math.round(outputHeight * factor));
+        }
     } catch (error) {
         logger.warn({ error }, "Failed to prepare figure image, sending the original image");
         return original;
