@@ -22,7 +22,7 @@
 - 首次启动复制预置数据库（含系统标签，不含管理员）。服务启动后在日志中打印一次性初始化链接，令牌同时保存在数据目录的 `config/setup-token`；打开链接设置管理员账号后令牌即删除。桌面版和安卓单机版会自动打开该链接。
 - 每次启动执行 `prisma migrate deploy`，只做增量迁移，升级保留已有数据。
 - 启动时增量补齐小学、初中和高中语文的内置章节与知识点，并补齐大学各学科的年级根节点（大一 ~ 大四，不含知识点，供 AI 生成的标签挂载）；不删除已有标签，保留标签 ID、题目关联、自定义标签和其他标签体系；重复启动不会重复创建。
-- 数据库、`config/app-config.json` 和自动生成的 NextAuth 密钥都在数据目录，安装目录可以只读。
+- 数据库、`config/app-config.json`、自动生成的 NextAuth 密钥和每周自动备份（`backup/`）都在数据目录，安装目录可以只读。
 
 ## 各平台说明
 
@@ -63,7 +63,7 @@ wrong-notebook --port 3000 --host 0.0.0.0 --data-dir ~/.wrong-notebook
 3. 套件在 Container Manager 中创建项目 `wrong-notebook`，加载内置的 `ghcr.io/margrop/wrong-notebook:<版本>` 镜像并映射主机端口 `39300` → 容器 `3000`；安装时无需联网拉取镜像。
 4. 从 DSM 主菜单的「错题本」图标或 `http://<NAS>:39300` 进入应用，首次启动按页面提示设置管理员。升级套件会按新镜像重建容器并保留数据；卸载套件会移除容器和镜像，保留数据目录，重装后可继续使用。
 
-数据在套件数据目录 `/volumeN/@appdata/wrongnotebook`（数据库、`config/` 和自动生成的会话密钥 `.nextauth_secret`）。该目录在 File Station 中不可见，备份请用应用内的数据导出，或通过 SSH 复制。
+数据在套件数据目录 `/volumeN/@appdata/wrongnotebook`（数据库、`config/`、每周自动备份 `backup/` 和自动生成的会话密钥 `.nextauth_secret`）。该目录在 File Station 中不可见，备份请用应用内的数据导出，或通过 SSH 复制。
 
 套件只管理容器，不内置 Node.js；需保持 Container Manager 运行。实现上有几点由 DSM 7 决定：
 

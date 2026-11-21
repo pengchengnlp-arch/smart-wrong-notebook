@@ -6,15 +6,8 @@ import { gzipSync } from "node:zlib";
 import { unauthorized, internalError, forbidden } from "@/lib/api-errors";
 import { createLogger } from "@/lib/logger";
 import { getAppTimeZone } from "@/lib/config";
+import { buildBackupFile } from "@/lib/backup/export-data";
 import { formatDateTime } from "@/lib/date-time";
-import { normalizeFigureAlign, normalizeFigureScale } from "@/lib/figure-scale";
-import { normalizeCustomAnswerSpacePx } from "@/lib/exam/exam-answer-space";
-import { normalizeExamScore } from "@/lib/exam/exam-score";
-import { exportSpeeches } from "@/lib/tts/speech-cache";
-import { sortTagsByParent } from "@/lib/tags/tag-hierarchy";
-import { collectExtensions } from "@/lib/backup-extensions";
-import { BACKUP_VERSION } from "@/lib/backup/format";
-import type { BackupFile } from "@/lib/backup/format";
 import { rowsBucket } from "@/lib/telemetry/schema";
 import { recordEvent } from "@/lib/telemetry/server";
 
@@ -46,160 +39,11 @@ export async function GET(req: Request) {
     }
 
     try {
-        const userFilter = exportAll ? {} : { userId: user.id };
+        const exportData = await buildBackupFile(user, exportAll);
 
-        const subjects = await prisma.subject.findMany({
-            where: userFilter,
-        });
+        logger.info({ userId: user.id, scope: exportAll ? 'all' : 'user', rows: exportData.errorItems.length }, 'Data export completed');
 
-        // 系统标签按 tagSet 分组导出，避免不同体系的系统标签混淆
-        const systemTags = await prisma.knowledgeTag.findMany({
-            where: {
-                isSystem: true,
-            },
-        });
-        const customTags = await prisma.knowledgeTag.findMany({
-            where: {
-                ...userFilter,
-                isSystem: false,
-            },
-        });
-
-        const errorItems = await prisma.errorItem.findMany({
-            where: userFilter,
-            include: {
-                tags: true,
-            },
-        });
-
-        const reviewSchedules = await prisma.reviewSchedule.findMany({
-            where: exportAll
-                ? { errorItem: { userId: { not: undefined } } }
-                : { errorItem: { userId: user.id } },
-        });
-
-        const practiceRecords = await prisma.practiceRecord.findMany({
-            where: userFilter,
-        });
-
-        // 复习会话（第 20 版起导出）：包含题目结果与用时，导入时按题目重新关联
-        const reviewSessions = await prisma.reviewSession.findMany({
-            where: userFilter,
-            include: {
-                items: {
-                    orderBy: { order: 'asc' },
-                    select: { errorItemId: true, order: true, result: true, durationMs: true, answeredAt: true, mistakeAnalysis: true },
-                },
-            },
-        });
-
-        const practiceQuestions = await prisma.practiceQuestion.findMany({
-            where: userFilter,
-        });
-
-        const examPapers = await prisma.examPaper.findMany({
-            where: userFilter,
-            include: {
-                questions: { orderBy: { order: 'asc' } },
-            },
-        });
-
-        const paperGroups = await prisma.paperGroup.findMany({
-            where: userFilter,
-        });
-
-        // 真题库为全站共享：整站备份（all=true）包含全部题库，个人备份不包含
-        const questionBanks = exportAll
-            ? await prisma.questionBank.findMany({
-                include: {
-                    questions: { orderBy: { createdAt: 'asc' } },
-                },
-            })
-            : [];
-
-        // 待校对任务与未完成批次不再进入备份（第 13 版）：它们带整页图片，只在原设备继续处理
-        const importBatches: unknown[] = [];
-        const importTasks: unknown[] = [];
-
-        // 与动画讲解文字一致的云端语音（MP3），导入后无需重新合成
-        const ttsSpeeches = await exportSpeeches(errorItems.flatMap((item) => [
-            ...(item.svgAnimation ? [{ language: 'zh' as const, svg: item.svgAnimation }] : []),
-            ...(item.svgAnimationEn ? [{ language: 'en' as const, svg: item.svgAnimationEn }] : []),
-        ]));
-
-        // fork 项目注册的扩展数据（上游为空对象），导出文件版本 7 起携带
-        const extensions = await collectExtensions({ userIds: exportAll ? null : [user.id] });
-
-        const exportData = {
-            version: BACKUP_VERSION,
-            exportedAt: new Date().toISOString(),
-            scope: exportAll ? 'all' : 'user',
-            user: {
-                id: user.id,
-                email: user.email,
-                name: user.name,
-                educationStage: user.educationStage,
-                enrollmentYear: user.enrollmentYear,
-                gradeRecognitionMode: user.gradeRecognitionMode,
-                fixedGradeSemester: user.fixedGradeSemester,
-                role: user.role,
-                confirmBeforeImport: user.confirmBeforeImport,
-                questionDuplicateThreshold: user.questionDuplicateThreshold,
-                masteryThreshold: user.masteryThreshold,
-                enableGeogebra: user.enableGeogebra,
-                enableSvgAnimation: user.enableSvgAnimation,
-                themePreference: user.themePreference,
-            },
-            subjects,
-            systemTags: sortTagsByParent(systemTags),
-            customTags: sortTagsByParent(customTags),
-            errorItems: errorItems.map((item) => ({
-                ...item,
-                figureScale: normalizeFigureScale(item.figureScale),
-                figureAlign: normalizeFigureAlign(item.figureAlign),
-                answerSpacePx: normalizeCustomAnswerSpacePx(item.answerSpacePx),
-            })),
-            reviewSchedules,
-            practiceRecords,
-            reviewSessions,
-            practiceQuestions,
-            examPapers: examPapers.map((paper) => ({
-                ...paper,
-                questions: paper.questions.map((question) => ({
-                    ...question,
-                    figureScale: normalizeFigureScale(question.figureScale),
-                    figureAlign: normalizeFigureAlign(question.figureAlign),
-                    answerSpacePx: normalizeCustomAnswerSpacePx(question.answerSpacePx),
-                    score: normalizeExamScore(question.score ?? null),
-                })),
-            })),
-            paperGroups,
-            questionBanks,
-            ttsSpeeches,
-            importTasks,
-            importBatches,
-            extensions,
-        } satisfies BackupFile;
-
-        logger.info({
-            userId: user.id,
-            scope: exportAll ? 'all' : 'user',
-            subjectsCount: subjects.length,
-            systemTagsCount: systemTags.length,
-            customTagsCount: customTags.length,
-            errorItemsCount: errorItems.length,
-            reviewSchedulesCount: reviewSchedules.length,
-            practiceRecordsCount: practiceRecords.length,
-            reviewSessionsCount: reviewSessions.length,
-            practiceQuestionsCount: practiceQuestions.length,
-            examPapersCount: examPapers.length,
-            importTasksCount: importTasks.length,
-            importBatchesCount: importBatches.length,
-            ttsSpeechesCount: ttsSpeeches.length,
-            questionBanksCount: questionBanks.length,
-        }, 'Data export completed');
-
-        void recordEvent("data_exported", { scope: exportAll ? "all" : "user", rows: rowsBucket(errorItems.length) });
+        void recordEvent("data_exported", { scope: exportAll ? "all" : "user", rows: rowsBucket(exportData.errorItems.length) });
         const jsonString = JSON.stringify(exportData, null, 2);
         const body = compress ? gzipSync(Buffer.from(jsonString, 'utf8')) : jsonString;
         const filename = exportAll

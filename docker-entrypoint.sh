@@ -18,6 +18,9 @@ CURRENT_VERSION=$(node -p "require('./package.json').version" 2>/dev/null || ech
 
 # 配置目录默认 /app/config，可用 CONFIG_DIR 放到数据卷内
 CONFIG_PATH="${CONFIG_DIR:-/app/config}"
+# 每周自动备份默认写入数据卷（/app/data/backup），重建容器后不丢失；可用 BACKUP_DIR 覆盖
+BACKUP_DIR="${BACKUP_DIR:-/app/data/backup}"
+export BACKUP_DIR
 
 # 以 root 启动时修正数据和配置目录的属主，并降权到 nextjs 运行；
 # 以其他用户启动时（如群晖 docker-project 强制使用套件用户）无法也无需改属主，直接以当前用户运行。

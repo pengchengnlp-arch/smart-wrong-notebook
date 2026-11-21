@@ -50,6 +50,17 @@ Import merges existing notebooks and tags and handles duplicates by question sim
 
 Keep the original backup before importing, and afterwards check the new questions, tags, duplicate count and answer history. To restore to an exact point in time, use a file backup.
 
+### Automatic backups
+
+While the server is running it exports **all users' learning data** to JSON every Monday at 02:00 in the app time zone (set under **Settings → General → Time zone**), equivalent to an administrator choosing "Export all data": notebooks, tags, questions with figures, review schedules and sessions, practice records, exam papers, question banks and synthesized voice clips. It does not include user accounts, passwords, AI data consent or the server AI configuration, same as the web export. If the server is down at Monday 02:00, the run is caught up about two minutes after the next start; it is skipped when a backup already exists for the week.
+
+- Files are written to `backup/` in the project directory by default, named like `backup-all-20261123-020000.json` (app time zone). The Docker image defaults to `data/backup` in the data volume, packaged installs default to the user data directory, and `BACKUP_DIR` overrides either.
+- The latest 12 files are kept by default; older automatic backups are deleted. Adjust with `BACKUP_RETENTION` (1–104). Only files named `backup-all-*.json` are pruned; other files are left alone.
+- The backup is compact JSON (not compressed) and contains every original image, so its size is usually close to the database. It is written to a temporary file and then renamed, so readers never see half a file.
+- The directory is `0700` and files are `0600`, readable only by the service user; a backup contains all user data and must not be committed to the repository or exposed publicly.
+- The Docker image already writes to `/app/data/backup`, which persists with the `data` volume; use `BACKUP_DIR` to place backups elsewhere.
+- To restore, an administrator imports the file with "all data"; full backups keep the original user IDs and are meant for restoring the same instance. Environments without a persistent filesystem, such as Vercel, do not start this task.
+
 Restoring a backup keeps each question's original grade and does not apply the current entry rule. Old backups without a grade rule leave your current account settings unchanged.
 
 Each mistake's and each exam question's figure display scale and alignment (left / center / right) are exported and restored for page display and printouts. Older backups with no scale or alignment, or an invalid value, use the default 100% and center.

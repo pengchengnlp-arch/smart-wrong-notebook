@@ -17,6 +17,10 @@ export async function register() {
             const { startImportCleanupScheduler } = await import('./lib/import/import-cleanup');
             startImportCleanupScheduler();
 
+            // 每周一凌晨 2 点自动备份全部用户数据到项目目录的 backup/
+            const { startWeeklyBackupScheduler } = await import('./lib/backup/scheduler');
+            startWeeklyBackupScheduler();
+
             // 全新安装还没有管理员时，在启动日志中打印一次性初始化链接
             const { announceSetupLink } = await import('./lib/initialization');
             await announceSetupLink();

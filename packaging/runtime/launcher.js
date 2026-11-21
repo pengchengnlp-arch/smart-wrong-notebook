@@ -159,6 +159,8 @@ function prepare(options = {}) {
         NEXT_TELEMETRY_DISABLED: '1',
         DATABASE_URL: sqliteUrl(dbFile),
         CONFIG_DIR: configDir,
+        // 自动备份写入用户数据目录，避免安装目录只读或升级时被覆盖
+        BACKUP_DIR: process.env.BACKUP_DIR || path.join(dataDir, 'backup'),
         NEXTAUTH_SECRET: process.env.NEXTAUTH_SECRET || ensureSecret(dataDir),
         AUTH_TRUST_HOST: process.env.AUTH_TRUST_HOST || 'true',
         PRESERVE_EXISTING_DATA: 'true',
