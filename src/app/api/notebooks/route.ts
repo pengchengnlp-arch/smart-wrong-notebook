@@ -6,6 +6,7 @@ import { badRequest, conflict, internalError } from "@/lib/api-errors";
 import { createLogger } from "@/lib/logger";
 import { createNotebookSchema } from "@/lib/schemas/notebooks";
 import { stageFromEducationStage, STAGE_SUBJECTS, type NotebookSubject } from "@/lib/notebook-scope";
+import { getNotebookStatsMap } from "@/lib/notebook-stats";
 
 const logger = createLogger('api:notebooks');
 
@@ -68,7 +69,12 @@ async function handleGet(_req: Request, { user }: AuthenticatedContext) {
         });
     }
 
-    return NextResponse.json(notebooks);
+    // 每个错题本的总题数、已复习与已掌握数量（一次批量统计）
+    const stats = await getNotebookStatsMap(user.id, notebooks.map((notebook) => notebook.id));
+    return NextResponse.json(notebooks.map((notebook) => ({
+        ...notebook,
+        stats: stats.get(notebook.id) ?? { total: 0, reviewed: 0, mastered: 0 },
+    })));
 }
 
 export const GET = withUser(async (req, ctx) => {

@@ -517,6 +517,10 @@ export const zh = {
             items: "道题目",
             /** 错题本列表卡片上题目数量的单位 */
             cardItems: "题",
+            /** 错题本卡片下方统计：总题数 | 已复习 | 已掌握 */
+            stats: "{total}题 | 已复习{reviewed}题 | 已掌握{mastered}题",
+            statsReviewed: "已复习 {count} 题",
+            statsMastered: "已掌握 {count} 题",
             notFound: "错题本不存在",
             totalErrors: "共 {count} 道错题",
             addError: "添加错题",
@@ -1557,6 +1561,7 @@ export const zh = {
             locateTitle: "按编号定位题目",
             locatePlaceholder: "输入 6 位 ID 或题目序号（如 00001）",
             locate: "定位",
+            ambiguous: "该题目序号在多本错题本中都存在，请选择要打开的题目：",
             notFound: "没有找到这个编号对应的题目",
             invalid: "请输入 6 位字母或数字的 ID，或题目序号（如 00001）",
             searchHint: "输入 6 位 ID 后按回车可直接打开该题；也可以搜索题目序号（如 00001）",

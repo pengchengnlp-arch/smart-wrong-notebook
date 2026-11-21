@@ -146,7 +146,7 @@ export async function importErrorItems(ctx: ImportContext): Promise<void> {
             data: {
                 shortId: keepShortId ? raw.shortId! : await generateUniqueShortId(tx),
                 // 导入后按当前用户重新编号，保持 5 位题目序号体系的连续
-                seqNo: await allocateSeqNo(tx, targetUserId),
+                seqNo: await allocateSeqNo(tx, { userId: targetUserId, subjectId: newSubjectId }),
                 userId: targetUserId,
                 subjectId: newSubjectId || undefined,
                 originalImageUrl: raw.originalImageUrl || '',

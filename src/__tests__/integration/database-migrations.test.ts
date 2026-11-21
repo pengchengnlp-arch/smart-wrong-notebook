@@ -78,7 +78,7 @@ function expectConstraints() {
     expect(database!.prepare('PRAGMA foreign_key_list("ErrorItem")').all())
         .toContainEqual(expect.objectContaining({ table: 'PaperGroup', from: 'paperLevel', on_delete: 'SET NULL' }));
     expect(database!.prepare('PRAGMA index_list("ErrorItem")').all().map((index) => index.name))
-        .toEqual(expect.arrayContaining(['ErrorItem_shortId_key', 'ErrorItem_userId_createdAt_idx', 'ErrorItem_subjectId_idx']));
+        .toEqual(expect.arrayContaining(['ErrorItem_shortId_key', 'ErrorItem_userId_createdAt_idx', 'ErrorItem_subjectId_idx', 'ErrorItem_subjectId_seqNo_key']));
     expect(database!.prepare('PRAGMA index_list("PaperGroup")').all().map((index) => index.name))
         .toEqual(expect.arrayContaining(['PaperGroup_userId_key_key', 'PaperGroup_userId_name_key', 'PaperGroup_userId_order_idx']));
 }
@@ -131,18 +131,24 @@ describe('真实 Prisma 数据库迁移', () => {
         if (hasScale) database!.exec('UPDATE "ErrorItem" SET figureScale=65');
         interface LegacyRow { [key: string]: unknown; userId?: string; paperLevel?: string; id?: string; createdAt?: unknown; }
         const beforeItems = rows('ErrorItem').map((row) => ({ ...(row as LegacyRow), questionType: (row as LegacyRow).questionType ?? null }));
-        // 题目序号按用户、创建时间（同时间按 id）从 1 起补齐；用户计数器为已分配的最大序号
+        // 题目序号按错题本（没有错题本时按用户）、创建时间（同时间按 id）从 1 起补齐
         const expectedSeqNo = new Map<string, number>();
-        const seqCounts = new Map<string, number>();
+        const subjectSeqCounts = new Map<string, number>();
+        const userSeqCounts = new Map<string, number>();
+        const scopeOf = (item: LegacyRow) => item.subjectId ? `subject:${item.subjectId}` : `user:${item.userId}`;
         for (const item of [...beforeItems].sort((left, right) => String(left.createdAt).localeCompare(String(right.createdAt)) || String(left.id).localeCompare(String(right.id)))) {
-            const count = (seqCounts.get(String(item.userId)) ?? 0) + 1;
-            seqCounts.set(String(item.userId), count);
+            const counts = item.subjectId ? subjectSeqCounts : userSeqCounts;
+            const scope = scopeOf(item);
+            const count = (counts.get(scope) ?? 0) + 1;
+            counts.set(scope, count);
             expectedSeqNo.set(String(item.id), count);
         }
         const beforeRelated = relatedTables.map((table) => rows(table).map((row) => {
             // 新增的 AI 数据授权列：旧用户升级后为空，需重新授权；识别默认改为先人工核对，旧用户一并升级
-            if (table === 'User') return { ...row, aiDataConsentAt: row.aiDataConsentAt ?? null, confirmBeforeImport: 1, errorItemSeq: seqCounts.get(String(row.id)) ?? 0 };
-            if (table === 'Subject' || table === 'KnowledgeTag') return { ...row, tagSet: row.tagSet ?? 'default' };
+            if (table === 'User') return { ...row, aiDataConsentAt: row.aiDataConsentAt ?? null, confirmBeforeImport: 1, errorItemSeq: userSeqCounts.get(`user:${row.id}`) ?? 0 };
+            // 错题本新增计数器：升级后为本书已分配的最大题目序号
+            if (table === 'Subject') return { ...row, tagSet: row.tagSet ?? 'default', errorItemSeq: subjectSeqCounts.get(`subject:${row.id}`) ?? 0 };
+            if (table === 'KnowledgeTag') return { ...row, tagSet: row.tagSet ?? 'default' };
             if (table === 'ExamQuestion') return { ...row, figureImage: null, figureSource: 'svg', figureScale: row.figureScale ?? 100, figureAlign: row.figureAlign ?? 'center', answerSpacePx: null, score: null, questionType: null };
             if (table === 'ExamPaper') return { ...row, mode: row.mode ?? 'generate', groupByType: row.groupByType ?? 0 };
             if (table === 'PracticeRecord') return { ...row, practiceQuestionId: null };
@@ -167,9 +173,15 @@ describe('真实 Prisma 数据库迁移', () => {
             .toThrow(/FOREIGN KEY/);
         expect(() => database!.exec('UPDATE "ErrorItem" SET shortId=\'ShortA\' WHERE id=\'item-b\''))
             .toThrow(/UNIQUE/);
-        // 同一用户的流水号唯一
+        // 同一错题本内的题目序号唯一
         expect(() => database!.exec('UPDATE "ErrorItem" SET seqNo=1 WHERE id=\'item-b\''))
             .toThrow(/UNIQUE/);
+        // 不同错题本可以各自从 1 开始编号
+        database!.exec('INSERT INTO "Subject" (id, name, userId, updatedAt) VALUES (\'chinese\', \'语文\', \'user-1\', \'2026-10-01\')');
+        expect(() => database!.exec('UPDATE "ErrorItem" SET subjectId=\'chinese\', seqNo=1 WHERE id=\'item-user-2\''))
+            .not.toThrow();
+        database!.exec('UPDATE "ErrorItem" SET seqNo=NULL, subjectId=NULL WHERE id=\'item-user-2\'');
+        database!.exec('DELETE FROM "Subject" WHERE id=\'chinese\'');
         const group = groups.find((entry) => entry.userId === 'user-1' && entry.key === 'a')!;
         database!.prepare('DELETE FROM "PaperGroup" WHERE id=?').run(group.id);
         expect(database!.prepare('SELECT paperLevel FROM "ErrorItem" WHERE id=\'item-a\'').get()).toEqual({ paperLevel: null });

@@ -38,12 +38,14 @@ describe('错题列表大字段与打印回归（真实 SQLite）', () => {
         });
         const questions = Array.from({ length: 52 }, (_, index) => ({
             id: `question-${index}`, userId: 'reader', subjectId: 'math',
+            // 题目序号从 1 递增；列表按序号升序，与录入时间无关
+            seqNo: index + 1,
             createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, 52 - index)),
             questionText: `题目 ${index}：求解方程`, originalImageUrl: image,
             answerText: 'x = 1', analysis: '等式两边同时运算', figureSvg: figure, figureScale: 65, figureAlign: 'left',
             svgAnimation: animation, svgAnimationEn: animation, ocrText: '完整 OCR',
             lastPractice: '{"questionText":"历史练习"}',
-            mistakeStatus: 'wrong_attempt', difficultyStars: 3, masteryProbability: 0.8,
+            mistakeStatus: 'wrong_attempt', difficultyStars: 3, masteryProbability: index === 1 ? 0.8 : null,
             knowledgePoints: '["旧知识点"]',
         }));
         // 批量事务只提交一次，避免 NAS 上逐条写入大图片触发大量同步磁盘操作。

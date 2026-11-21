@@ -18,6 +18,10 @@ const mocks = vi.hoisted(() => ({
         update: vi.fn(),
         delete: vi.fn(),
     },
+    mockPrismaErrorItem: {
+        count: vi.fn(),
+        groupBy: vi.fn(),
+    },
     mockSession: {
         user: {
             email: 'user@example.com',
@@ -32,6 +36,7 @@ vi.mock('@/lib/prisma', () => ({
     prisma: {
         user: mocks.mockPrismaUser,
         subject: mocks.mockPrismaSubject,
+        errorItem: mocks.mockPrismaErrorItem,
     },
 }));
 
@@ -60,6 +65,8 @@ describe('/api/notebooks', () => {
         vi.clearAllMocks();
         mocks.mockPrismaUser.findUnique.mockResolvedValue(mockUser);
         mocks.mockPrismaUser.findFirst.mockResolvedValue(mockUser);
+        mocks.mockPrismaErrorItem.count.mockResolvedValue(0);
+        mocks.mockPrismaErrorItem.groupBy.mockResolvedValue([]);
         vi.mocked(getServerSession).mockResolvedValue(mocks.mockSession);
     });
 
@@ -78,6 +85,7 @@ describe('/api/notebooks', () => {
             expect(data).toHaveLength(2);
             expect(data[0].name).toBe('数学');
             expect(data[0]._count.errorItems).toBe(5);
+            expect(data[0].stats).toEqual({ total: 0, reviewed: 0, mastered: 0 });
         });
 
         it('应该在没有错题本时创建默认错题本', async () => {

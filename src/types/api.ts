@@ -101,6 +101,12 @@ export interface Notebook {
     _count?: {
         errorItems: number;
     };
+    /** 总题数、已复习（有作答记录）、已掌握（做对或手动标记） */
+    stats?: {
+        total: number;
+        reviewed: number;
+        mastered: number;
+    };
 }
 
 export interface ErrorItem {

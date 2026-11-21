@@ -4,7 +4,9 @@ import { isMasteryStatus, masteryLevelOf, masteryStatusOf, masteryStatusWhere } 
 describe('masteryStatusOf', () => {
     it('没有举一反三记录时为待复习', () => {
         expect(masteryStatusOf(0, null)).toBe('new');
-        expect(masteryStatusOf(0, 0.9)).toBe('new');
+        // 手动点红旗标记为已掌握时没有作答记录，仍应按已掌握显示
+        expect(masteryStatusOf(0, 0.9)).toBe('mastered');
+        expect(masteryStatusOf(0, null)).toBe('new');
     });
 
     it('有记录且掌握概率低于 50% 时为复习中', () => {

@@ -552,31 +552,43 @@ describe('数据导出后再导入（真实 SQLite）', () => {
         expect(items.map((item) => item.answerSpacePx)).toEqual([null, null]);
     });
 
-    it('题目序号随备份导出，导入时按当前用户重新编号', async () => {
-        await database.errorItem.update({ where: { id: 'item-1' }, data: { seqNo: 1000 } });
-        await database.errorItem.update({ where: { id: 'item-2' }, data: { seqNo: 1001 } });
-        await database.user.update({ where: { id: 'user-1' }, data: { errorItemSeq: 1001 } });
+    it('题目序号随备份导出，导入时按所属错题本重新编号', async () => {
+        // 两道题分属不同错题本（math 与 math-cnm），各自编号互不影响
+        await database.errorItem.update({ where: { id: 'item-1' }, data: { seqNo: 7 } });
+        await database.errorItem.update({ where: { id: 'item-2' }, data: { seqNo: 9 } });
+        await database.subject.update({ where: { id: 'math' }, data: { errorItemSeq: 7 } });
+        await database.subject.update({ where: { id: 'math-cnm' }, data: { errorItemSeq: 9 } });
         const backup = await exportBackup();
         // 导出仍包含原序号，便于排查；导入不再沿用
-        expect(backup.errorItems.map((item: { seqNo: number }) => item.seqNo).sort()).toEqual([1000, 1001]);
+        expect(backup.errorItems.map((item: { seqNo: number }) => item.seqNo).sort()).toEqual([7, 9]);
 
         await clearUserData();
-        await database.user.update({ where: { id: 'user-1' }, data: { errorItemSeq: 0 } });
         await importBackup(backup);
+        // 导入会重建错题本（新 ID），按名称取回
+        const math = await database.subject.findFirstOrThrow({ where: { userId: 'user-1', name: '数学' } });
+        const mathCnm = await database.subject.findFirstOrThrow({ where: { userId: 'user-1', name: '数学（课标）' } });
         const restored = await database.errorItem.findMany({ where: { userId: 'user-1' }, orderBy: { seqNo: 'asc' } });
-        expect(restored.map((item) => item.seqNo)).toEqual([1, 2]);
-        expect((await database.user.findUniqueOrThrow({ where: { id: 'user-1' } })).errorItemSeq).toBe(2);
+        // 每个错题本各自从 1 开始
+        expect(restored.map((item) => item.seqNo)).toEqual([1, 1]);
+        expect(math.errorItemSeq).toBe(1);
+        expect(mathCnm.errorItemSeq).toBe(1);
 
-        // 目标账号已有题目时，从当前计数器继续编号
+        // 目标错题本已有题目时，从该错题本的计数器继续编号，不影响其他错题本
         await clearUserData();
-        await database.user.update({ where: { id: 'user-1' }, data: { errorItemSeq: 1 } });
-        await database.errorItem.create({ data: { id: 'occupied', userId: 'user-1', originalImageUrl: '', questionText: '另一道题', seqNo: 1 } });
+        await database.subject.create({ data: { id: 'math', name: '数学', stage: 'junior_high', subjectKey: 'math', userId: 'user-1', errorItemSeq: 1 } });
+        await database.errorItem.create({ data: { id: 'occupied', userId: 'user-1', subjectId: 'math', originalImageUrl: '', questionText: '另一道题', seqNo: 1 } });
         const mixed = structuredClone(backup);
         delete mixed.errorItems.find((item: { id: string }) => item.id === 'item-2').seqNo;
         await importBackup(mixed);
-        const items = await database.errorItem.findMany({ where: { userId: 'user-1', id: { not: 'occupied' } } });
-        expect(new Set(items.map((item) => item.seqNo))).toEqual(new Set([2, 3]));
-        expect((await database.user.findUniqueOrThrow({ where: { id: 'user-1' } })).errorItemSeq).toBe(3);
+        const items = await database.errorItem.findMany({
+            where: { userId: 'user-1', id: { not: 'occupied' } },
+            select: { subjectId: true, seqNo: true },
+        });
+        const importedMath = await database.subject.findFirstOrThrow({ where: { userId: 'user-1', name: '数学' } });
+        const importedCnm = await database.subject.findFirstOrThrow({ where: { userId: 'user-1', name: '数学（课标）' } });
+        expect(items.find((item) => item.subjectId === importedMath.id)?.seqNo).toBe(2);
+        expect(items.find((item) => item.subjectId === importedCnm.id)?.seqNo).toBe(1);
+        expect(importedMath.errorItemSeq).toBe(2);
     });
 
     it('旧版备份（version 2，无 tagSet 字段）导入时按 default tagSet 处理', async () => {

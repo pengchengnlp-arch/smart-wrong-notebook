@@ -203,7 +203,7 @@ async function saveQuestionInner(user: User, body: ImportQuestionInput, options:
             const errorItem = await tx.errorItem.create({
                 data: {
                     shortId: await generateUniqueShortId(tx),
-                    seqNo: await allocateSeqNo(tx, user.id),
+                    seqNo: await allocateSeqNo(tx, { userId: user.id, subjectId }),
                     userId: user.id,
                     subjectId: subjectId || undefined,
                     originalImageUrl,

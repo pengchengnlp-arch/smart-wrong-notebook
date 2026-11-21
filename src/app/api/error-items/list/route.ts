@@ -23,8 +23,11 @@ export const GET = withUser(async (req: Request, { user }: AuthenticatedContext)
             where: whereClause,
         });
 
-        // 分页查询
-        const pageArgs = { where: whereClause, orderBy: { createdAt: "desc" as const }, skip: (params.page - 1) * params.pageSize, take: params.pageSize };
+        // 分页查询：单个错题本内按题目序号升序；未筛选错题本时先按错题本分组，再按组内序号升序
+        const orderBy: Prisma.ErrorItemOrderByWithRelationInput[] = params.subjectId
+            ? [{ seqNo: "asc" }, { createdAt: "asc" }]
+            : [{ subject: { name: "asc" } }, { seqNo: "asc" }, { createdAt: "asc" }];
+        const pageArgs = { where: whereClause, orderBy, skip: (params.page - 1) * params.pageSize, take: params.pageSize };
         const items = params.view === "print"
             ? await findPrintItems(pageArgs)
             : await prisma.errorItem.findMany({ ...pageArgs, select: ERROR_ITEM_LIST_SELECT });

@@ -50,11 +50,15 @@ export const PRACTICE_RECORD_COUNT = {
     select: { practiceRecords: { where: { result: { not: null } } } },
 } satisfies Prisma.ErrorItemCountOutputTypeDefaultArgs;
 
+/**
+ * 由作答记录数与掌握概率推导状态。手动点红旗标记的题目没有作答记录但掌握概率为 1，
+ * 也应按「已掌握」显示；其余没有记录的题目才是待复习。
+ */
 export function masteryStatusOf(practiceRecordCount: number, masteryProbability: number | null | undefined, threshold = DEFAULT_MASTERY_THRESHOLD): MasteryStatus {
-    if (practiceRecordCount === 0) {
-        return 'new';
+    if (isMastered(masteryProbability, threshold)) {
+        return 'mastered';
     }
-    return isMastered(masteryProbability, threshold) ? 'mastered' : 'reviewing';
+    return practiceRecordCount === 0 ? 'new' : 'reviewing';
 }
 
 /** 与 schema 中 masteryLevel 的约定一致：0 待复习，1 复习中，2 已掌握 */

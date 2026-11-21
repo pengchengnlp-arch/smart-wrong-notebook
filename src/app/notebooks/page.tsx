@@ -101,6 +101,12 @@ export default function NotebooksPage() {
                                 errorCount={notebook._count?.errorItems || 0}
                                 onClick={() => handleNotebookClick(notebook.id)}
                                 itemLabel={t.notebooks.cardItems}
+                                statsLabel={notebook.stats
+                                    ? t.notebooks.stats
+                                        .replace("{total}", String(notebook.stats.total))
+                                        .replace("{reviewed}", String(notebook.stats.reviewed))
+                                        .replace("{mastered}", String(notebook.stats.mastered))
+                                    : undefined}
                             />
                         ))}
                     </div>

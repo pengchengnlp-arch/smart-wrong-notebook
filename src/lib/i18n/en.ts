@@ -517,6 +517,10 @@ export const en = {
             items: "items",
             /** 错题本列表卡片上题目数量的单位 */
             cardItems: "items",
+            /** Notebook card summary: total | reviewed | mastered */
+            stats: "{total} questions | {reviewed} reviewed | {mastered} mastered",
+            statsReviewed: "{count} reviewed",
+            statsMastered: "{count} mastered",
             notFound: "Notebook not found",
             totalErrors: "Total {count} wrong answers",
             addError: "Add Wrong Answer",
@@ -1558,6 +1562,7 @@ export const en = {
             locateTitle: "Locate by number",
             locatePlaceholder: "6-character ID or question number (e.g. 00001)",
             locate: "Go",
+            ambiguous: "This question number exists in several notebooks. Choose one:",
             notFound: "No question found with this number",
             invalid: "Enter a 6-character ID (letters and digits) or a question number such as 00001",
             searchHint: "Press Enter on a 6-character ID to open that question; question numbers such as 00001 can also be searched",

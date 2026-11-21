@@ -105,6 +105,15 @@ export default function NotebookDetailPage() {
                             <NotebookScopeLabel notebook={notebook} />
                             {" · "}
                             {(t.notebooks?.totalErrors || "Total {count} errors").replace("{count}", (notebook._count?.errorItems || 0).toString())}
+                            {notebook.stats && (
+                                <>
+                                    {" · "}
+                                    {t.notebooks.stats
+                                        .replace("{total}", String(notebook.stats.total))
+                                        .replace("{reviewed}", String(notebook.stats.reviewed))
+                                        .replace("{mastered}", String(notebook.stats.mastered))}
+                                </>
+                            )}
                         </>
                     }
                     actions={

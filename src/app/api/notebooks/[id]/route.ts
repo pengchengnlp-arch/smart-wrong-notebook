@@ -5,6 +5,7 @@ import type { AuthenticatedContext } from "@/lib/api-handler";
 import { forbidden, notFound, badRequest, internalError } from "@/lib/api-errors";
 import { updateNotebookSchema } from "@/lib/schemas/notebooks";
 import { createLogger } from "@/lib/logger";
+import { getNotebookStats } from "@/lib/notebook-stats";
 
 const logger = createLogger('api:notebooks:id');
 
@@ -40,7 +41,7 @@ async function handleGet(
         return forbidden("Not authorized to access this notebook");
     }
 
-    return NextResponse.json(notebook);
+    return NextResponse.json({ ...notebook, stats: await getNotebookStats(user.id, notebook.id) });
 }
 
 export const GET = withUser<RouteContext>(async (req, ctx) => {

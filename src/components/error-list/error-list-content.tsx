@@ -178,8 +178,8 @@ export function ErrorListContent({ subjectId, subjectName, tagSet = 'default', i
                             // 输入完整短 ID 后回车，直接打开对应题目
                             const value = search.trim();
                             if (e.key !== "Enter" || !isShortId(value)) return;
-                            const id = await locateByShortId(value);
-                            if (id) router.push(`/error-items/${id}`);
+                            const found = await locateByShortId(value);
+                            if (found?.kind === "found") router.push(`/error-items/${found.id}`);
                         }}
                     />
                 </div>

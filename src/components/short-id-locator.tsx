@@ -2,20 +2,22 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, LocateFixed } from "lucide-react";
+import { Loader2, LocateFixed, Notebook } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { locateByShortId } from "@/lib/short-id/short-id-client";
+import type { LocateCandidate } from "@/lib/short-id/short-id-client";
 import { isShortId } from "@/lib/short-id/short-id-format";
-import { parseSeqNoQuery } from "@/lib/seq-no/seq-no-format";
+import { formatSeqNo, parseSeqNoQuery } from "@/lib/seq-no/seq-no-format";
 
-/** 输入题目编号（6 位 ID 或流水号 #1000）直接跳转到题目详情 */
+/** 输入题目编号（6 位 ID 或题目序号 #00001）直接跳转到题目详情；序号在多本错题本重复时先让用户选 */
 export function ShortIdLocator() {
     const { t } = useLanguage();
     const router = useRouter();
     const [value, setValue] = useState("");
     const [error, setError] = useState<string | null>(null);
+    const [candidates, setCandidates] = useState<LocateCandidate[]>([]);
     const [loading, setLoading] = useState(false);
 
     const handleSubmit = async (event: React.FormEvent) => {
@@ -28,14 +30,22 @@ export function ShortIdLocator() {
         }
         setLoading(true);
         setError(null);
-        // 流水号去掉 # 后查询；服务端先按流水号、再按 6 位 ID 查找
-        const id = await locateByShortId(seqNo !== null ? String(seqNo) : input);
+        setCandidates([]);
+        // 序号去掉 # 后查询；服务端按序号在本用户范围内查找，多个错题本重复时返回候选
+        const result = await locateByShortId(seqNo !== null ? String(seqNo) : input);
         setLoading(false);
-        if (id) {
-            router.push(`/error-items/${id}`);
-        } else {
+        if (!result) {
             setError(t.shortId.notFound);
+        } else if (result.kind === "found") {
+            router.push(`/error-items/${result.id}`);
+        } else {
+            setCandidates(result.candidates);
         }
+    };
+
+    const candidateLabel = (candidate: LocateCandidate) => {
+        const seq = formatSeqNo(candidate.seqNo);
+        return [seq ? `#${seq}` : candidate.shortId, candidate.notebookName].filter(Boolean).join(" · ");
     };
 
     return (
@@ -43,7 +53,7 @@ export function ShortIdLocator() {
             <div className="flex gap-2">
                 <Input
                     value={value}
-                    onChange={(e) => { setValue(e.target.value); setError(null); }}
+                    onChange={(e) => { setValue(e.target.value); setError(null); setCandidates([]); }}
                     placeholder={t.shortId.locatePlaceholder}
                     maxLength={12}
                     className="font-mono sm:max-w-xs"
@@ -55,6 +65,25 @@ export function ShortIdLocator() {
                 </Button>
             </div>
             {error && <p className="text-xs text-destructive">{error}</p>}
+            {candidates.length > 0 && (
+                <div className="space-y-1 rounded-md border bg-card p-2">
+                    <p className="text-xs text-muted-foreground">{t.shortId.ambiguous}</p>
+                    <div className="flex flex-wrap gap-2">
+                        {candidates.map((candidate) => (
+                            <Button
+                                key={candidate.id}
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => router.push(`/error-items/${candidate.id}`)}
+                            >
+                                <Notebook className="mr-1.5 h-3.5 w-3.5" />
+                                {candidateLabel(candidate)}
+                            </Button>
+                        ))}
+                    </div>
+                </div>
+            )}
         </form>
     );
 }

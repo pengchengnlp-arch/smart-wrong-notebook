@@ -13,6 +13,8 @@ interface NotebookCardProps {
     errorCount: number;
     onClick: () => void;
     itemLabel?: string;
+    /** 总题数 | 已复习 | 已掌握；未提供时只显示总题数 */
+    statsLabel?: string;
 }
 
 /** 各学科的图标与配色，便于在列表中一眼区分 */
@@ -31,7 +33,7 @@ const SUBJECT_STYLE: Record<NotebookSubject, { icon: LucideIcon; className: stri
 
 const DEFAULT_STYLE = { icon: BookOpen, className: "bg-accent text-accent-foreground" };
 
-export function NotebookCard({ name, stage, subjectKey, errorCount, onClick, itemLabel = "items" }: NotebookCardProps) {
+export function NotebookCard({ name, stage, subjectKey, errorCount, onClick, itemLabel = "items", statsLabel }: NotebookCardProps) {
     const scope = resolveNotebookScope({ name, stage, subjectKey });
     const { icon: Icon, className: iconClass } = scope.subject ? SUBJECT_STYLE[scope.subject] : DEFAULT_STYLE;
 
@@ -51,9 +53,15 @@ export function NotebookCard({ name, stage, subjectKey, errorCount, onClick, ite
 
             <div className="min-w-0 flex-1">
                 <h3 className="truncate font-semibold">{name}</h3>
-                <p className="mt-0.5 flex items-center gap-1.5 text-sm text-muted-foreground">
-                    <span className="font-medium tabular-nums text-foreground">{errorCount}</span>
-                    {itemLabel}
+                <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
+                    {statsLabel ? (
+                        <span className="tabular-nums text-foreground">{statsLabel}</span>
+                    ) : (
+                        <>
+                            <span className="font-medium tabular-nums text-foreground">{errorCount}</span>
+                            {itemLabel}
+                        </>
+                    )}
                     <span className="text-border">|</span>
                     <NotebookScopeLabel notebook={{ name, stage, subjectKey }} className="truncate" />
                 </p>

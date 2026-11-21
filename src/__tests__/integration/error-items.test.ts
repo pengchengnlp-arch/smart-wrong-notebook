@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => ({
         findUnique: vi.fn(),
         findMany: vi.fn(),
         upsert: vi.fn(),
+        update: vi.fn(),
     },
     mockPrismaPaperGroup: {
         findFirst: vi.fn(),
@@ -97,8 +98,9 @@ describe('/api/error-items', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         mocks.mockPrismaUser.findUnique.mockResolvedValue(mockUser);
-        // 流水号计数器自增后返回新编号
+        // 流水号计数器自增后返回新编号（没有错题本时用用户计数器，有错题本时用错题本计数器）
         mocks.mockPrismaUser.update.mockResolvedValue({ errorItemSeq: 1000 });
+        mocks.mockPrismaSubject.update.mockResolvedValue({ errorItemSeq: 1 });
         vi.mocked(getServerSession).mockResolvedValue(mocks.mockSession);
 
         // Default: subject not found (handle null case)
@@ -195,6 +197,24 @@ describe('/api/error-items', () => {
                 where: { id: 'user-123' },
                 data: { errorItemSeq: { increment: 1 } },
             }));
+        });
+
+        it('指定错题本时按错题本自己的计数器编号，不影响其他科目', async () => {
+            mocks.mockPrismaErrorItem.findUnique.mockResolvedValue(null);
+            mocks.mockPrismaSubject.findUnique.mockResolvedValue({ id: 'nb-math', name: '数学错题', subjectKey: 'math', tagSet: 'default' });
+            mocks.mockPrismaSubject.update.mockResolvedValue({ errorItemSeq: 42 });
+            mocks.mockPrismaErrorItem.create.mockImplementation(async (args: { data: Record<string, unknown> }) => ({ id: 'e1', ...args.data }));
+
+            const response = await post({ ...baseData, subjectId: 'nb-math' });
+            const data = await response.json();
+
+            expect(response.status).toBe(201);
+            expect(data.seqNo).toBe(42);
+            expect(mocks.mockPrismaSubject.update).toHaveBeenCalledWith(expect.objectContaining({
+                where: { id: 'nb-math' },
+                data: { errorItemSeq: { increment: 1 } },
+            }));
+            expect(mocks.mockPrismaUser.update).not.toHaveBeenCalled();
         });
 
         it('未指定错题本时按学科名包含匹配已有错题本', async () => {
