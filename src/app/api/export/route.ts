@@ -82,6 +82,17 @@ export async function GET(req: Request) {
             where: userFilter,
         });
 
+        // 复习会话（第 20 版起导出）：包含题目结果与用时，导入时按题目重新关联
+        const reviewSessions = await prisma.reviewSession.findMany({
+            where: userFilter,
+            include: {
+                items: {
+                    orderBy: { order: 'asc' },
+                    select: { errorItemId: true, order: true, result: true, durationMs: true, answeredAt: true, mistakeAnalysis: true },
+                },
+            },
+        });
+
         const practiceQuestions = await prisma.practiceQuestion.findMany({
             where: userFilter,
         });
@@ -150,6 +161,7 @@ export async function GET(req: Request) {
             })),
             reviewSchedules,
             practiceRecords,
+            reviewSessions,
             practiceQuestions,
             examPapers: examPapers.map((paper) => ({
                 ...paper,
@@ -178,6 +190,7 @@ export async function GET(req: Request) {
             errorItemsCount: errorItems.length,
             reviewSchedulesCount: reviewSchedules.length,
             practiceRecordsCount: practiceRecords.length,
+            reviewSessionsCount: reviewSessions.length,
             practiceQuestionsCount: practiceQuestions.length,
             examPapersCount: examPapers.length,
             importTasksCount: importTasks.length,

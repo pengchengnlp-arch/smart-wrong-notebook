@@ -12,6 +12,7 @@ import { importPaperGroups, importErrorItems } from "./error-items";
 import { importReviewSchedules, importExamPapers } from "./exams";
 import { importPracticeRecords, syncMasteryThreshold } from "./practice";
 import { importPracticeQuestions } from "./practice-questions";
+import { importReviewSessions } from "./review-sessions";
 import { importRegisteredExtensions } from "./misc";
 
 export { createImportContext } from "./types";
@@ -38,6 +39,8 @@ export async function importBackupData(options: ImportWriterOptions): Promise<Im
     // 5-6. 复习计划与试卷
     await importReviewSchedules(ctx);
     await importExamPapers(ctx);
+    // 4.3 复习会话（作答记录会引用）
+    await importReviewSessions(ctx);
     // 7、9. 练习记录与掌握阈值同步
     await importPracticeRecords(ctx);
     await syncMasteryThreshold(ctx);

@@ -9,7 +9,7 @@ async function login(page: Page) {
     await page.waitForURL('**/', { timeout: 15000 });
 }
 
-test('做错的题按计划出现在今日复习中，首页显示待复习数量', async ({ page }) => {
+test('做错的题计入今日待复习数量，复习页显示历史记录', async ({ page }) => {
     test.setTimeout(60000);
     await login(page);
 
@@ -41,10 +41,10 @@ test('做错的题按计划出现在今日复习中，首页显示待复习数�
 
         await dueTile.click();
         await page.waitForURL('**/review');
-        await expect(page.getByRole('heading', { name: '今日复习' })).toBeVisible();
-        const entry = page.locator('div').filter({ has: page.getByText(questionText) }).filter({ has: page.getByRole('button', { name: '举一反三' }) }).last();
-        await expect(entry).toBeVisible();
-        await expect(entry).toContainText(/起已到期 · 第 1 \/ 6 轮/);
+        await expect(page.getByRole('heading', { name: '复习记录' })).toBeVisible();
+        // 到期错题不再在复习页列出，只在顶部显示数量
+        await expect(page.getByText(/今日待复习 \d+ 道/)).toBeVisible();
+        await expect(page.getByText(questionText)).toHaveCount(0);
     } finally {
         expect((await page.request.delete(`/api/error-items/${item.id}/delete`)).ok()).toBeTruthy();
         expect((await page.request.delete(`/api/notebooks/${notebook.id}`)).ok()).toBeTruthy();
@@ -104,19 +104,41 @@ test('复习抽题：按条件抽题并在会话中逐题作答', async ({ page 
         await drawer.locator('#review-count').fill('3');
         await drawer.getByRole('button', { name: '开始复习' }).click();
 
-        // 抽到的题按题目序号升序，会话逐题作答
-        await expect(page.getByText('顺序复习', { exact: true })).toBeVisible({ timeout: 15000 });
-        await expect(page.getByText('第 1 / 3 题')).toBeVisible();
+        // 抽题后创建复习记录并进入答题面板：可跳题、每题独立计时
+        await expect(page.getByText('复习答题', { exact: true })).toBeVisible({ timeout: 15000 });
+        await expect(page.getByText('已做 0/3 题')).toBeVisible();
+        await expect(page.getByTestId('review-question-clock')).toBeVisible();
+
+        // 第 1 题做对后自动进入第 2 题
         await page.getByRole('button', { name: '查看答案与解析' }).click();
         await expect(page.getByText('参考答案').first()).toBeVisible();
         await page.getByRole('button', { name: '做对了' }).click();
-        await expect(page.getByText('第 2 / 3 题')).toBeVisible();
-        await page.getByRole('button', { name: '跳过本题' }).click();
-        await expect(page.getByText('第 3 / 3 题')).toBeVisible();
-        await page.getByRole('button', { name: '跳过本题' }).click();
-        await expect(page.getByText('本轮复习完成')).toBeVisible();
-        await page.getByRole('button', { name: '返回复习列表' }).last().click();
-        await expect(page.getByRole('button', { name: '复习抽题' })).toBeVisible();
+        await expect(page.getByRole('tab', { name: '跳到第 1 题' })).toHaveAttribute('aria-selected', 'false');
+        await expect(page.getByRole('tab', { name: '跳到第 2 题' })).toHaveAttribute('aria-selected', 'true');
+
+        // 跳过第 2 题直接做第 3 题：点题号跳转
+        await page.getByRole('tab', { name: '跳到第 3 题' }).click();
+        await page.getByRole('button', { name: '查看答案与解析' }).click();
+        await page.getByRole('button', { name: '做对了' }).click();
+        // 剩下一道未作答，自动回到第 2 题
+        await expect(page.getByRole('tab', { name: '跳到第 2 题' })).toHaveAttribute('aria-selected', 'true');
+
+        // 第 2 题做错并填写错因
+        await page.getByRole('button', { name: '查看答案与解析' }).click();
+        await page.getByRole('button', { name: '做错了' }).click();
+        await page.locator('#review-wrong-reason').fill('化学式记错了');
+        await page.getByRole('button', { name: '记录错因并继续' }).click();
+
+        // 全部作答后结束复习，进入本次小结
+        await page.getByRole('button', { name: '结束本次复习' }).click();
+        await expect(page.getByText('本次复习已完成')).toBeVisible();
+        await expect(page.getByText('67%')).toBeVisible();
+        await expect(page.getByText('做错 1 题')).toBeVisible();
+
+        // 返回复习记录，能看到这次会话的正确率与用时
+        await page.getByRole('button', { name: '返回复习记录' }).click();
+        await page.waitForURL('**/review');
+        await expect(page.getByText(/3 题 · 正确率 67% · 用时 \d{2}:\d{2}/)).toBeVisible();
     } finally {
         for (const item of items) {
             expect((await page.request.delete(`/api/error-items/${item.id}/delete`)).ok()).toBeTruthy();

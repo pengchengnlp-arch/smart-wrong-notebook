@@ -7,7 +7,7 @@ import type { ImportContext } from "./types";
 
 /** 7. 导入 practice records */
 export async function importPracticeRecords(ctx: ImportContext): Promise<void> {
-    const { tx, user, importAll, normalized, stats, masteryIds, evaluatedIds, errorItemIdMap, errorItemOwnerMap, examQuestionIdMap, examQuestionOwnerMap, practiceQuestionIdMap, practiceQuestionOwnerMap } = ctx;
+    const { tx, user, importAll, normalized, stats, masteryIds, evaluatedIds, errorItemIdMap, errorItemOwnerMap, examQuestionIdMap, examQuestionOwnerMap, practiceQuestionIdMap, practiceQuestionOwnerMap, reviewSessionIdMap, reviewSessionOwnerMap } = ctx;
     for (const record of normalized.practiceRecords) {
         const { raw } = record;
         const targetUserId = importAll ? raw.userId : user.id;
@@ -17,6 +17,9 @@ export async function importPracticeRecords(ctx: ImportContext): Promise<void> {
             ? examQuestionIdMap.get(raw.examQuestionId) : undefined;
         const practiceQuestionId = raw.practiceQuestionId && practiceQuestionOwnerMap.get(raw.practiceQuestionId) === targetUserId
             ? practiceQuestionIdMap.get(raw.practiceQuestionId) : undefined;
+        // 作答记录的分组：只在会话也属于本题目标账号时保留
+        const reviewSessionId = raw.reviewSessionId && reviewSessionOwnerMap.get(raw.reviewSessionId) === targetUserId
+            ? reviewSessionIdMap.get(raw.reviewSessionId) : undefined;
         await tx.practiceRecord.create({
             data: {
                 userId: targetUserId,
@@ -36,6 +39,7 @@ export async function importPracticeRecords(ctx: ImportContext): Promise<void> {
                     figureSvg: sanitizeFigureSvg(raw.figureSvg),
                     source: record.source,
                     examQuestionId,
+                    ...(reviewSessionId ? { reviewSessionId } : {}),
                 } : {}),
                 createdAt: record.createdAt,
             },

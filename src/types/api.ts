@@ -41,6 +41,49 @@ export type ReviewQuestionItem = Pick<ErrorItem,
     'originalImageUrl' | 'figureSvg' | 'figureImage' | 'figureSource' | 'figureScale' | 'figureAlign' |
     'hasFigure' | 'questionType' | 'difficultyStars'>;
 
+/** 一次「复习抽题」会话的统计（复习历史列表） */
+export interface ReviewSessionSummary {
+    id: string;
+    startedAt: string;
+    finishedAt: string | null;
+    finished: boolean;
+    total: number;
+    answered: number;
+    correct: number;
+    wrong: number;
+    notAttempted: number;
+    /** 正确率（只统计已作答的题），没有作答时为 null */
+    accuracy: number | null;
+    /** 作答用时（毫秒） */
+    durationMs: number;
+}
+
+/** 复习会话中的一道题：结果、用时与题干配图 */
+export interface ReviewSessionItem {
+    errorItemId: string;
+    order: number;
+    result: "correct" | "wrong" | "not_attempted" | null;
+    durationMs: number | null;
+    mistakeAnalysis: string | null;
+    seqNo: number | null;
+    shortId: string | null;
+    questionText: string | null;
+    answerText: string | null;
+    analysis: string | null;
+    originalImageUrl: string;
+    figureSvg: string | null;
+    figureImage: string | null;
+    figureSource: string;
+    figureScale: number;
+    figureAlign: string;
+    hasFigure: boolean;
+    subjectName: string | null;
+}
+
+export interface ReviewSessionDetail extends ReviewSessionSummary {
+    items: ReviewSessionItem[];
+}
+
 /** 智能推荐的一条题目序号 */
 export interface ReviewRecommendation {
     seqNo: number;

@@ -129,7 +129,7 @@ describe('真实 Prisma 数据库迁移', () => {
         openDatabase();
         seedLegacyData();
         if (hasScale) database!.exec('UPDATE "ErrorItem" SET figureScale=65');
-        interface LegacyRow { [key: string]: unknown; userId?: string; paperLevel?: string; id?: string; createdAt?: unknown; }
+        interface LegacyRow { [key: string]: unknown; userId?: string; subjectId?: string | null; paperLevel?: string; id?: string; createdAt?: unknown; }
         const beforeItems = rows('ErrorItem').map((row) => ({ ...(row as LegacyRow), questionType: (row as LegacyRow).questionType ?? null }));
         // 题目序号按错题本（没有错题本时按用户）、创建时间（同时间按 id）从 1 起补齐
         const expectedSeqNo = new Map<string, number>();
@@ -151,7 +151,7 @@ describe('真实 Prisma 数据库迁移', () => {
             if (table === 'KnowledgeTag') return { ...row, tagSet: row.tagSet ?? 'default' };
             if (table === 'ExamQuestion') return { ...row, figureImage: null, figureSource: 'svg', figureScale: row.figureScale ?? 100, figureAlign: row.figureAlign ?? 'center', answerSpacePx: null, score: null, questionType: null };
             if (table === 'ExamPaper') return { ...row, mode: row.mode ?? 'generate', groupByType: row.groupByType ?? 0 };
-            if (table === 'PracticeRecord') return { ...row, practiceQuestionId: null };
+            if (table === 'PracticeRecord') return { ...row, practiceQuestionId: null, reviewSessionId: null };
             return row;
         }));
         closeDatabase();

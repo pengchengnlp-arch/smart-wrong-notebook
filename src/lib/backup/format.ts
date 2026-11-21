@@ -11,7 +11,7 @@ import { z } from "zod";
  */
 
 /** 当前备份文件版本号 */
-export const BACKUP_VERSION = 19;
+export const BACKUP_VERSION = 20;
 
 /** 备份文件中的用户对象 */
 export interface BackupUser {
@@ -170,7 +170,28 @@ export interface BackupPracticeRecord {
     examQuestionId?: string | null;
     /** 独立生成题 ID；第 16 版起导出 */
     practiceQuestionId?: string | null;
+    /** 复习会话 ID；第 20 版起导出 */
+    reviewSessionId?: string | null;
     createdAt: string | Date;
+}
+
+/** 备份文件中的复习会话（第 20 版起导出）：一次「复习抽题」及其题目结果 */
+export interface BackupReviewSessionItem {
+    errorItemId: string;
+    order: number;
+    result?: string | null;
+    durationMs?: number | null;
+    answeredAt?: string | Date | null;
+    mistakeAnalysis?: string | null;
+}
+
+export interface BackupReviewSession {
+    id: string;
+    userId: string;
+    startedAt: string | Date;
+    finishedAt?: string | Date | null;
+    durationMs?: number | null;
+    items: BackupReviewSessionItem[];
 }
 
 
@@ -306,6 +327,8 @@ export interface BackupFile {
     errorItems: BackupErrorItem[];
     reviewSchedules: BackupReviewSchedule[];
     practiceRecords: BackupPracticeRecord[];
+    /** 复习会话（version 20 起导出） */
+    reviewSessions: BackupReviewSession[];
     /** 智能练习生成题（version 16 起导出） */
     practiceQuestions: BackupPracticeQuestion[];
     examPapers: BackupExamPaper[];
@@ -393,6 +416,17 @@ export type ImportedBackupQuestionBank = Omit<BackupQuestionBank, "createdAt" | 
     questions: ImportedBackupBankQuestion[];
 };
 
+/** 导入侧的复习会话：日期为字符串 */
+export type ImportedBackupReviewSessionItem = Omit<BackupReviewSessionItem, "answeredAt"> & {
+    answeredAt?: ImportedDate | null;
+};
+
+export type ImportedBackupReviewSession = Omit<BackupReviewSession, "startedAt" | "finishedAt" | "items"> & {
+    startedAt: ImportedDate;
+    finishedAt?: ImportedDate | null;
+    items: ImportedBackupReviewSessionItem[];
+};
+
 /**
  * 导入侧可接受的备份结构。旧版本缺失的顶层字段标为可选，
  * 日期字段在导入侧为字符串（JSON 解析结果），避免拒绝旧版本备份。
@@ -409,6 +443,8 @@ export interface ImportableBackupFile {
     errorItems: ImportedBackupErrorItem[];
     reviewSchedules?: ImportedBackupReviewSchedule[];
     practiceRecords?: ImportedBackupPracticeRecord[];
+    /** 复习会话（第 20 版起导出） */
+    reviewSessions?: ImportedBackupReviewSession[];
     practiceQuestions?: ImportedBackupPracticeQuestion[];
     examPapers?: ImportedBackupExamPaper[];
     paperGroups?: ImportedBackupPaperGroup[];

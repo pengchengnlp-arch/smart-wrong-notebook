@@ -47,6 +47,7 @@ model User {
   paperGroups       PaperGroup[]
   importTasks       ImportTask[]
   importBatches     ImportBatch[]
+  reviewSessions    ReviewSession[]
 }
 
 /// 全站共享的真题库：共享题库包或本地题库文件的结构化副本，独立于错题本，所有账号共用
@@ -225,11 +226,12 @@ model ErrorItem {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  reviewSchedules   ReviewSchedule[]
-  practiceRecords   PracticeRecord[]
-  practiceQuestions PracticeQuestion[]
-  examQuestions     ExamQuestion[]
-  importTasks       ImportTask[]
+  reviewSchedules    ReviewSchedule[]
+  reviewSessionItems ReviewSessionItem[]
+  practiceRecords    PracticeRecord[]
+  practiceQuestions  PracticeQuestion[]
+  examQuestions      ExamQuestion[]
+  importTasks        ImportTask[]
 
   // 题目序号按错题本单独编号：同一错题本内唯一，不同科目互不影响
   @@unique([subjectId, seqNo])
@@ -273,6 +275,7 @@ model PracticeRecord {
   originalImageUrl   String?
   figureSvg          String? // 举一反三新题的 SVG 配图
   source             String            @default("practice") // practice | manual | exam | duplicate_import
+  reviewSessionId    String? // 顺序复习会话：同一次「复习抽题」的作答归为一组
   // 试卷题目可多次录入结果，每次一条记录
   examQuestionId     String?
   examQuestion       ExamQuestion?     @relation(fields: [examQuestionId], references: [id], onDelete: SetNull)
@@ -283,6 +286,7 @@ model PracticeRecord {
   createdAt DateTime @default(now())
 
   @@index([errorItemId, createdAt])
+  @@index([reviewSessionId])
   @@index([examQuestionId])
   @@index([userId, createdAt])
   @@index([practiceQuestionId])
@@ -522,4 +526,43 @@ model TelemetryError {
   @@index([createdAt])
   @@index([forwardedAt, createdAt])
   @@index([fingerprint, createdAt])
+}
+
+/// 一次「复习抽题」：记录抽到的题目、每题结果与用时，供复习历史查看与未完成时继续
+model ReviewSession {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+  /// 主动作答用时（不含离开页面的时间），结束时写入
+  durationMs Int?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  items ReviewSessionItem[]
+
+  @@index([userId, createdAt])
+}
+
+/// 复习会话中的一道题：顺序、结果与本题用时；题目删除后随会话一并删除
+model ReviewSessionItem {
+  id              String        @id @default(cuid())
+  sessionId       String
+  session         ReviewSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  errorItemId     String
+  errorItem       ErrorItem     @relation(fields: [errorItemId], references: [id], onDelete: Cascade)
+  /// 抽题时的顺序，从 0 开始
+  order           Int
+  /// correct | wrong | not_attempted；为空表示尚未作答
+  result          String?
+  /// 本题累计作答用时
+  durationMs      Int?
+  answeredAt      DateTime?
+  mistakeAnalysis String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@unique([sessionId, errorItemId])
+  @@index([errorItemId])
 }

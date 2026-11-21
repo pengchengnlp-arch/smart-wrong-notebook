@@ -13,6 +13,7 @@ export interface ImportStats {
     examPapersCreated: number;
     preferencesRestored: boolean;
     practiceRecordsCreated: number;
+    reviewSessionsCreated: number;
     practiceQuestionsCreated: number;
     tagsLinked: number;
     duplicateErrorItems: number;
@@ -57,6 +58,9 @@ export interface ImportContext {
     examQuestionOwnerMap: Map<string, string>;
     practiceQuestionIdMap: Map<string, string>;
     practiceQuestionOwnerMap: Map<string, string>;
+    /** 复习会话 ID 映射（旧 ID → 新 ID）与归属，供作答记录关联 */
+    reviewSessionIdMap: Map<string, string>;
+    reviewSessionOwnerMap: Map<string, string>;
 }
 
 export interface ImportWriterOptions {
@@ -88,6 +92,7 @@ export function createImportContext({ tx, user, importAll, normalized }: ImportW
             examPapersCreated: 0,
             preferencesRestored: false,
             practiceRecordsCreated: 0,
+            reviewSessionsCreated: 0,
             practiceQuestionsCreated: 0,
             tagsLinked: 0,
             duplicateErrorItems: 0,
@@ -115,5 +120,7 @@ export function createImportContext({ tx, user, importAll, normalized }: ImportW
         examQuestionOwnerMap: new Map<string, string>(),
         practiceQuestionIdMap: new Map<string, string>(),
         practiceQuestionOwnerMap: new Map<string, string>(),
+        reviewSessionIdMap: new Map<string, string>(),
+        reviewSessionOwnerMap: new Map<string, string>(),
     };
 }

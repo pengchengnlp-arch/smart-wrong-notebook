@@ -11,6 +11,7 @@ import type {
     ImportedBackupExamPaper,
     ImportedBackupPracticeRecord,
     ImportedBackupPracticeQuestion,
+    ImportedBackupReviewSession,
     ImportedBackupReviewSchedule,
 } from "@/lib/backup/format";
 import { parseLastPractice } from "@/lib/last-practice";
@@ -132,6 +133,21 @@ export interface NormalizedPracticeRecord {
     source: string;
 }
 
+/** 规范化的复习会话：日期转 Date，题目结果过滤非法值 */
+export interface NormalizedReviewSession {
+    raw: ImportedBackupReviewSession;
+    startedAt: Date | undefined;
+    finishedAt: Date | undefined;
+    items: {
+        errorItemId: string;
+        order: number;
+        result: 'correct' | 'wrong' | 'not_attempted' | null;
+        durationMs: number | null;
+        answeredAt: Date | undefined;
+        mistakeAnalysis: string | null;
+    }[];
+}
+
 /** 规范化的智能练习生成题 */
 export interface NormalizedPracticeQuestion {
     raw: ImportedBackupPracticeQuestion;
@@ -152,6 +168,7 @@ export interface NormalizedImportData {
     errorItems: NormalizedErrorItem[];
     reviewSchedules: NormalizedReviewSchedule[];
     practiceRecords: NormalizedPracticeRecord[];
+    reviewSessions: NormalizedReviewSession[];
     practiceQuestions: NormalizedPracticeQuestion[];
     examPapers: NormalizedExamPaper[];
     paperGroups: NonNullable<ImportData['paperGroups']>;
@@ -218,6 +235,28 @@ function normalizePracticeRecord(record: ImportedBackupPracticeRecord): Normaliz
     };
 }
 
+const REVIEW_ITEM_RESULTS = ['correct', 'wrong', 'not_attempted'] as const;
+
+/** 复习会话：只保留合法的题目结果与用时，题目 ID 是否有效由写库侧按映射过滤 */
+function normalizeReviewSession(session: ImportedBackupReviewSession): NormalizedReviewSession {
+    const items = (Array.isArray(session.items) ? session.items : [])
+        .filter((item) => typeof item?.errorItemId === 'string' && item.errorItemId.length > 0)
+        .map((item, index) => ({
+            errorItemId: item.errorItemId,
+            order: Number.isInteger(item.order) ? item.order : index,
+            result: REVIEW_ITEM_RESULTS.includes(item.result as (typeof REVIEW_ITEM_RESULTS)[number]) ? item.result as NormalizedReviewSession['items'][number]['result'] : null,
+            durationMs: typeof item.durationMs === 'number' && Number.isFinite(item.durationMs) && item.durationMs >= 0 ? Math.round(item.durationMs) : null,
+            answeredAt: safeParseDate(item.answeredAt),
+            mistakeAnalysis: typeof item.mistakeAnalysis === 'string' ? item.mistakeAnalysis : null,
+        }));
+    return {
+        raw: session,
+        startedAt: safeParseDate(session.startedAt),
+        finishedAt: safeParseDate(session.finishedAt),
+        items,
+    };
+}
+
 function normalizePracticeQuestion(question: ImportedBackupPracticeQuestion): NormalizedPracticeQuestion {
     return {
         raw: question,
@@ -258,6 +297,7 @@ export function normalizeBackupForImport(body: ImportData, belongsToCurrentUser:
             completedAt: safeParseDate(schedule.completedAt),
         })),
         practiceRecords: (body.practiceRecords ?? []).map(normalizePracticeRecord),
+        reviewSessions: (Array.isArray(body.reviewSessions) ? body.reviewSessions : []).map(normalizeReviewSession),
         practiceQuestions: (body.practiceQuestions ?? []).map(normalizePracticeQuestion),
         examPapers: (body.examPapers ?? []).map(normalizeExamPaper),
         paperGroups: body.paperGroups ?? [],

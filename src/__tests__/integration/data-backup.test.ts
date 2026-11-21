@@ -71,6 +71,7 @@ async function clearUserData() {
     await database.knowledgeTag.deleteMany({ where: { userId: 'user-1' } });
     await database.knowledgeTag.deleteMany({ where: { isSystem: true } });
     await database.practiceRecord.deleteMany({ where: { userId: 'user-1' } });
+    await database.reviewSession.deleteMany({ where: { userId: 'user-1' } });
     await database.practiceQuestion.deleteMany({ where: { userId: 'user-1' } });
     await database.importTask.deleteMany({ where: { userId: 'user-1' } });
     await database.importBatch.deleteMany({ where: { userId: 'user-1' } });
@@ -98,6 +99,7 @@ beforeEach(async () => {
     mocks.session = { user: { id: 'user-1', email: 'backup-test@example.com', role: 'user' }, expires: '2099-01-01' };
     // 清理所有可能残留的数据（包括系统标签），确保每个测试从干净状态开始
     await database.reviewSchedule.deleteMany();
+    await database.reviewSession.deleteMany();
     await database.practiceRecord.deleteMany();
     await database.practiceQuestion.deleteMany();
     await database.examPaper.deleteMany();
@@ -207,9 +209,9 @@ describe('数据导出后再导入（真实 SQLite）', () => {
         expect(await database.knowledgeTag.count({ where: { name: '我的句式笔记' } })).toBe(1);
     });
 
-    it('导出文件使用第 19 版格式，包含 tagSet、练习生成题、试卷配图与空的 extensions', async () => {
+    it('导出文件使用第 20 版格式，包含 tagSet、练习生成题、复习会话与空的 extensions', async () => {
         const backup = await exportBackup();
-        expect(backup.version).toBe(19);
+        expect(backup.version).toBe(20);
         expect(backup.extensions).toEqual({});
         expect(backup.paperGroups).toContainEqual(expect.objectContaining({ id: 'group-b', key: 'b', name: 'B卷' }));
         expect(backup.systemTags).toBeDefined();
@@ -591,6 +593,49 @@ describe('数据导出后再导入（真实 SQLite）', () => {
         expect(importedMath.errorItemSeq).toBe(2);
     });
 
+    it('复习会话随备份导出与导入，作答记录保留分组关联', async () => {
+        const session = await database.reviewSession.create({
+            data: {
+                userId: 'user-1',
+                startedAt: new Date('2026-11-20T08:00:00Z'),
+                finishedAt: new Date('2026-11-20T08:05:00Z'),
+                durationMs: 300_000,
+                items: {
+                    create: [
+                        { errorItemId: 'item-1', order: 0, result: 'correct', durationMs: 120_000, answeredAt: new Date('2026-11-20T08:02:00Z') },
+                        { errorItemId: 'item-2', order: 1, result: 'not_attempted', durationMs: 0 },
+                    ],
+                },
+            },
+        });
+        await database.practiceRecord.create({
+            data: { userId: 'user-1', errorItemId: 'item-1', result: 'correct', source: 'review', reviewSessionId: session.id },
+        });
+
+        const backup = await exportBackup();
+        expect(backup.version).toBe(20);
+        expect(backup.reviewSessions).toHaveLength(1);
+        expect(backup.reviewSessions[0].items.map((item: { result: string }) => item.result)).toEqual(['correct', 'not_attempted']);
+
+        await clearUserData();
+        await importBackup(backup);
+
+        const imported = await database.reviewSession.findMany({ where: { userId: 'user-1' }, include: { items: { orderBy: { order: 'asc' } } } });
+        expect(imported).toHaveLength(1);
+        expect(imported[0]).toMatchObject({ durationMs: 300_000 });
+        expect(imported[0].finishedAt).not.toBeNull();
+        expect(imported[0].items.map((item) => ({ order: item.order, result: item.result, durationMs: item.durationMs }))).toEqual([
+            { order: 0, result: 'correct', durationMs: 120_000 },
+            { order: 1, result: 'not_attempted', durationMs: 0 },
+        ]);
+        // 会话里的错题已映射为新 ID，与导入后的错题一致
+        const itemIds = await database.errorItem.findMany({ where: { userId: 'user-1' }, select: { id: true } });
+        expect(new Set(imported[0].items.map((item) => item.errorItemId))).toEqual(new Set(itemIds.map((item) => item.id)));
+        // 作答记录仍指向导入后的会话
+        const record = await database.practiceRecord.findFirstOrThrow({ where: { userId: 'user-1', source: 'review', reviewSessionId: { not: null } } });
+        expect(record.reviewSessionId).toBe(imported[0].id);
+    });
+
     it('旧版备份（version 2，无 tagSet 字段）导入时按 default tagSet 处理', async () => {
         const backup = await exportBackup();
         // 模拟旧版导出：去掉 systemTags 和所有 tagSet 字段，version 降为 2
@@ -931,7 +976,7 @@ describe('数据导出后再导入（真实 SQLite）', () => {
         expect(response.status).toBe(200);
         const compressed = Buffer.from(await response.arrayBuffer());
         expect([compressed[0], compressed[1]]).toEqual([0x1f, 0x8b]);
-        expect(JSON.parse(gunzipSync(compressed).toString('utf8')).version).toBe(19);
+        expect(JSON.parse(gunzipSync(compressed).toString('utf8')).version).toBe(20);
 
         await clearUserData();
         const imported = await IMPORT(new Request('http://localhost/api/import', {
