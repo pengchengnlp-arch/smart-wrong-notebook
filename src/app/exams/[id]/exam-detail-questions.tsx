@@ -6,6 +6,7 @@ import { ExamScoreBar } from "@/components/exam/exam-score-bar";
 import { groupExamQuestions } from "@/lib/exam/exam-sections";
 import type { ExamSection, ExamSectionItem } from "@/lib/exam/exam-sections";
 import { useLanguage } from "@/contexts/LanguageContext";
+import type { MistakeReasonKey } from "@/lib/practice/mistake-reasons";
 import type { ExamMode, ExamQuestionDetail, PracticeResult } from "@/types/api";
 import type { FigureAlign } from "@/lib/figure-scale";
 
@@ -18,6 +19,8 @@ interface ExamDetailQuestionsProps {
     /** 录入模式下的待保存结果；null 表示非录入模式 */
     draft: Record<string, PracticeResult | null> | null;
     onResultChange: (questionId: string, result: PracticeResult) => void;
+    mistakeDrafts: Record<string, { keys: MistakeReasonKey[]; otherText: string }>;
+    onMistakeChange: (questionId: string, keys: MistakeReasonKey[], otherText: string) => void;
     onDeleteAttempt: (attemptId: string) => void;
     onRegenerated: () => void;
     uniformPreview: { scale: number | null; align: FigureAlign | null };
@@ -56,6 +59,8 @@ function GroupedQuestions({
     sections,
     draft,
     onResultChange,
+    mistakeDrafts,
+    onMistakeChange,
     onDeleteAttempt,
     onRegenerated,
     uniformPreview,
@@ -74,6 +79,9 @@ function GroupedQuestions({
             displayNumber={item.displayNumber}
             editingResult={draft ? draft[item.question.id] ?? null : undefined}
             onResultChange={(result) => onResultChange(item.question.id, result)}
+            mistakeKeys={mistakeDrafts[item.question.id]?.keys}
+            mistakeOtherText={mistakeDrafts[item.question.id]?.otherText}
+            onMistakeChange={(keys, otherText) => onMistakeChange(item.question.id, keys, otherText)}
             onDeleteAttempt={onDeleteAttempt}
             onRegenerated={onRegenerated}
             previewFigureScale={uniformPreview.scale}
@@ -103,6 +111,8 @@ export function ExamDetailQuestions({
     questions,
     draft,
     onResultChange,
+    mistakeDrafts,
+    onMistakeChange,
     onDeleteAttempt,
     onRegenerated,
     uniformPreview,
@@ -141,6 +151,8 @@ export function ExamDetailQuestions({
                     sections={sections}
                     draft={draft}
                     onResultChange={onResultChange}
+                    mistakeDrafts={mistakeDrafts}
+                    onMistakeChange={onMistakeChange}
                     onDeleteAttempt={onDeleteAttempt}
                     onRegenerated={onRegenerated}
                     uniformPreview={uniformPreview}
@@ -153,6 +165,9 @@ export function ExamDetailQuestions({
                     <ExamQuestionCard
                         key={question.id}
                         paperId={paperId}
+                        mistakeKeys={mistakeDrafts[question.id]?.keys}
+                        mistakeOtherText={mistakeDrafts[question.id]?.otherText}
+                        onMistakeChange={(keys, otherText) => onMistakeChange(question.id, keys, otherText)}
                         paperMode={paperMode}
                         question={question}
                         editingResult={draft ? draft[question.id] ?? null : undefined}

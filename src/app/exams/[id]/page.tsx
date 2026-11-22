@@ -20,6 +20,8 @@ import { apiClient, ApiError } from "@/lib/api-client";
 import { useRunningTask } from "@/lib/hooks/use-running-task";
 import { formatExamScore, summarizeExamScores } from "@/lib/exam/exam-score";
 import type { FigureAlign } from "@/lib/figure-scale";
+import { isMistakeReasonsValid, joinMistakeReasons } from "@/lib/practice/mistake-reasons";
+import type { MistakeReasonKey } from "@/lib/practice/mistake-reasons";
 import type { ExamPaperDetail, PracticeResult } from "@/types/api";
 import { confirmDialog, toast } from "@/lib/feedback";
 
@@ -36,6 +38,8 @@ export default function ExamDetailPage() {
     const [notFound, setNotFound] = useState(false);
     // 录入模式下各题的待保存结果；null 表示未在录入
     const [draft, setDraft] = useState<Record<string, PracticeResult | null> | null>(null);
+    // 判错题目选择的错因（多选 + 其他文本）
+    const [mistakeDrafts, setMistakeDrafts] = useState<Record<string, { keys: MistakeReasonKey[]; otherText: string }>>({});
     const [takenAt, setTakenAt] = useState(formatDateTime(new Date(), "yyyy-MM-dd", timeZone));
     const [saving, setSaving] = useState(false);
     const [message, setMessage] = useState<string | null>(null);
@@ -80,11 +84,20 @@ export default function ExamDetailPage() {
     const startRecording = () => {
         setMessage(null);
         setDraft({});
+        setMistakeDrafts({});
         setTakenAt(formatDateTime(new Date(), "yyyy-MM-dd", timeZone));
     };
 
     const saveResults = async () => {
         if (!draft || selectedCount === 0) return;
+        // 判错的题目必须选择错因
+        for (const question of recordable.filter((item) => draft[item.id] === "wrong")) {
+            const mistake = mistakeDrafts[question.id] ?? { keys: [], otherText: "" };
+            if (!isMistakeReasonsValid(mistake.keys, mistake.otherText)) {
+                setMessage(mistake.keys.length === 0 ? t.mistakeReason.required : t.mistakeReason.otherRequired);
+                return;
+            }
+        }
         setSaving(true);
         setMessage(null);
         try {
@@ -92,7 +105,16 @@ export default function ExamDetailPage() {
                 takenAt: answeredDateToISOString(takenAt, timeZone),
                 results: recordable
                     .filter((question) => draft[question.id])
-                    .map((question) => ({ questionId: question.id, result: draft[question.id] })),
+                    .map((question) => {
+                        const mistake = mistakeDrafts[question.id];
+                        return {
+                            questionId: question.id,
+                            result: draft[question.id],
+                            ...(draft[question.id] === "wrong" && mistake
+                                ? { mistakeAnalysis: joinMistakeReasons(mistake.keys, mistake.otherText.trim()) }
+                                : {}),
+                        };
+                    }),
             });
             setDraft(null);
             setMessage(t.exam.resultsSaved);
@@ -265,6 +287,8 @@ export default function ExamDetailPage() {
                     questions={paper.questions}
                     draft={draft}
                     onResultChange={(questionId, result) => setDraft((prev) => (prev ? { ...prev, [questionId]: result } : prev))}
+                    mistakeDrafts={mistakeDrafts}
+                    onMistakeChange={(questionId, keys, otherText) => setMistakeDrafts((prev) => ({ ...prev, [questionId]: { keys, otherText } }))}
                     onDeleteAttempt={deleteAttempt}
                     onRegenerated={load}
                     uniformPreview={uniformPreview}

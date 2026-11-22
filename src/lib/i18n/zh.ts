@@ -149,6 +149,26 @@ export const zh = {
             clear: "清空",
             remove: "移除 {name}",
         },
+        questionTextSize: {
+            enabled: "大字模式",
+            disabled: "标准字号",
+            hint: "放大题目题干，方便做题时阅读",
+        },
+        mistakeReason: {
+            label: "错误原因",
+            placeholder: "选择错因",
+            options: {
+                concept: "概念模糊",
+                misread: "审题错误",
+                approach: "思路错误",
+                calculation: "运算错误",
+                careless: "粗心大意",
+                other: "其他原因",
+            },
+            otherPlaceholder: "请填写具体原因",
+            required: "请至少选择一个错误原因",
+            otherRequired: "选择了其他原因，请填写具体原因",
+        },
         review: {
             title: "复习",
             desc: "按 1、2、4、7、15、30 天的间隔安排复习；「复习抽题」可自选题目，答题时能随时跳题，结束后查看小结与历史记录。",
@@ -503,6 +523,8 @@ export const zh = {
         },
         notebook: {
             emptyList: "暂无错题",
+            cardView: "卡片视图",
+            listView: "列表视图",
             emptyListHint: "换个筛选条件试试，或者往错题本里录入新的错题。",
             title: "我的错题本",
             subtitle: "温故知新，查漏补缺。",

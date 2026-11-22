@@ -209,7 +209,7 @@ describe('题目保存全局钩子', () => {
         expect(await database.errorItem.count()).toBe(0);
     });
 
-    it('afterWrite 之后执行钩子：钩子里能看到 afterWrite 写入的关联数据', async () => {
+    it('afterWrite 之后执行钩子：单题任务已清理，钩子看不到任务记录', async () => {
         const seen: Array<{ taskStatus: string | null }> = [];
         registerQuestionSaveHook(async (tx, event) => {
             const task = await tx.importTask.findFirst({ where: { errorItemId: event.errorItemId } });
@@ -226,6 +226,9 @@ describe('题目保存全局钩子', () => {
         const taskId = (await created.json() as { task: { id: string } }).task.id;
         await waitForImportTaskForTest(taskId);
 
-        expect(seen).toEqual([{ taskStatus: 'saved' }]);
+        // 单题任务确认入库后立即清理：钩子（afterWrite 之后）已看不到任务
+        expect(seen).toEqual([{ taskStatus: null }]);
+        expect(await database.importTask.count({ where: { id: taskId } })).toBe(0);
+        expect(await database.errorItem.count()).toBe(1);
     });
 });

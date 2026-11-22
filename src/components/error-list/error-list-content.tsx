@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { GitCompareArrows, Inbox, ListChecks, Printer, Search } from "lucide-react";
+import { GitCompareArrows, Inbox, LayoutGrid, List, ListChecks, Printer, Search } from "lucide-react";
 import { ErrorItemCard } from "@/components/error-list/error-item-card";
+import { ErrorListItemRow } from "@/components/error-list/error-item-row";
 import { FilterMenu } from "@/components/error-list/filter-menu";
 import { PaperLevelFilter } from "@/components/error-list/paper-level-filter";
 import { QuestionTypeFilter } from "@/components/error-list/question-type-filter";
@@ -17,6 +18,7 @@ import { Pagination } from "@/components/ui/pagination";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { apiClient } from "@/lib/api-client";
 import { DEFAULT_PAGE_SIZE } from "@/lib/constants/pagination";
+import { useStoredChoice } from "@/lib/hooks/use-stored-choice";
 import { buildErrorListParams } from "@/lib/error-list/error-list-filters";
 import { NO_QUESTION_TYPE } from "@/lib/question/question-type";
 import { confirmDialog, toast } from "@/lib/feedback";
@@ -60,6 +62,8 @@ export function ErrorListContent({ subjectId, subjectName, tagSet = 'default', i
     const pageSize = DEFAULT_PAGE_SIZE;
     const [total, setTotal] = useState(0);
     const [totalPages, setTotalPages] = useState(0);
+    // 卡片/列表视图，记住上次选择
+    const [viewMode, setViewMode] = useStoredChoice<"card" | "list">("notebook-view-mode", ["card", "list"], "card");
     // 多选模式状态
     const [isSelectMode, setIsSelectMode] = useState(false);
     const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -185,8 +189,19 @@ export function ErrorListContent({ subjectId, subjectName, tagSet = 'default', i
                         }}
                     />
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                     <FilterMenu mastery={masteryFilter} timeRange={timeFilter} onMasteryChange={setMasteryFilter} onTimeRangeChange={setTimeFilter} />
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-10"
+                        onClick={() => setViewMode(viewMode === "card" ? "list" : "card")}
+                        title={viewMode === "card" ? t.notebook?.listView : t.notebook?.cardView}
+                        aria-label={viewMode === "card" ? t.notebook?.listView : t.notebook?.cardView}
+                    >
+                        {viewMode === "card" ? <List className="mr-2 h-4 w-4" /> : <LayoutGrid className="mr-2 h-4 w-4" />}
+                        {viewMode === "card" ? (t.notebook?.listView || "List") : (t.notebook?.cardView || "Cards")}
+                    </Button>
                     <Button variant="outline" size="sm" className="h-10" onClick={() => router.push(`/print-preview?${buildErrorListParams(filters).toString()}`)}>
                         <Printer className="mr-2 h-4 w-4" />
                         {t.notebook?.exportPrint || "Export for Print"}
@@ -204,12 +219,24 @@ export function ErrorListContent({ subjectId, subjectName, tagSet = 'default', i
                 </div>
             </div>
 
-            {/* Advanced Filters Row */}
-            <div className="flex flex-col sm:flex-row gap-4 items-stretch sm:items-center">
-                <div className="w-full sm:w-auto">
-                    <KnowledgeFilter gradeSemester={gradeFilter} tag={selectedTag} onFilterChange={handleFilterChange} subjectName={subjectName} tagSet={tagSet} />
+            {/* Advanced Filters Row：筛选条件 + 右侧顶部页码 */}
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col sm:flex-row gap-4 items-stretch sm:items-center">
+                    <div className="w-full sm:w-auto">
+                        <KnowledgeFilter gradeSemester={gradeFilter} tag={selectedTag} onFilterChange={handleFilterChange} subjectName={subjectName} tagSet={tagSet} />
+                    </div>
+                    <PaperLevelFilter value={paperLevelFilter} onChange={setPaperLevelFilter} />
                 </div>
-                <PaperLevelFilter value={paperLevelFilter} onChange={setPaperLevelFilter} />
+                {total > 0 && !isSelectMode && (
+                    <Pagination
+                        page={page}
+                        totalPages={totalPages}
+                        total={total}
+                        pageSize={pageSize}
+                        onPageChange={setPage}
+                        showSummary={false}
+                    />
+                )}
             </div>
 
             <div className="space-y-2">
@@ -241,19 +268,35 @@ export function ErrorListContent({ subjectId, subjectName, tagSet = 'default', i
                 </div>
             )}
 
-            <div className={`grid gap-4 md:grid-cols-2 lg:grid-cols-3 transition-opacity ${loading ? "opacity-60" : ""}`}>
-                {items.map((item) => (
-                    <ErrorItemCard
-                        key={item.id}
-                        item={item}
-                        selectMode={isSelectMode}
-                        selected={selectedIds.has(item.id)}
-                        onToggleSelect={() => toggleSelectItem(item.id)}
-                        selectedTag={selectedTag}
-                        onTagClick={(tag) => setSelectedTag(selectedTag === tag ? null : tag)}
-                    />
-                ))}
-            </div>
+            {viewMode === "card" ? (
+                <div className={`grid gap-4 md:grid-cols-2 lg:grid-cols-3 transition-opacity ${loading ? "opacity-60" : ""}`}>
+                    {items.map((item) => (
+                        <ErrorItemCard
+                            key={item.id}
+                            item={item}
+                            selectMode={isSelectMode}
+                            selected={selectedIds.has(item.id)}
+                            onToggleSelect={() => toggleSelectItem(item.id)}
+                            selectedTag={selectedTag}
+                            onTagClick={(tag) => setSelectedTag(selectedTag === tag ? null : tag)}
+                            page={page}
+                        />
+                    ))}
+                </div>
+            ) : (
+                <div className={`space-y-2 transition-opacity ${loading ? "opacity-60" : ""}`}>
+                    {items.map((item) => (
+                        <ErrorListItemRow
+                            key={item.id}
+                            item={item}
+                            page={page}
+                            selectMode={isSelectMode}
+                            selected={selectedIds.has(item.id)}
+                            onToggleSelect={() => toggleSelectItem(item.id)}
+                        />
+                    ))}
+                </div>
+            )}
 
             <Pagination page={page} totalPages={totalPages} total={total} pageSize={pageSize} onPageChange={setPage} />
 

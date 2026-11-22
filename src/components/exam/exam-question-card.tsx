@@ -9,6 +9,8 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { MarkdownRenderer } from "@/components/markdown-renderer";
 import { RESULT_BADGE_CLASS } from "@/components/mastery-panel";
+import { MistakeReasonPicker } from "@/components/mistake-reason-picker";
+import { QuestionTextSizeToggle, useQuestionTextLarge } from "@/components/question-text-size-toggle";
 import { PracticeResultPicker } from "@/components/practice-result-picker";
 import { QuestionFigure } from "@/components/question-figure";
 import { FigureScaleEditor } from "@/components/error-detail/figure-scale-editor";
@@ -17,6 +19,7 @@ import { ExamQuestionScoreInput } from "@/components/exam/exam-question-score-in
 import { useLanguage } from "@/contexts/LanguageContext";
 import { stripFigureDescriptions } from "@/lib/question/question-similarity";
 import type { FigureAlign } from "@/lib/figure-scale";
+import type { MistakeReasonKey } from "@/lib/practice/mistake-reasons";
 import type { ExamMode, ExamQuestionDetail, PracticeResult } from "@/types/api";
 
 interface ExamQuestionCardProps {
@@ -28,6 +31,10 @@ interface ExamQuestionCardProps {
     /** 录入模式下的待保存结果；undefined 表示非录入模式 */
     editingResult?: PracticeResult | null;
     onResultChange?: (result: PracticeResult) => void;
+    /** 判错时选择的错因 */
+    mistakeKeys?: MistakeReasonKey[];
+    mistakeOtherText?: string;
+    onMistakeChange?: (keys: MistakeReasonKey[], otherText: string) => void;
     /** 录入模式下删除某次已录入的结果 */
     onDeleteAttempt?: (attemptId: string) => void;
     /** 单题重新生成完成后回调 */
@@ -51,6 +58,9 @@ export function ExamQuestionCard({
     displayNumber,
     editingResult,
     onResultChange,
+    mistakeKeys,
+    mistakeOtherText,
+    onMistakeChange,
     onDeleteAttempt,
     onRegenerated,
     previewFigureScale,
@@ -60,6 +70,7 @@ export function ExamQuestionCard({
     onSaveScore,
 }: ExamQuestionCardProps) {
     const { t } = useLanguage();
+    const [questionTextLarge] = useQuestionTextLarge();
     const { timeZone } = useTimeZone();
     const [showAnswer, setShowAnswer] = useState(false);
     const isEditing = editingResult !== undefined;
@@ -77,6 +88,7 @@ export function ExamQuestionCard({
             <CardContent className="space-y-3 pt-4">
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                     <span className="font-semibold">{displayNumber ?? question.order}.</span>
+                    <QuestionTextSizeToggle className="ml-auto" />
                     {question.errorItemId ? (
                         <Link href={`/error-items/${question.errorItemId}`} className="font-mono text-xs text-primary hover:underline">
                             {t.exam.source} {question.sourceShortId}
@@ -132,7 +144,7 @@ export function ExamQuestionCard({
                 )}
                 {question.status === "ready" && question.questionText && (
                     <>
-                        <MarkdownRenderer content={question.figureSvg || question.figureImage
+                        <MarkdownRenderer className={questionTextLarge ? "text-2xl" : undefined} content={question.figureSvg || question.figureImage
                             ? stripFigureDescriptions(question.questionText)
                             : question.questionText} />
                         {onSaveFigureScale ? (
@@ -182,6 +194,15 @@ export function ExamQuestionCard({
 
                 {isEditing && question.status === "ready" && question.errorItemId && onResultChange && (
                     <PracticeResultPicker value={editingResult} onChange={onResultChange} size="sm" />
+                )}
+                {isEditing && question.status === "ready" && editingResult === "wrong" && onMistakeChange && (
+                    <MistakeReasonPicker
+                        keys={mistakeKeys ?? []}
+                        otherText={mistakeOtherText ?? ""}
+                        onKeysChange={(keys) => onMistakeChange(keys, mistakeOtherText ?? "")}
+                        onOtherTextChange={(text) => onMistakeChange(mistakeKeys ?? [], text)}
+                        className="max-w-xs"
+                    />
                 )}
             </CardContent>
         </Card>

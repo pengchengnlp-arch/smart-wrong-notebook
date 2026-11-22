@@ -149,6 +149,26 @@ export const en = {
             clear: "Clear",
             remove: "Remove {name}",
         },
+        questionTextSize: {
+            enabled: "Large text",
+            disabled: "Standard size",
+            hint: "Enlarges the question text while solving",
+        },
+        mistakeReason: {
+            label: "Mistake reason",
+            placeholder: "Choose reasons",
+            options: {
+                concept: "Concept unclear",
+                misread: "Misread the question",
+                approach: "Wrong approach",
+                calculation: "Calculation error",
+                careless: "Carelessness",
+                other: "Other",
+            },
+            otherPlaceholder: "Describe the reason",
+            required: "Choose at least one reason",
+            otherRequired: "Describe the other reason",
+        },
         review: {
             title: "Today's Review",
             desc: "Questions due today, scheduled at 1, 2, 4, 7, 15 and 30 days. A correct answer moves a question to the next interval; a wrong answer starts over.",
@@ -503,6 +523,8 @@ export const en = {
         },
         notebook: {
             emptyList: "No mistakes found",
+            cardView: "Card view",
+            listView: "List view",
             emptyListHint: "Try other filters, or add a new mistake to this notebook.",
             title: "My Notebook",
             subtitle: "Review and master your past mistakes.",

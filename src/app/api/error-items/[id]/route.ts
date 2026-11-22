@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
 import { forbidden, notFound, badRequest, validationError, internalError } from "@/lib/api-errors";
+import { DEFAULT_PAGE_SIZE } from "@/lib/constants/pagination";
 import { withUser } from "@/lib/api-handler";
 import type { AuthenticatedContext } from "@/lib/api-handler";
 import { createLogger } from "@/lib/logger";
@@ -40,7 +41,23 @@ export const GET = withUser(async (_req: Request, { user, params }: RouteContext
             return forbidden("Not authorized to access this item");
         }
 
-        return NextResponse.json(errorItem);
+        // 该题在错题本默认列表（按题目序号升序）中的页码：从其他入口进入详情时返回错题本原页码
+        let notebookPage: number | undefined;
+        if (errorItem.subjectId) {
+            const before = await prisma.errorItem.count({
+                where: {
+                    userId: user.id,
+                    subjectId: errorItem.subjectId,
+                    OR: [
+                        { seqNo: { lt: errorItem.seqNo ?? 0 } },
+                        { seqNo: errorItem.seqNo, id: { lt: errorItem.id } },
+                    ],
+                },
+            });
+            notebookPage = Math.floor(before / DEFAULT_PAGE_SIZE) + 1;
+        }
+
+        return NextResponse.json({ ...errorItem, notebookPage });
     } catch (error) {
         logger.error({ error }, 'Error fetching item');
         return internalError("Failed to fetch error item");

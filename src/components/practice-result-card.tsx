@@ -5,10 +5,13 @@ import Link from "next/link";
 import { CheckCircle, Loader2, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { MistakeReasonPicker } from "@/components/mistake-reason-picker";
 import { PracticeResultPicker } from "@/components/practice-result-picker";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { apiClient } from "@/lib/api-client";
 import { frontendLogger } from "@/lib/frontend-logger";
+import { isMistakeReasonsValid, joinMistakeReasons } from "@/lib/practice/mistake-reasons";
+import type { MistakeReasonKey } from "@/lib/practice/mistake-reasons";
 import type { PracticeResult } from "@/types/api";
 
 interface PracticeResultCardProps {
@@ -28,12 +31,19 @@ interface PracticeResultCardProps {
 export function PracticeResultCard({ errorItemId, practiceQuestionId, suggested, question, difficulty, onSaved }: PracticeResultCardProps) {
     const { t } = useLanguage();
     const [result, setResult] = useState<PracticeResult | null>(suggested);
+    const [reasonKeys, setReasonKeys] = useState<MistakeReasonKey[]>([]);
+    const [reasonOtherText, setReasonOtherText] = useState("");
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
     const handleSave = async () => {
         if (!result) return;
+        if (result === "wrong" && !isMistakeReasonsValid(reasonKeys, reasonOtherText)) {
+            setError(reasonKeys.length === 0 ? t.mistakeReason.required
+                : t.mistakeReason.otherRequired);
+            return;
+        }
         setSaving(true);
         setError(null);
         try {
@@ -47,6 +57,7 @@ export function PracticeResultCard({ errorItemId, practiceQuestionId, suggested,
                 answerText: question.answerText,
                 analysis: question.analysis,
                 figureSvg: question.figureSvg ?? null,
+                ...(result === "wrong" ? { mistakeAnalysis: joinMistakeReasons(reasonKeys, reasonOtherText.trim()) } : {}),
             });
             setSaved(true);
             onSaved?.();
@@ -67,6 +78,18 @@ export function PracticeResultCard({ errorItemId, practiceQuestionId, suggested,
             </CardHeader>
             <CardContent className="space-y-3">
                 <PracticeResultPicker value={result} onChange={setResult} disabled={saved || saving} />
+                {result === "wrong" && !saved && (
+                    <div className="space-y-2">
+                        <label className="text-sm font-medium">{t.mistakeReason.label}</label>
+                        <MistakeReasonPicker
+                            keys={reasonKeys}
+                            otherText={reasonOtherText}
+                            onKeysChange={setReasonKeys}
+                            onOtherTextChange={setReasonOtherText}
+                            disabled={saving}
+                        />
+                    </div>
+                )}
                 {suggested && !saved && (
                     <p className="text-xs text-muted-foreground">{t.mastery.suggested}</p>
                 )}

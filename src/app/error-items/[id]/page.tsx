@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, FileQuestion, RefreshCw, Trash2 } from "lucide-react";
 import { DifficultyStars } from "@/components/difficulty-stars";
 import { GeogebraSection } from "@/components/error-detail/geogebra-section";
@@ -35,6 +35,7 @@ import type { UserProfile } from "@/types/api";
 export default function ErrorDetailPage() {
     const params = useParams();
     const router = useRouter();
+    const searchParams = useSearchParams();
     const { t, language } = useLanguage();
     const [item, setItem] = useState<ErrorItemDetail | null>(null);
     const questionNoOf = useQuestionNo();
@@ -136,12 +137,17 @@ export default function ErrorDetailPage() {
     if (loading) return <PageLoading label={t.common.loading} />;
     if (!item) return <EmptyState icon={FileQuestion} title={t.detail.notFound || "Item not found"} className="m-4 md:m-8" />;
 
+    // 返回错题本时回到该题所在页：列表入口带的页码优先，否则用详情接口计算的页码
+    const urlPage = searchParams.get("page");
+    const notebookPage = item.notebookPage;
+    const backPage = urlPage ?? (notebookPage && notebookPage > 1 ? String(notebookPage) : null);
+
     return (
         <main className="min-h-screen">
             <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 md:px-8 md:py-8">
                 <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                        <Link href={item.subjectId ? `/notebooks/${item.subjectId}` : "/notebooks"}>
+                        <Link href={item.subjectId ? `/notebooks/${item.subjectId}${backPage ? `?page=${backPage}` : ""}` : "/notebooks"}>
                             <Button variant="ghost" size="icon" className="-ml-2">
                                 <ArrowLeft className="h-5 w-5" />
                             </Button>

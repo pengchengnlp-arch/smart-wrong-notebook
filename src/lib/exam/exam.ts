@@ -513,6 +513,8 @@ async function refreshPaperStatus(paperId: string): Promise<void> {
 export interface ExamResultInput {
     questionId: string;
     result: 'correct' | 'wrong' | 'not_attempted' | null;
+    /** 判错时选择的错因（mistakeReason 多选合成的文本） */
+    mistakeAnalysis?: string;
 }
 
 /**
@@ -550,7 +552,7 @@ export async function recordExamResults(paperId: string, userId: string, takenAt
     const affected = new Set<string>();
 
     await prisma.$transaction(async (tx) => {
-        for (const { questionId, result } of results) {
+        for (const { questionId, result, mistakeAnalysis } of results) {
             const question = questionMap.get(questionId);
             // 原题已删除的题目无法计入举一反三记录
             if (!question?.errorItemId || result === null) continue;
@@ -570,6 +572,7 @@ export async function recordExamResults(paperId: string, userId: string, takenAt
                     answerText: question.answerText,
                     analysis: question.analysis,
                     figureSvg: question.figureSvg,
+                    ...(mistakeAnalysis ? { mistakeAnalysis } : {}),
                 },
             });
             affected.add(question.errorItemId);

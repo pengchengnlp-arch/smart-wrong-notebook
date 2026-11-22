@@ -14,6 +14,7 @@ const resultsSchema = z.object({
     results: z.array(z.object({
         questionId: z.string().min(1),
         result: z.enum(PRACTICE_RESULTS as ['correct', 'wrong', 'not_attempted']).nullable(),
+        mistakeAnalysis: z.string().max(50000).optional(),
     })).min(1).max(100),
 });
 

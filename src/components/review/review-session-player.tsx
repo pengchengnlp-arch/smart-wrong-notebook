@@ -3,12 +3,15 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CheckCircle, ChevronLeft, ChevronRight, Clock, Eye, FastForward, Loader2, XCircle } from "lucide-react";
 import { MarkdownRenderer } from "@/components/markdown-renderer";
+import { MistakeReasonPicker } from "@/components/mistake-reason-picker";
+import { QuestionTextSizeToggle, useQuestionTextLarge } from "@/components/question-text-size-toggle";
 import { QuestionFigure } from "@/components/question-figure";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Textarea } from "@/components/ui/textarea";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { apiClient } from "@/lib/api-client";
+import { isMistakeReasonsValid, joinMistakeReasons } from "@/lib/practice/mistake-reasons";
+import type { MistakeReasonKey } from "@/lib/practice/mistake-reasons";
 import { confirmDialog, toast } from "@/lib/feedback";
 import { frontendLogger } from "@/lib/frontend-logger";
 import { formatDuration } from "@/lib/review/duration";
@@ -35,6 +38,7 @@ const CHIP_STYLE: Record<Exclude<ItemResult, null>, string> = {
  */
 export function ReviewSessionPlayer({ session, onFinished }: ReviewSessionPlayerProps) {
     const { t } = useLanguage();
+    const [questionTextLarge] = useQuestionTextLarge();
     const items = session.items;
     const [index, setIndex] = useState(() => {
         const firstUnanswered = items.findIndex((item) => !item.result || item.result === "not_attempted");
@@ -46,7 +50,9 @@ export function ReviewSessionPlayer({ session, onFinished }: ReviewSessionPlayer
         Object.fromEntries(items.map((item) => [item.errorItemId, item.durationMs ?? 0])));
     const [revealed, setRevealed] = useState(false);
     const [wrongMode, setWrongMode] = useState(false);
-    const [reason, setReason] = useState("");
+    const [reasonKeys, setReasonKeys] = useState<MistakeReasonKey[]>([]);
+    const [reasonOtherText, setReasonOtherText] = useState("");
+    const [reasonError, setReasonError] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
     const [finishing, setFinishing] = useState(false);
     const [saveError, setSaveError] = useState<string | null>(null);
@@ -94,7 +100,9 @@ export function ReviewSessionPlayer({ session, onFinished }: ReviewSessionPlayer
         setVisitStartedAt(Date.now());
         setRevealed(false);
         setWrongMode(false);
-        setReason("");
+        setReasonKeys([]);
+        setReasonOtherText("");
+        setReasonError(null);
         setSaveError(null);
         setNow(Date.now());
         setIndex(nextIndex);
@@ -139,12 +147,16 @@ export function ReviewSessionPlayer({ session, onFinished }: ReviewSessionPlayer
                 setIndex(next);
                 setRevealed(false);
                 setWrongMode(false);
-                setReason("");
+                setReasonKeys([]);
+                setReasonOtherText("");
+                setReasonError(null);
                 setSaveError(null);
             } else {
                 setRevealed(true);
                 setWrongMode(false);
-                setReason("");
+                setReasonKeys([]);
+                setReasonOtherText("");
+                setReasonError(null);
             }
         } catch (error) {
             frontendLogger.error('[ReviewSession]', 'Failed to save review result', { error });
@@ -234,6 +246,7 @@ export function ReviewSessionPlayer({ session, onFinished }: ReviewSessionPlayer
                             {savedResult === "correct" && <CheckCircle className="h-5 w-5 text-green-600" />}
                             {savedResult === "wrong" && <XCircle className="h-5 w-5 text-red-600" />}
                         </span>
+                        <QuestionTextSizeToggle />
                         <span
                             data-testid="review-question-clock"
                             className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-sm tabular-nums shadow-sm ${currentDuration >= 3 * 60 * 1000 ? "border-amber-400/60 bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300" : "border-primary/25 bg-gradient-to-r from-primary/10 to-transparent"}`}
@@ -247,7 +260,7 @@ export function ReviewSessionPlayer({ session, onFinished }: ReviewSessionPlayer
                 </CardHeader>
                 <CardContent className="space-y-4">
                     <div className="space-y-2">
-                        <MarkdownRenderer content={current.questionText} className="font-medium" />
+                        <MarkdownRenderer content={current.questionText} className={`font-medium ${questionTextLarge ? "text-2xl" : ""}`} />
                         <QuestionFigure
                             svg={current.figureSvg}
                             image={current.figureImage}
@@ -315,17 +328,35 @@ export function ReviewSessionPlayer({ session, onFinished }: ReviewSessionPlayer
                                     <label htmlFor="review-wrong-reason" className="text-sm font-medium">
                                         {t.review.sessionReason}
                                     </label>
-                                    <Textarea
-                                        id="review-wrong-reason"
-                                        value={reason}
-                                        onChange={(event) => setReason(event.target.value)}
-                                        placeholder={t.review.sessionReasonPlaceholder}
-                                        rows={3}
+                                    <MistakeReasonPicker
+                                        keys={reasonKeys}
+                                        otherText={reasonOtherText}
+                                        onKeysChange={(keys) => {
+                                            setReasonKeys(keys);
+                                            setReasonError(null);
+                                        }}
+                                        onOtherTextChange={(text) => {
+                                            setReasonOtherText(text);
+                                            setReasonError(null);
+                                        }}
                                         disabled={saving}
                                     />
+                                    {reasonError && <p className="text-xs text-destructive">{reasonError}</p>}
                                     <Button
-                                        onClick={() => void record("wrong", reason.trim())}
-                                        disabled={saving || !reason.trim()}
+                                        onClick={() => {
+                                            const keys = reasonKeys;
+                                            const otherText = reasonOtherText.trim();
+                                            if (!isMistakeReasonsValid(keys, otherText)) {
+                                                setReasonError(
+                                                    keys.length === 0 ? t.mistakeReason.required
+                                                        : keys.includes("other") ? t.mistakeReason.otherRequired
+                                                            : t.mistakeReason.required,
+                                                );
+                                                return;
+                                            }
+                                            void record("wrong", joinMistakeReasons(keys, otherText));
+                                        }}
+                                        disabled={saving}
                                     >
                                         {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
                                         {t.review.sessionSaveWrong}

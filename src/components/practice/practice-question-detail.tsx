@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { MarkdownRenderer } from "@/components/markdown-renderer";
 import { QuestionFigure } from "@/components/question-figure";
 import { PracticeFeedback } from "@/components/practice/practice-feedback";
+import { QuestionTextSizeToggle, useQuestionTextLarge } from "@/components/question-text-size-toggle";
 import { PracticeResultCard } from "@/components/practice-result-card";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { usePracticeQuestionSession } from "@/lib/hooks/use-practice-question-session";
@@ -20,6 +21,7 @@ interface PracticeQuestionDetailViewProps {
 /** 历史练习题的重复作答：题目与答案来自已保存的生成题，不重新调用 AI 出题 */
 export function PracticeQuestionDetailView({ questionId }: PracticeQuestionDetailViewProps) {
     const { t, language } = useLanguage();
+    const [questionTextLarge] = useQuestionTextLarge();
     const session = usePracticeQuestionSession(questionId);
     const { detail, question } = session;
 
@@ -51,8 +53,11 @@ export function PracticeQuestionDetailView({ questionId }: PracticeQuestionDetai
                 <CardHeader>
                     <CardTitle className="flex flex-wrap items-center justify-between gap-2">
                         <span>{t.app.practiceProblem}</span>
-                        <span className="text-xs font-normal text-muted-foreground">
-                            {detail.difficulty ? t.practice.difficulty[detail.difficulty as keyof typeof t.practice.difficulty] ?? detail.difficulty : t.practice.difficulty.Unknown}
+                        <span className="flex items-center gap-3">
+                            <QuestionTextSizeToggle />
+                            <span className="text-xs font-normal text-muted-foreground">
+                                {detail.difficulty ? t.practice.difficulty[detail.difficulty as keyof typeof t.practice.difficulty] ?? detail.difficulty : t.practice.difficulty.Unknown}
+                            </span>
                         </span>
                     </CardTitle>
                 </CardHeader>
@@ -60,7 +65,7 @@ export function PracticeQuestionDetailView({ questionId }: PracticeQuestionDetai
                     <p className="mb-3 text-xs text-muted-foreground">
                         {(t.practice.history?.generatedAt || "Generated at {time}").replace("{time}", new Date(detail.generatedAt).toLocaleString(language === "zh" ? "zh-CN" : "en-US"))}
                     </p>
-                    <MarkdownRenderer content={question.questionText} className="font-medium" />
+                    <MarkdownRenderer content={question.questionText} className={`font-medium ${questionTextLarge ? "text-2xl" : ""}`} />
                     <QuestionFigure svg={question.figureSvg} />
                 </CardContent>
             </Card>

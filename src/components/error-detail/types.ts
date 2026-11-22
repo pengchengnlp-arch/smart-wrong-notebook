@@ -7,6 +7,8 @@ export interface KnowledgeTag {
 
 /** 错题详情页使用的错题数据（GET /api/error-items/[id]） */
 export interface ErrorItemDetail {
+    /** 该题在错题本默认列表（按题目序号升序）中的页码，供详情返回定位 */
+    notebookPage?: number;
     id: string;
     shortId?: string | null;
     seqNo?: number | null;

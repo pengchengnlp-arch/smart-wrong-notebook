@@ -639,6 +639,8 @@ describe('/api/error-items', () => {
             const errorItem = {
                 id: 'error-item-1',
                 userId: 'user-123',
+                subjectId: 'math',
+                seqNo: 100,
                 questionText: '求解 x + 2 = 5',
                 answerText: 'x = 3',
                 analysis: '移项得 x = 5 - 2 = 3',
@@ -648,6 +650,8 @@ describe('/api/error-items', () => {
                 subject: { id: 'math', name: '数学' },
             };
             mocks.mockPrismaErrorItem.findUnique.mockResolvedValue(errorItem);
+            // notebookPage 计算：该题在错题本中按序号升序排在 36 道之前
+            mocks.mockPrismaErrorItem.count.mockResolvedValue(36);
 
             const request = new Request('http://localhost/api/error-items/error-item-1');
             const response = await GET_ITEM(request, { params: Promise.resolve({ id: 'error-item-1' }) });
@@ -656,6 +660,11 @@ describe('/api/error-items', () => {
             expect(response.status).toBe(200);
             expect(data.questionText).toBe('求解 x + 2 = 5');
             expect(data.subject.name).toBe('数学');
+            // 36 道之前 ÷ 每页 18 = 第 3 页
+            expect(data.notebookPage).toBe(3);
+            expect(mocks.mockPrismaErrorItem.count).toHaveBeenCalledWith(expect.objectContaining({
+                where: expect.objectContaining({ subjectId: 'math' }),
+            }));
         });
 
         it('应该返回 404 当错题不存在', async () => {

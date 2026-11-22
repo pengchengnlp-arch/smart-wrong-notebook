@@ -577,6 +577,24 @@ describe('/api/exams', () => {
             ],
         };
 
+        it('判错的题带错因文本写入作答记录', async () => {
+            mocks.examPaper.findUnique.mockResolvedValue(paper);
+
+            const response = await RESULTS(json('http://localhost', 'POST', {
+                results: [{ questionId: 'q2', result: 'wrong', mistakeAnalysis: '粗心大意' }],
+            }), params('p1'));
+
+            expect(response.status).toBe(200);
+            expect(mocks.tx.practiceRecord.create).toHaveBeenCalledWith({
+                data: expect.objectContaining({
+                    examQuestionId: 'q2',
+                    errorItemId: 'e2',
+                    result: 'wrong',
+                    mistakeAnalysis: '粗心大意',
+                }),
+            });
+        });
+
         it('每次录入为每题新增一条举一反三记录并触发重新评估', async () => {
             mocks.examPaper.findUnique.mockResolvedValue(paper);
 
@@ -586,7 +604,7 @@ describe('/api/exams', () => {
                     { questionId: 'q1', result: 'correct' },
                     { questionId: 'q2', result: 'not_attempted' },
                     { questionId: 'q3', result: null },
-                    { questionId: 'q4', result: 'wrong' },
+                    { questionId: 'q4', result: 'wrong', mistakeAnalysis: '概念模糊、运算错误' },
                 ],
             }), params('p1'));
 
