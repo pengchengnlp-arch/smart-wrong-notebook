@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageLoading } from "@/components/ui/page-loading";
@@ -25,6 +25,7 @@ import { frontendLogger } from "@/lib/frontend-logger";
 export default function NotebookDetailPage() {
     const params = useParams();
     const router = useRouter();
+    const searchParams = useSearchParams();
     const { t } = useLanguage();
     const [notebook, setNotebook] = useState<Notebook | null>(null);
     usePageTitle(t.notebooks.title, notebook?.name);
@@ -140,7 +141,17 @@ export default function NotebookDetailPage() {
                     }
                 />
 
-                <ErrorList key={listVersion} subjectId={notebook.id} subjectName={notebook.name} tagSet={notebook.tagSet || 'default'} />
+                <ErrorList
+                    key={listVersion}
+                    subjectId={notebook.id}
+                    subjectName={notebook.name}
+                    tagSet={notebook.tagSet || 'default'}
+                    initialPage={parseInt(searchParams.get("page") ?? "1", 10) || 1}
+                    onPageChange={(targetPage) => {
+                        const query = targetPage > 1 ? `?page=${targetPage}` : "";
+                        router.replace(`/notebooks/${notebook.id}${query}`, { scroll: false });
+                    }}
+                />
 
                 <RenameNotebookDialog
                     open={renameDialogOpen}

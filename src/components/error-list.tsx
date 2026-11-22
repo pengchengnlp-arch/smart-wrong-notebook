@@ -9,6 +9,10 @@ interface ErrorListProps {
     subjectId?: string;
     subjectName?: string;
     tagSet?: string;
+    /** 首次进入时的页码（从地址栏解析） */
+    initialPage?: number;
+    /** 页码变化时回写地址栏 */
+    onPageChange?: (page: number) => void;
 }
 
 /** 从地址参数读取初始筛选（?mastery=new|reviewing|mastered / ?tag=标签名），仅首次进入时生效 */

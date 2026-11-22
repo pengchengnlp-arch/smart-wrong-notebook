@@ -166,6 +166,7 @@ export const zh = {
                 other: "其他原因",
             },
             otherPlaceholder: "请填写具体原因",
+            done: "完成",
             required: "请至少选择一个错误原因",
             otherRequired: "选择了其他原因，请填写具体原因",
         },

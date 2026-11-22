@@ -123,17 +123,21 @@ test('复习抽题：按条件抽题并在会话中逐题作答', async ({ page 
         // 剩下一道未作答，自动回到第 2 题
         await expect(page.getByRole('tab', { name: '跳到第 2 题' })).toHaveAttribute('aria-selected', 'true');
 
-        // 第 2 题做错并填写错因
+        // 第 2 题做错并从错因下拉中选择
         await page.getByRole('button', { name: '查看答案与解析' }).click();
         await page.getByRole('button', { name: '做错了' }).click();
-        await page.locator('#review-wrong-reason').fill('化学式记错了');
+        const reasonTrigger = page.getByRole('combobox');
+        await reasonTrigger.click();
+        await page.waitForTimeout(300);
+        await page.locator('[role="combobox"][aria-expanded="true"]').locator('xpath=following-sibling::div').getByRole('button', { name: '概念模糊', exact: true }).click();
+        await page.locator('[role="combobox"][aria-expanded="true"]').locator('xpath=following-sibling::div').getByRole('button', { name: '完成', exact: true }).click();
         await page.getByRole('button', { name: '记录错因并继续' }).click();
 
         // 全部作答后结束复习，进入本次小结
         await page.getByRole('button', { name: '结束本次复习' }).click();
         await expect(page.getByText('本次复习已完成')).toBeVisible();
         await expect(page.getByText('67%')).toBeVisible();
-        await expect(page.getByText('做错 1 题')).toBeVisible();
+        await expect(page.getByText('做错 1 题').first()).toBeVisible();
 
         // 返回复习记录，能看到这次会话的正确率与用时
         await page.getByRole('button', { name: '返回复习记录' }).click();

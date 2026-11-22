@@ -36,6 +36,10 @@ interface ErrorListContentProps {
     /** 首次进入时的初始筛选（由外层从 URL 解析后传入），之后改筛选不回写 */
     initialMastery?: MasteryStatus;
     initialTag?: string;
+    /** 首次进入时的页码（由外层从 URL 解析后传入） */
+    initialPage?: number;
+    /** 页码变化时回写地址栏，保证详情返回能回到该页 */
+    onPageChange?: (page: number) => void;
 }
 
 type KnowledgeFilterChange = {
@@ -44,7 +48,7 @@ type KnowledgeFilterChange = {
     tag?: string | null;
 };
 
-export function ErrorListContent({ subjectId, subjectName, tagSet = 'default', initialMastery, initialTag }: ErrorListContentProps) {
+export function ErrorListContent({ subjectId, subjectName, tagSet = 'default', initialMastery, initialTag, initialPage, onPageChange }: ErrorListContentProps) {
     const { t } = useLanguage();
     const router = useRouter();
     const [items, setItems] = useState<ErrorItemSummary[]>([]);
@@ -58,7 +62,7 @@ export function ErrorListContent({ subjectId, subjectName, tagSet = 'default', i
     const [questionTypesFilter, setQuestionTypesFilter] = useState<string[]>([]);
     const [selectedTag, setSelectedTag] = useState<string | null>(initialTag ?? null);
     // 分页状态
-    const [page, setPage] = useState(1);
+    const [page, setPage] = useState(initialPage && initialPage > 0 ? initialPage : 1);
     const pageSize = DEFAULT_PAGE_SIZE;
     const [total, setTotal] = useState(0);
     const [totalPages, setTotalPages] = useState(0);
@@ -145,6 +149,11 @@ export function ErrorListContent({ subjectId, subjectName, tagSet = 'default', i
         }
     };
 
+    const changePage = useCallback((targetPage: number) => {
+        setPage(targetPage);
+        onPageChange?.(targetPage);
+    }, [onPageChange]);
+
     const handleBatchMoved = () => {
         setIsSelectMode(false);
         setSelectedIds(new Set());
@@ -160,12 +169,12 @@ export function ErrorListContent({ subjectId, subjectName, tagSet = 'default', i
 
         if (filtersChanged && page !== 1) {
             // 筛选条件变化且不在第一页，重置到第一页（会再次触发此 effect）
-            setPage(1);
+            changePage(1);
             return;
         }
 
         fetchItems();
-    }, [page, filters, fetchItems]);
+    }, [page, filters, fetchItems, changePage]);
 
     return (
         <div className={`space-y-6 ${isSelectMode ? "pb-40 sm:pb-24" : ""}`}>
@@ -233,7 +242,7 @@ export function ErrorListContent({ subjectId, subjectName, tagSet = 'default', i
                         totalPages={totalPages}
                         total={total}
                         pageSize={pageSize}
-                        onPageChange={setPage}
+                        onPageChange={changePage}
                         showSummary={false}
                     />
                 )}
@@ -298,7 +307,7 @@ export function ErrorListContent({ subjectId, subjectName, tagSet = 'default', i
                 </div>
             )}
 
-            <Pagination page={page} totalPages={totalPages} total={total} pageSize={pageSize} onPageChange={setPage} />
+            <Pagination page={page} totalPages={totalPages} total={total} pageSize={pageSize} onPageChange={changePage} />
 
             {isSelectMode && (
                 <ErrorListSelectionBar selectedIds={[...selectedIds]} deleting={isDeleting} onCancel={toggleSelectMode} onDelete={handleBatchDelete} onMoved={handleBatchMoved} />

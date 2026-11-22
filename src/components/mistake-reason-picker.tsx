@@ -102,6 +102,15 @@ export function MistakeReasonPicker({ keys, otherText, onKeysChange, onOtherText
                             />
                         </div>
                     )}
+                    <div className="border-t px-2 py-1.5 text-right">
+                        <button
+                            type="button"
+                            className="text-xs font-medium text-primary hover:underline"
+                            onClick={() => setOpen(false)}
+                        >
+                            {texts.done}
+                        </button>
+                    </div>
                 </div>
             )}
         </div>

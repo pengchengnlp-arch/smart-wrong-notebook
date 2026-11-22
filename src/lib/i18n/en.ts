@@ -166,6 +166,7 @@ export const en = {
                 other: "Other",
             },
             otherPlaceholder: "Describe the reason",
+            done: "Done",
             required: "Choose at least one reason",
             otherRequired: "Describe the other reason",
         },
