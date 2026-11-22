@@ -253,7 +253,7 @@ export const en = {
             historyMistakeReason: "Mistake reason",
             historySummary: "{total} questions · {accuracy}% correct · {duration}",
             historySummaryNoAccuracy: "{total} questions · no answers yet · {duration}",
-            historyUnfinished: "Unfinished {done}/{total}",
+            historyUnfinished: "{done}/{total}",
             historyOpen: "View details",
             sessionTitle: "Reviewing",
             sessionProgress: "{done}/{total} answered",

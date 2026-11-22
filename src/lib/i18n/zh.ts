@@ -253,7 +253,7 @@ export const zh = {
             historyMistakeReason: "错因",
             historySummary: "{total} 题 · 正确率 {accuracy}% · 用时 {duration}",
             historySummaryNoAccuracy: "{total} 题 · 尚未作答 · 用时 {duration}",
-            historyUnfinished: "未完成 {done}/{total} 题",
+            historyUnfinished: "{done}/{total}",
             historyOpen: "查看详情",
             sessionTitle: "复习答题",
             sessionProgress: "已做 {done}/{total} 题",
