@@ -88,6 +88,14 @@ function ReviewContent() {
         router.replace(query ? `/review?${query}` : "/review", { scroll: false });
     };
 
+    // 删除记录或筛选后当前页变空且不是第一页时，回退到上一页
+    useEffect(() => {
+        if (history && history.total > 0 && history.items.length === 0 && page > 1) {
+            changePage(page - 1);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- 仅在列表加载完成后判断一次，changePage 会再次触发加载
+    }, [history, page]);
+
     const changeFilter = (filter: "all" | "unfinished" | "lowAccuracy") => {
         setHistoryFilter(filter);
         if (page !== 1) changePage(1);
@@ -112,8 +120,14 @@ function ReviewContent() {
             const id = await retry.create();
             router.push(`/review/sessions/${id}`);
         } catch (error) {
-            frontendLogger.error('[Review]', 'Failed to redo review session', { error });
-            toast.error(t.review.historyRetryFailed);
+            const message = (error as { data?: { message?: string } })?.data?.message;
+            if (message === "NO_VALID_ITEMS") {
+                // 所选范围里的题目都已被删除
+                toast.info(t.review.historyRetryEmpty);
+            } else {
+                frontendLogger.error('[Review]', 'Failed to redo review session', { error });
+                toast.error(t.review.historyRetryFailed);
+            }
         } finally {
             setRetrying(false);
         }

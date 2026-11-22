@@ -241,7 +241,7 @@ export function ReviewHistoryCard({ session, onRetry, onDelete, deleting }: {
     const { t } = useLanguage();
     const { timeZone } = useTimeZone();
     return (
-        <div className="flex items-center gap-4 rounded-xl border bg-card p-4 shadow-sm transition-all hover:border-primary/40 hover:shadow-md">
+        <div className="flex flex-wrap items-center gap-4 rounded-xl border bg-card p-4 shadow-sm transition-all hover:border-primary/40 hover:shadow-md">
             <Link href={`/review/sessions/${session.id}`} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
                 {session.finished ? <CheckCircle2 className="h-5 w-5" /> : <Clock className="h-5 w-5" />}
             </Link>

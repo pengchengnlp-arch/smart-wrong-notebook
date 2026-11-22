@@ -100,8 +100,13 @@ export default function ReviewSessionPage() {
                             const created = await retry.create();
                             router.push(`/review/sessions/${created}`);
                         } catch (error) {
-                            frontendLogger.error('[ReviewSessionPage]', 'Failed to redo session', { error });
-                            toast.error(t.review.historyRetryFailed);
+                            const message = (error as { data?: { message?: string } })?.data?.message;
+                            if (message === "NO_VALID_ITEMS") {
+                                toast.info(t.review.historyRetryEmpty);
+                            } else {
+                                frontendLogger.error('[ReviewSessionPage]', 'Failed to redo session', { error });
+                                toast.error(t.review.historyRetryFailed);
+                            }
                         }
                     }}
                     onDelete={async () => {
