@@ -111,25 +111,71 @@ export async function createReviewSession(userId: string, errorItemIds: string[]
     return session.id;
 }
 
-/** 复习历史：按开始时间倒序分页 */
-export async function listReviewSessions(userId: string, page: number, pageSize: number): Promise<{ items: ReviewSessionSummary[]; total: number; page: number; pageSize: number }> {
-    const [total, rows] = await Promise.all([
-        prisma.reviewSession.count({ where: { userId } }),
-        prisma.reviewSession.findMany({
-            where: { userId },
-            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-            skip: (page - 1) * pageSize,
-            take: pageSize,
-            select: {
-                id: true,
-                startedAt: true,
-                finishedAt: true,
-                durationMs: true,
-                items: { select: { result: true, durationMs: true } },
-            },
-        }),
-    ]);
-    return { items: rows.map(summarize), total, page, pageSize };
+/** 复习历史筛选：全部 / 未完成 / 正确率低于 60% */
+export const REVIEW_HISTORY_FILTERS = ['all', 'unfinished', 'lowAccuracy'] as const;
+export type ReviewHistoryFilter = (typeof REVIEW_HISTORY_FILTERS)[number];
+
+/** 复习历史全局统计（不受筛选影响） */
+export interface ReviewHistoryStats {
+    sessions: number;
+    items: number;
+    /** 平均正确率（%），没有作答时为 null */
+    accuracy: number | null;
+    durationMs: number;
+}
+
+/** 复习历史：按开始时间倒序，支持筛选与日期范围；返回全局统计 */
+export async function listReviewSessions(
+    userId: string,
+    page: number,
+    pageSize: number,
+    options: { filter?: ReviewHistoryFilter; since?: Date } = {},
+): Promise<{ items: ReviewSessionSummary[]; total: number; page: number; pageSize: number; stats: ReviewHistoryStats }> {
+    const { filter = 'all', since } = options;
+    const rows = await prisma.reviewSession.findMany({
+        where: { userId, ...(since ? { startedAt: { gte: since } } : {}) },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        select: {
+            id: true,
+            startedAt: true,
+            finishedAt: true,
+            durationMs: true,
+            items: { select: { result: true, durationMs: true } },
+        },
+    });
+
+    // 全局统计按全部会话计算（个人数据量小，内存汇总）
+    const allItems = rows.reduce((sum, row) => sum + row.items.length, 0);
+    const answered = rows.reduce((sum, row) => sum + row.items.filter((item) => item.result === 'correct' || item.result === 'wrong').length, 0);
+    const correct = rows.reduce((sum, row) => sum + row.items.filter((item) => item.result === 'correct').length, 0);
+    const totalDurationMs = rows.reduce((sum, row) => sum + (row.durationMs ?? row.items.reduce((acc, item) => acc + (item.durationMs ?? 0), 0)), 0);
+    const stats: ReviewHistoryStats = {
+        sessions: rows.length,
+        items: allItems,
+        accuracy: answered > 0 ? Math.round((correct / answered) * 100) : null,
+        durationMs: totalDurationMs,
+    };
+
+    const summaries = rows.map(summarize);
+    const filtered = summaries.filter((item) => {
+        if (filter === 'unfinished') return !item.finished;
+        if (filter === 'lowAccuracy') return item.accuracy !== null && item.accuracy < 60;
+        return true;
+    });
+
+    return {
+        items: filtered.slice((page - 1) * pageSize, page * pageSize),
+        total: filtered.length,
+        page,
+        pageSize,
+        stats,
+    };
+}
+
+/** 删除一条复习记录（仅删除会话快照，不影响错题的练习记录与掌握状态） */
+export async function deleteReviewSession(userId: string, id: string): Promise<boolean> {
+    const deleted = await prisma.reviewSession.deleteMany({ where: { id, userId } });
+    return deleted.count > 0;
 }
 
 /** 复习会话详情；不属于该用户时返回 null */

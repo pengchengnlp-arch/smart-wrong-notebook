@@ -3,7 +3,7 @@ import { withUser } from "@/lib/api-handler";
 import type { AuthenticatedContext } from "@/lib/api-handler";
 import { internalError, notFound } from "@/lib/api-errors";
 import { createLogger } from "@/lib/logger";
-import { getReviewSession } from "@/lib/review/session";
+import { deleteReviewSession, getReviewSession } from "@/lib/review/session";
 
 const logger = createLogger('api:review:sessions:id');
 
@@ -22,5 +22,19 @@ export const GET = withUser<RouteContext>(async (_req: Request, { user, params }
     } catch (error) {
         logger.error({ error }, 'Error fetching review session');
         return internalError("Failed to fetch review session");
+    }
+});
+
+/** DELETE /api/review/sessions/:id 删除一条复习记录（快照级，不影响错题数据） */
+export const DELETE = withUser<RouteContext>(async (_req: Request, { user, params }: RouteContext & AuthenticatedContext) => {
+    const { id } = await params;
+    try {
+        if (!(await deleteReviewSession(user.id, id))) {
+            return notFound("Review session not found");
+        }
+        return NextResponse.json({ success: true });
+    } catch (error) {
+        logger.error({ error }, 'Error deleting review session');
+        return internalError("Failed to delete review session");
     }
 });

@@ -8,6 +8,13 @@ import { createReviewSession, listReviewSessions } from "@/lib/review/session";
 
 const logger = createLogger('api:review:sessions');
 
+/** 时间范围：近 7 天 / 近 30 天 / 全部 */
+const rangeDays = (raw: string | null): Date | undefined => {
+    const days = Number.parseInt(raw ?? '', 10);
+    if (days !== 7 && days !== 30) return undefined;
+    return new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+};
+
 const createSchema = z.object({
     // 抽题返回的题目 ID，按抽出的顺序提交
     errorItemIds: z.array(z.string().min(1).max(64)).min(1).max(200),
@@ -27,8 +34,13 @@ function pageParams(req: Request) {
  */
 export const GET = withUser(async (req: Request, { user }: AuthenticatedContext) => {
     try {
+        const { searchParams } = new URL(req.url);
         const { page, pageSize } = pageParams(req);
-        const result = await listReviewSessions(user.id, page, pageSize);
+        const filterRaw = searchParams.get('filter') ?? 'all';
+        const filter: 'all' | 'unfinished' | 'lowAccuracy' = (['all', 'unfinished', 'lowAccuracy'] as const).includes(filterRaw as 'all' | 'unfinished' | 'lowAccuracy')
+            ? filterRaw as 'all' | 'unfinished' | 'lowAccuracy'
+            : 'all';
+        const result = await listReviewSessions(user.id, page, pageSize, { filter, since: rangeDays(searchParams.get('range')) });
         return NextResponse.json({ ...result, totalPages: Math.max(1, Math.ceil(result.total / pageSize)) });
     } catch (error) {
         logger.error({ error }, 'Error fetching review sessions');

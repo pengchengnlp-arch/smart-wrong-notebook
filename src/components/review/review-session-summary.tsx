@@ -1,10 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { CheckCircle2, Clock, PlayCircle, XCircle } from "lucide-react";
+import { CheckCircle2, Clock, PlayCircle, RotateCcw, Trash2, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Card, CardContent } from "@/components/ui/card";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { apiClient } from "@/lib/api-client";
 import { useTimeZone } from "@/contexts/TimeZoneContext";
 import { formatDateTime } from "@/lib/date-time";
 import { formatDuration } from "@/lib/review/duration";
@@ -14,6 +21,11 @@ interface ReviewSessionSummaryProps {
     session: ReviewSessionDetail;
     /** 未完成的会话可以回到答题面板继续 */
     onContinue?: () => void;
+    /** 再次作答：按范围开新会话并跳转 */
+    onRetry?: (range: RetryRange) => void;
+    /** 删除这条复习记录 */
+    onDelete?: () => void;
+    deleting?: boolean;
 }
 
 const RESULT_STYLE = {
@@ -27,8 +39,30 @@ function itemLabel(item: ReviewSessionItem) {
     return item.seqNo ? `#${String(item.seqNo).padStart(5, "0")}` : item.shortId ?? "";
 }
 
+/** 重做范围：全部 / 只重做做错的 / 只重做未作答的 */
+export type RetryRange = "all" | "wrong" | "not_attempted";
+
+/** 用一条复习记录的题目开一次新的复习会话 */
+export async function retryReviewSession(
+    session: { items: { errorItemId: string; result: string | null }[] },
+    range: RetryRange,
+): Promise<{ errorItemIds: string[]; create: () => Promise<string> }> {
+    const errorItemIds = session.items
+        .filter((item) => range === "all"
+            || (range === "wrong" && item.result === "wrong")
+            || (range === "not_attempted" && item.result !== "correct" && item.result !== "wrong"))
+        .map((item) => item.errorItemId);
+    return {
+        errorItemIds,
+        create: async () => {
+            const created = await apiClient.post<{ id: string }>("/api/review/sessions", { errorItemIds });
+            return created.id;
+        },
+    };
+}
+
 /** 本次复习小结：题数、正确率、总用时，以及做错和未作答的题目清单 */
-export function ReviewSessionSummaryView({ session, onContinue }: ReviewSessionSummaryProps) {
+export function ReviewSessionSummaryView({ session, onContinue, onRetry, onDelete, deleting = false }: ReviewSessionSummaryProps) {
     const { t } = useLanguage();
     const { timeZone } = useTimeZone();
     const wrong = session.items.filter((item) => item.result === "wrong");
@@ -54,7 +88,14 @@ export function ReviewSessionSummaryView({ session, onContinue }: ReviewSessionS
                         >
                             <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${style.className}`} />
                             <span className="font-mono text-xs text-muted-foreground">{itemLabel(item)}</span>
-                            <span className="min-w-0 flex-1 truncate">{(item.questionText || t.review.sessionNoQuestion).replace(/\s+/g, " ")}</span>
+                            <span className="min-w-0 flex-1">
+                                <span className="block truncate">{(item.questionText || t.review.sessionNoQuestion).replace(/\s+/g, " ")}</span>
+                                {item.mistakeAnalysis && (
+                                    <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                                        {t.review.historyMistakeReason}：{item.mistakeAnalysis}
+                                    </span>
+                                )}
+                            </span>
                             <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">{formatDuration(item.durationMs ?? 0)}</span>
                         </Link>
                     </li>
@@ -86,6 +127,28 @@ export function ReviewSessionSummaryView({ session, onContinue }: ReviewSessionS
                                 <Button onClick={onContinue}>
                                     <PlayCircle className="mr-2 h-4 w-4" />
                                     {t.review.summaryContinue}
+                                </Button>
+                            )}
+                            {onRetry && (
+                                <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                        <Button variant="outline">
+                                            <RotateCcw className="mr-2 h-4 w-4" />
+                                            {t.review.historyRetry}
+                                        </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end">
+                                        <DropdownMenuItem onClick={() => onRetry("all")}>{t.review.historyRetryAll}</DropdownMenuItem>
+                                        <DropdownMenuItem onClick={() => onRetry("wrong")}>{t.review.historyRetryWrong}</DropdownMenuItem>
+                                        <DropdownMenuItem onClick={() => onRetry("not_attempted")}>{t.review.historyRetrySkipped}</DropdownMenuItem>
+                                    </DropdownMenuContent>
+                                </DropdownMenu>
+                            )}
+                            {onDelete && (
+                                <Button variant="outline" onClick={onDelete} disabled={deleting}
+                                    className="text-red-600 hover:text-red-700 dark:text-red-400">
+                                    <Trash2 className="mr-2 h-4 w-4" />
+                                    {t.review.historyDelete}
                                 </Button>
                             )}
                             <Link href="/review">
@@ -168,19 +231,21 @@ export function ReviewSessionSummaryView({ session, onContinue }: ReviewSessionS
     );
 }
 
-/** 复习历史列表卡片：时间、题数、正确率与用时 */
-export function ReviewHistoryCard({ session }: { session: ReviewSessionSummary }) {
+/** 复习历史列表卡片：时间、题数、正确率与用时，支持再次作答与删除 */
+export function ReviewHistoryCard({ session, onRetry, onDelete, deleting }: {
+    session: ReviewSessionSummary;
+    onRetry?: (range: RetryRange) => void;
+    onDelete?: () => void;
+    deleting?: boolean;
+}) {
     const { t } = useLanguage();
     const { timeZone } = useTimeZone();
     return (
-        <Link
-            href={`/review/sessions/${session.id}`}
-            className="flex items-center gap-4 rounded-xl border bg-card p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md"
-        >
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+        <div className="flex items-center gap-4 rounded-xl border bg-card p-4 shadow-sm transition-all hover:border-primary/40 hover:shadow-md">
+            <Link href={`/review/sessions/${session.id}`} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
                 {session.finished ? <CheckCircle2 className="h-5 w-5" /> : <Clock className="h-5 w-5" />}
-            </div>
-            <div className="min-w-0 flex-1">
+            </Link>
+            <Link href={`/review/sessions/${session.id}`} className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium">{formatDateTime(session.startedAt, "yyyy/MM/dd HH:mm", timeZone)}</span>
                     {!session.finished && (
@@ -195,10 +260,31 @@ export function ReviewHistoryCard({ session }: { session: ReviewSessionSummary }
                         .replace("{accuracy}", String(session.accuracy ?? 0))
                         .replace("{duration}", formatDuration(session.durationMs))}
                 </p>
-            </div>
+            </Link>
             <span className="hidden shrink-0 items-center gap-1 text-sm text-primary sm:flex">
                 {t.review.historyOpen}
             </span>
-        </Link>
+            {onRetry && (
+                <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                        <Button variant="outline" size="sm" className="shrink-0">
+                            <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
+                            {t.review.historyRetry}
+                        </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => onRetry("all")}>{t.review.historyRetryAll}</DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => onRetry("wrong")}>{t.review.historyRetryWrong}</DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => onRetry("not_attempted")}>{t.review.historyRetrySkipped}</DropdownMenuItem>
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            )}
+            {onDelete && (
+                <Button variant="ghost" size="sm" className="shrink-0 text-red-600 hover:text-red-700 dark:text-red-400" onClick={onDelete} disabled={deleting}>
+                    <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+                    {t.review.historyDelete}
+                </Button>
+            )}
+        </div>
     );
 }

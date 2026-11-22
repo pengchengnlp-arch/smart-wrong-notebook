@@ -84,6 +84,24 @@ export interface ReviewSessionDetail extends ReviewSessionSummary {
     items: ReviewSessionItem[];
 }
 
+/** 复习历史统计（累计值，不受筛选影响） */
+export interface ReviewHistoryStats {
+    sessions: number;
+    items: number;
+    accuracy: number | null;
+    durationMs: number;
+}
+
+/** GET /api/review/sessions 的返回 */
+export interface ReviewHistoryResponse {
+    items: ReviewSessionSummary[];
+    total: number;
+    page: number;
+    pageSize: number;
+    totalPages: number;
+    stats: ReviewHistoryStats;
+}
+
 /** 智能推荐的一条题目序号 */
 export interface ReviewRecommendation {
     seqNo: number;

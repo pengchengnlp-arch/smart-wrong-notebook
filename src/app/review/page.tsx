@@ -4,16 +4,18 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ListOrdered, Loader2 } from "lucide-react";
 import { ReviewDrawDrawer } from "@/components/review/review-draw-drawer";
-import { ReviewHistoryCard } from "@/components/review/review-session-summary";
+import { ReviewHistoryCard, retryReviewSession } from "@/components/review/review-session-summary";
+import type { RetryRange } from "@/components/review/review-session-summary";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { apiClient } from "@/lib/api-client";
-import { toast } from "@/lib/feedback";
+import { confirmDialog, toast } from "@/lib/feedback";
 import { frontendLogger } from "@/lib/frontend-logger";
 import { usePageTitle } from "@/lib/page-title";
+import { formatDuration } from "@/lib/review/duration";
 import type { PaginatedResponse, ReviewQuestionItem, ReviewSessionSummary } from "@/types/api";
 
 const HISTORY_PAGE_SIZE = 10;
@@ -30,6 +32,7 @@ interface ReviewHistoryResponse {
     page: number;
     pageSize: number;
     totalPages: number;
+    stats: { sessions: number; items: number; accuracy: number | null; durationMs: number };
 }
 
 function ReviewContent() {
@@ -42,14 +45,21 @@ function ReviewContent() {
     const [dueTotal, setDueTotal] = useState<number | null>(null);
     const [drawOpen, setDrawOpen] = useState(false);
     const [starting, setStarting] = useState(false);
+    const [historyFilter, setHistoryFilter] = useState<"all" | "unfinished" | "lowAccuracy">("all");
+    const [historyRange, setHistoryRange] = useState<"all" | "7" | "30">("all");
+    const [deletingId, setDeletingId] = useState<string | null>(null);
+    const [retrying, setRetrying] = useState(false);
 
     const fetchHistory = useCallback(async (targetPage: number) => {
         try {
-            setHistory(await apiClient.get<ReviewHistoryResponse>(`/api/review/sessions?page=${targetPage}&pageSize=${HISTORY_PAGE_SIZE}`));
+            const params = new URLSearchParams({ page: String(targetPage), pageSize: String(HISTORY_PAGE_SIZE) });
+            if (historyFilter !== "all") params.set("filter", historyFilter);
+            if (historyRange !== "all") params.set("range", historyRange);
+            setHistory(await apiClient.get<ReviewHistoryResponse>(`/api/review/sessions?${params.toString()}`));
         } catch (error) {
             frontendLogger.error('[Review]', 'Failed to fetch review history', { error });
         }
-    }, []);
+    }, [historyFilter, historyRange]);
 
     const fetchDueTotal = useCallback(async () => {
         try {
@@ -76,6 +86,53 @@ function ReviewContent() {
         else params.set("page", String(targetPage));
         const query = params.toString();
         router.replace(query ? `/review?${query}` : "/review", { scroll: false });
+    };
+
+    const changeFilter = (filter: "all" | "unfinished" | "lowAccuracy") => {
+        setHistoryFilter(filter);
+        if (page !== 1) changePage(1);
+    };
+
+    const changeRange = (range: "all" | "7" | "30") => {
+        setHistoryRange(range);
+        if (page !== 1) changePage(1);
+    };
+
+    /** 用一条复习记录的题目按范围开新会话并进入答题页 */
+    const handleRetry = async (session: ReviewSessionSummary, range: RetryRange) => {
+        if (retrying) return;
+        setRetrying(true);
+        try {
+            const detail = await apiClient.get<{ items: { errorItemId: string; result: string | null }[] }>(`/api/review/sessions/${session.id}`);
+            const retry = await retryReviewSession(detail, range);
+            if (retry.errorItemIds.length === 0) {
+                toast.info(t.review.historyRetryEmpty);
+                return;
+            }
+            const id = await retry.create();
+            router.push(`/review/sessions/${id}`);
+        } catch (error) {
+            frontendLogger.error('[Review]', 'Failed to redo review session', { error });
+            toast.error(t.review.historyRetryFailed);
+        } finally {
+            setRetrying(false);
+        }
+    };
+
+    /** 删除一条复习记录（确认后） */
+    const handleDelete = async (session: ReviewSessionSummary) => {
+        if (!(await confirmDialog(t.review.historyDeleteConfirm, { destructive: true }))) return;
+        setDeletingId(session.id);
+        try {
+            await apiClient.delete(`/api/review/sessions/${session.id}`);
+            toast.success(t.review.historyDeleted);
+            void fetchHistory(page);
+        } catch (error) {
+            frontendLogger.error('[Review]', 'Failed to delete review session', { error });
+            toast.error(t.review.historyDeleteFailed);
+        } finally {
+            setDeletingId(null);
+        }
     };
 
     /**
@@ -121,6 +178,49 @@ function ReviewContent() {
 
             <ReviewDrawDrawer open={drawOpen} onOpenChange={setDrawOpen} onDrawn={(items) => void startSession(items)} />
 
+            {history && (
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    <div className="rounded-xl border bg-card p-4 text-center">
+                        <div className="text-2xl font-bold tabular-nums">{history.stats.sessions}</div>
+                        <div className="mt-1 text-xs text-muted-foreground">{t.review.historyStats.sessions}</div>
+                    </div>
+                    <div className="rounded-xl border bg-card p-4 text-center">
+                        <div className="text-2xl font-bold tabular-nums">{history.stats.items}</div>
+                        <div className="mt-1 text-xs text-muted-foreground">{t.review.historyStats.items}</div>
+                    </div>
+                    <div className="rounded-xl border bg-card p-4 text-center">
+                        <div className="text-2xl font-bold tabular-nums">{history.stats.accuracy === null ? "—" : `${history.stats.accuracy}%`}</div>
+                        <div className="mt-1 text-xs text-muted-foreground">{t.review.historyStats.accuracy}</div>
+                    </div>
+                    <div className="rounded-xl border bg-card p-4 text-center">
+                        <div className="text-2xl font-bold tabular-nums">{formatDuration(history.stats.durationMs)}</div>
+                        <div className="mt-1 text-xs text-muted-foreground">{t.review.historyStats.duration}</div>
+                    </div>
+                </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs text-muted-foreground">{t.review.historyFilter}</span>
+                <select
+                    value={historyFilter}
+                    onChange={(event) => changeFilter(event.target.value as "all" | "unfinished" | "lowAccuracy")}
+                    className="h-9 rounded-md border bg-background px-3 text-sm"
+                >
+                    <option value="all">{t.review.historyFilterAll}</option>
+                    <option value="unfinished">{t.review.historyFilterUnfinished}</option>
+                    <option value="lowAccuracy">{t.review.historyFilterLowAccuracy}</option>
+                </select>
+                <select
+                    value={historyRange}
+                    onChange={(event) => changeRange(event.target.value as "all" | "7" | "30")}
+                    className="h-9 rounded-md border bg-background px-3 text-sm"
+                >
+                    <option value="all">{t.review.historyRangeAll}</option>
+                    <option value="7">{t.review.historyRange7d}</option>
+                    <option value="30">{t.review.historyRange30d}</option>
+                </select>
+            </div>
+
             {!history && (
                 <div className="space-y-3">
                     {Array.from({ length: 4 }, (_, index) => (
@@ -136,7 +236,13 @@ function ReviewContent() {
             {history && history.items.length > 0 && (
                 <div className="space-y-3">
                     {history.items.map((session) => (
-                        <ReviewHistoryCard key={session.id} session={session} />
+                        <ReviewHistoryCard
+                            key={session.id}
+                            session={session}
+                            deleting={deletingId === session.id}
+                            onRetry={(range) => void handleRetry(session, range)}
+                            onDelete={() => void handleDelete(session)}
+                        />
                     ))}
                     <Pagination
                         page={history.page}

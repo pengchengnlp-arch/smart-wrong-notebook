@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => {
     const errorItem = { findMany: vi.fn(), findUnique: vi.fn(), update: vi.fn() };
     const practiceRecord = { create: vi.fn() };
     const reviewSessionItem = { update: vi.fn(), updateMany: vi.fn() };
-    const reviewSession = { create: vi.fn(), count: vi.fn(), findMany: vi.fn(), findUnique: vi.fn(), update: vi.fn() };
+    const reviewSession = { create: vi.fn(), count: vi.fn(), findMany: vi.fn(), findUnique: vi.fn(), update: vi.fn(), deleteMany: vi.fn() };
     return {
         user,
         errorItem,
@@ -37,7 +37,7 @@ vi.mock('next-auth', () => ({ getServerSession: vi.fn(() => Promise.resolve(mock
 vi.mock('@/lib/auth', () => ({ authOptions: {} }));
 
 import { GET as LIST_GET, POST as CREATE_POST } from '@/app/api/review/sessions/route';
-import { GET as DETAIL_GET } from '@/app/api/review/sessions/[id]/route';
+import { DELETE as DETAIL_DELETE, GET as DETAIL_GET } from '@/app/api/review/sessions/[id]/route';
 import { POST as FINISH_POST } from '@/app/api/review/sessions/[id]/finish/route';
 import { POST as RECORD_POST } from '@/app/api/practice/record/route';
 
@@ -216,3 +216,46 @@ describe('复习会话', () => {
         expect(mocks.practiceRecord.create).not.toHaveBeenCalled();
     });
 });
+
+    it('历史列表：支持未完成与低正确率筛选，返回全局统计', async () => {
+        mocks.reviewSession.findMany.mockResolvedValue([
+            sessionRow({ id: 's1' }),
+            sessionRow({ id: 's2', finishedAt: new Date('2026-11-20T08:00:00Z'), durationMs: 120_000, items: [
+                { result: 'correct', durationMs: 10_000 },
+                { result: 'wrong', durationMs: 10_000 },
+                { result: 'correct', durationMs: 10_000 },
+                { result: 'correct', durationMs: 10_000 },
+            ] }),
+        ]);
+
+        const all = await (await LIST_GET(new Request('http://localhost/api/review/sessions?filter=all'))).json();
+        expect(all.total).toBe(2);
+        expect(all.stats).toMatchObject({ sessions: 2, items: 7, accuracy: 67, durationMs: 205_000 });
+
+        const unfinished = await (await LIST_GET(new Request('http://localhost/api/review/sessions?filter=unfinished'))).json();
+        expect(unfinished.total).toBe(1);
+        expect(unfinished.items[0].id).toBe('s1');
+
+        const low = await (await LIST_GET(new Request('http://localhost/api/review/sessions?filter=lowAccuracy'))).json();
+        expect(low.total).toBe(1);
+        expect(low.items[0].id).toBe('s1');
+
+        // 近 7 天：过滤掉更早的会话
+        mocks.reviewSession.findMany.mockResolvedValue([sessionRow({ id: 's-old', startedAt: new Date(Date.now() - 40 * 24 * 60 * 60 * 1000) })]);
+        const ranged = await (await LIST_GET(new Request('http://localhost/api/review/sessions?range=7'))).json();
+        expect(ranged.total).toBe(1);
+        expect(mocks.reviewSession.findMany).toHaveBeenCalledWith(expect.objectContaining({
+            where: expect.objectContaining({ userId: 'user-1' }),
+        }));
+    });
+
+    it('删除复习记录：只删自己的会话，返回 404 当不存在', async () => {
+        mocks.reviewSession.deleteMany.mockResolvedValue({ count: 1 });
+        const response = await DETAIL_DELETE(new Request('http://localhost/api/review/sessions/s1', { method: 'DELETE' }), params('s1'));
+        expect(response.status).toBe(200);
+        expect(mocks.reviewSession.deleteMany).toHaveBeenCalledWith({ where: { id: 's1', userId: 'user-1' } });
+
+        mocks.reviewSession.deleteMany.mockResolvedValue({ count: 0 });
+        const missing = await DETAIL_DELETE(new Request('http://localhost/api/review/sessions/nope', { method: 'DELETE' }), params('nope'));
+        expect(missing.status).toBe(404);
+    });
