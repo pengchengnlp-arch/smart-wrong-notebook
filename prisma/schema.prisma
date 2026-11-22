@@ -189,6 +189,8 @@ model ErrorItem {
   mistakeAnalysis  String? // Analysis of why the wrong answer happened
   mistakeStatus    String? // not_attempted, wrong_attempt, unknown
   knowledgePoints  String? // [DEPRECATED] JSON string - kept for migration only
+  // 自查清单勾选状态（JSON：{ 清单行文本: true }），随解析一起展示与保存
+  selfCheck        String?
   // 题型，取值来自 src/lib/question/question-type.ts 的 QUESTION_TYPES
   questionType     String?
   geogebraCommands String? // GeoGebra commands for interactive demo (JSON or newline-separated)

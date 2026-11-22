@@ -149,6 +149,10 @@ export const en = {
             clear: "Clear",
             remove: "Remove {name}",
         },
+        selfCheck: {
+            title: "Self-check",
+            saveFailed: "Failed to save the check. Please try again.",
+        },
         questionTextSize: {
             enabled: "Large text",
             disabled: "Standard size",

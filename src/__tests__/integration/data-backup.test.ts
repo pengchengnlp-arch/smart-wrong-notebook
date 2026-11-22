@@ -210,9 +210,9 @@ describe('数据导出后再导入（真实 SQLite）', () => {
         // 迁移 + 多次导出导入较重，并行跑完整集成测试时放宽超时，避免慢机器上误判失败
     }, 30_000);
 
-    it('导出文件使用第 20 版格式，包含 tagSet、练习生成题、复习会话与空的 extensions', async () => {
+    it('导出文件使用第 21 版格式，包含 tagSet、练习生成题、复习会话与空的 extensions', async () => {
         const backup = await exportBackup();
-        expect(backup.version).toBe(20);
+        expect(backup.version).toBe(22);
         expect(backup.extensions).toEqual({});
         expect(backup.paperGroups).toContainEqual(expect.objectContaining({ id: 'group-b', key: 'b', name: 'B卷' }));
         expect(backup.systemTags).toBeDefined();
@@ -614,7 +614,7 @@ describe('数据导出后再导入（真实 SQLite）', () => {
         });
 
         const backup = await exportBackup();
-        expect(backup.version).toBe(20);
+        expect(backup.version).toBe(22);
         expect(backup.reviewSessions).toHaveLength(1);
         expect(backup.reviewSessions[0].items.map((item: { result: string }) => item.result)).toEqual(['correct', 'not_attempted']);
 
@@ -635,6 +635,18 @@ describe('数据导出后再导入（真实 SQLite）', () => {
         // 作答记录仍指向导入后的会话
         const record = await database.practiceRecord.findFirstOrThrow({ where: { userId: 'user-1', source: 'review', reviewSessionId: { not: null } } });
         expect(record.reviewSessionId).toBe(imported[0].id);
+    });
+
+    it('自查清单勾选状态随备份往返', async () => {
+        await database.errorItem.update({ where: { id: 'item-1' }, data: { selfCheck: JSON.stringify({ "审题仔细": true }) } });
+        const backup = await exportBackup();
+        expect(backup.version).toBe(22);
+        expect(backup.errorItems.find((item: { id: string }) => item.id === 'item-1').selfCheck).toBe('{"审题仔细":true}');
+
+        await clearUserData();
+        await importBackup(backup);
+        const restored = await database.errorItem.findFirstOrThrow({ where: { userId: 'user-1', shortId: 'AbC234' } });
+        expect(restored.selfCheck).toBe('{"审题仔细":true}');
     });
 
     it('旧版备份（version 2，无 tagSet 字段）导入时按 default tagSet 处理', async () => {
@@ -977,7 +989,7 @@ describe('数据导出后再导入（真实 SQLite）', () => {
         expect(response.status).toBe(200);
         const compressed = Buffer.from(await response.arrayBuffer());
         expect([compressed[0], compressed[1]]).toEqual([0x1f, 0x8b]);
-        expect(JSON.parse(gunzipSync(compressed).toString('utf8')).version).toBe(20);
+        expect(JSON.parse(gunzipSync(compressed).toString('utf8')).version).toBe(22);
 
         await clearUserData();
         const imported = await IMPORT(new Request('http://localhost/api/import', {

@@ -149,6 +149,10 @@ export const zh = {
             clear: "清空",
             remove: "移除 {name}",
         },
+        selfCheck: {
+            title: "自查清单",
+            saveFailed: "保存自查勾选失败，请重试",
+        },
         questionTextSize: {
             enabled: "大字模式",
             disabled: "标准字号",

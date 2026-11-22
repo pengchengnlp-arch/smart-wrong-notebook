@@ -11,7 +11,7 @@ import { z } from "zod";
  */
 
 /** 当前备份文件版本号 */
-export const BACKUP_VERSION = 20;
+export const BACKUP_VERSION = 22;
 
 /** 备份文件中的用户对象 */
 export interface BackupUser {
@@ -91,6 +91,8 @@ export interface BackupErrorItem {
     shortId?: string | null;
     /** 用户内的错题流水号；第 15 版起导出，旧版导出文件没有 */
     seqNo?: number | null;
+    /** 自查清单勾选状态（JSON 字符串）；第 22 版起导出，旧版导出文件没有 */
+    selfCheck?: string | null;
     userId: string;
     subjectId: string | null;
     originalImageUrl: string;

@@ -158,6 +158,7 @@ export const PUT = withUser(async (req: Request, { user, params }: RouteContext 
         if (difficultyStars !== undefined) updateData.difficultyStars = difficultyStars;
         if (normalizedQuestionType !== undefined) updateData.questionType = normalizedQuestionType;
         if (source !== undefined) updateData.source = source?.trim() || null;
+        if (parsed.data.selfCheck !== undefined) updateData.selfCheck = JSON.stringify(parsed.data.selfCheck);
 
         logger.info({ id }, 'Updating error item');
 

@@ -27,6 +27,8 @@ export const updateErrorItemSchema = z.object({
         { message: "figureAlign must be left, center, or right" },
     ),
     figureSource: z.enum(["svg", "image"]).optional(),
+    /** 自查清单勾选状态：清单行文本 → 是否勾选 */
+    selfCheck: z.record(z.string(), z.boolean()).optional(),
 });
 
 /** PATCH /api/error-items/:id/notes 请求体 */

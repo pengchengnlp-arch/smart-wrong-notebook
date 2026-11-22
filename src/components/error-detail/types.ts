@@ -9,6 +9,8 @@ export interface KnowledgeTag {
 export interface ErrorItemDetail {
     /** 该题在错题本默认列表（按题目序号升序）中的页码，供详情返回定位 */
     notebookPage?: number;
+    /** 自查清单勾选状态（JSON 字符串：清单行文本 → 是否勾选） */
+    selfCheck?: string | null;
     id: string;
     shortId?: string | null;
     seqNo?: number | null;
