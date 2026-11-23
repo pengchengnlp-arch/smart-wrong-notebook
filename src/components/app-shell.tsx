@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
-import { LogOut, Shield } from "lucide-react";
+import { HelpCircle, LogOut, Shield } from "lucide-react";
 import { AdminViewAsBanner } from "@/components/admin/admin-view-as-banner";
 import { EulaUpgradeDialog } from "@/components/eula/eula-upgrade-dialog";
 import { ImportTasksIndicator } from "@/components/import-tasks/import-tasks-indicator";
@@ -91,6 +91,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                             </Link>
                         )}
                         <ImportTasksIndicator className="mr-1" />
+                        <Link href="/help/parents" title={t.parentGuide.navTitle} aria-label={t.parentGuide.navTitle}>
+                            <Button variant="ghost" size="icon" className="rounded-full text-muted-foreground">
+                                <HelpCircle className="h-5 w-5" />
+                                <span className="sr-only">{t.parentGuide.navTitle}</span>
+                            </Button>
+                        </Link>
                         <ThemeToggle />
                         <SettingsDialog />
                         <Button
