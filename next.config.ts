@@ -23,15 +23,22 @@ export function aiAccountExtensionPath(value = process.env.AI_ACCOUNT_EXTENSION)
   return path.startsWith('.') || path.startsWith('/') ? path : `./${path}`;
 }
 
+/** 额外的 dev 来源（如局域网 IP），逗号分隔放在 .env 的 DEV_ALLOWED_ORIGINS 中，避免把内网地址写进仓库 */
+const extraDevOrigins = process.env.DEV_ALLOWED_ORIGINS
+  ?.split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean) ?? [];
+
 const nextConfig: NextConfig = {
   experimental: {
     // Next.js 官方安全升级通道（next upgrade --agent=security）标记
     agentUpgrade: 'security',
   },
   output: 'standalone',
-  // dev 服务器会经多种来源访问（本机、局域网 IP、反向代理域名），
-  // Next 15.2+ 默认拦截跨来源的 dev 资源请求（/_next/hmr 等），不加白名单会导致页面无法水合
-  allowedDevOrigins: ['localhost', '127.0.0.1', 'ctb.whode.xyz'],
+  // dev 服务器会经多种来源访问（本机、反向代理域名），
+  // Next 15.2+ 默认拦截跨来源的 dev 资源请求（/_next/hmr 等），不加白名单会导致页面无法水合；
+  // 局域网 IP 等额外来源不入库，放在 .env 的 DEV_ALLOWED_ORIGINS（逗号分隔）中
+  allowedDevOrigins: ['localhost', '127.0.0.1', 'ctb.whode.xyz', ...extraDevOrigins],
   turbopack: {
     resolveAlias: {
       '@wrong-notebook/ai-account': aiAccountExtensionPath(),
