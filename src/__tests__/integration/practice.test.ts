@@ -61,6 +61,8 @@ vi.mock('@/lib/prisma', () => ({
         bankQuestion: mocks.mockPrismaBankQuestion,
         user: mocks.mockPrismaUser,
         practiceQuestion: mocks.mockPrismaPracticeQuestion,
+        // 错误响应会回报服务端错误，补齐遥测模型避免写库失败噪音（ai-quota 已单独 mock）
+        telemetryError: { create: vi.fn() },
     },
 }));
 

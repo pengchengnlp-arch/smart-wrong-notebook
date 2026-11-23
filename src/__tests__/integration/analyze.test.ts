@@ -29,6 +29,10 @@ vi.mock('@/lib/prisma', () => ({
     prisma: {
         user: mocks.mockPrismaUser,
         subject: mocks.mockPrismaSubject,
+        // 路由走真实 consumeAiQuota：补齐用量记录与当日统计；遥测事件与错误回报也会写库
+        aiUsage: { create: vi.fn(), count: vi.fn(async () => 0) },
+        telemetryEvent: { create: vi.fn() },
+        telemetryError: { create: vi.fn() },
     },
 }));
 

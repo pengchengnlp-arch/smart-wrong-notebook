@@ -15,7 +15,14 @@ const mocks = vi.hoisted(() => ({
     session: { user: { email: 'user@example.com' }, expires: '2099-01-01' } as { user: { email: string }; expires: string } | null,
 }));
 
-vi.mock('@/lib/prisma', () => ({ prisma: { user: mocks.user, errorItem: mocks.errorItem } }));
+vi.mock('@/lib/prisma', () => ({
+    prisma: {
+        user: mocks.user,
+        errorItem: mocks.errorItem,
+        // 路由记录遥测事件，补齐避免写库失败噪音（ai-quota 已单独 mock）
+        telemetryEvent: { create: vi.fn() },
+    },
+}));
 vi.mock('@/lib/ai', () => ({ getAIService: vi.fn(() => ({ fixLatex: mocks.fixLatex, reanswerQuestion: mocks.reanswerQuestion })) }));
 vi.mock('next-auth', () => ({ getServerSession: vi.fn(() => Promise.resolve(mocks.session)) }));
 vi.mock('@/lib/auth', () => ({ authOptions: {} }));

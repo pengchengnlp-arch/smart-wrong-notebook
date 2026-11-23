@@ -20,7 +20,11 @@ vi.mock('next-auth', () => ({
 }));
 vi.mock('@/lib/auth', () => ({ authOptions: {} }));
 vi.mock('@/lib/ai-quota', () => ({ consumeAiQuota: vi.fn(async () => null) }));
-vi.mock('@/lib/config', () => ({ getAppTimeZone: vi.fn(() => 'Asia/Shanghai') }));
+vi.mock('@/lib/config', () => ({
+    getAppTimeZone: vi.fn(() => 'Asia/Shanghai'),
+    // 试卷生成会记录遥测事件，返回关闭态避免写入临时库
+    getAppConfig: vi.fn(() => ({ telemetry: { recording: false, forwarding: false, errors: true }, eula: { acceptedVersion: 'v1' } })),
+}));
 vi.mock('@/lib/mastery', () => ({ getMasteryThreshold: vi.fn(async () => 50) }));
 
 import { GET as LIST } from '@/app/api/error-items/list/route';

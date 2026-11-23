@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
     },
     mockPrismaAiUsage: {
         create: vi.fn(),
+        // 额度检查依赖当日用量统计，补齐避免依赖机器配置的 aiDailyLimit
+        count: vi.fn(async () => 0),
     },
     mockAIService: {
         analyzeForGeogebra: vi.fn(),

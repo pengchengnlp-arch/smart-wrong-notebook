@@ -37,7 +37,16 @@ const scopeMocks = vi.hoisted(() => ({
     findUser: vi.fn(),
     getNotebookCandidateTags: vi.fn(),
 }));
-vi.mock('@/lib/prisma', () => ({ prisma: { subject: { findFirst: scopeMocks.findFirst }, user: { findUnique: scopeMocks.findUser } } }));
+vi.mock('@/lib/prisma', () => ({
+    prisma: {
+        subject: { findFirst: scopeMocks.findFirst },
+        user: { findUnique: scopeMocks.findUser },
+        // 路由走真实 consumeAiQuota：补齐用量记录与当日统计；遥测事件与错误回报也会写库
+        aiUsage: { create: vi.fn(), count: vi.fn(async () => 0) },
+        telemetryEvent: { create: vi.fn() },
+        telemetryError: { create: vi.fn() },
+    },
+}));
 vi.mock('@/lib/ai/tag-service', () => ({ getNotebookCandidateTags: scopeMocks.getNotebookCandidateTags }));
 
 // Import after mocks
