@@ -1,7 +1,7 @@
 /**
- * 解析文本中的「自查清单」拆分：AI 在解析末尾生成以 □ 开头的清单行，
- * 渲染时剥离出来交给复选框组件，勾选状态按行文本保存。
- * 前后端共用（不依赖 React），可独立测试。
+ * 解析文本中的「自查清单」拆分：AI 在解析末尾生成以 □ 开头的清单行
+ * （有时带 Markdown 列表符号，如「- □ …」），渲染时剥离出来交给复选框组件，
+ * 勾选状态按行文本保存。前后端共用（不依赖 React），可独立测试。
  */
 
 export interface SelfCheckSplit {
@@ -11,10 +11,10 @@ export interface SelfCheckSplit {
     lines: string[];
 }
 
-const CHECK_LINE = /^\s*[□▢]\s+(.+)$/;
+const CHECK_LINE = /^\s*(?:(?:[-*+]|\d+[.)])\s+)?[□▢☐]\s+(.+)$/;
 
 /**
- * 拆分解析文本：从第一行 □ 开头的清单开始截断；
+ * 拆分解析文本：从第一行方框开头的清单开始截断；
  * 若清单前的最后一行是「自查清单」标题（如 **⑥ 自查清单**），一并从正文移除。
  */
 export function splitSelfCheck(content: string | null | undefined): SelfCheckSplit {

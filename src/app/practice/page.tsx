@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { MarkdownRenderer } from "@/components/markdown-renderer";
 import { PracticeResultCard } from "@/components/practice-result-card";
 import { QuestionFigure } from "@/components/question-figure";
+import { AnalysisContent } from "@/components/self-check-list";
 import { PracticeQuickEntries } from "@/components/practice/quick-entries";
 import { DifficultyPicker, DifficultySelect } from "@/components/practice/difficulty-picker";
 import { GenerateButton } from "@/components/practice/generate-button";
@@ -156,7 +157,7 @@ function PracticeContent() {
                                     <CardTitle>{t.practice.detailedAnalysis}</CardTitle>
                                 </CardHeader>
                                 <CardContent className="space-y-4">
-                                    <MarkdownRenderer content={question.analysis} />
+                                    <AnalysisContent key={session.questionVersion} content={question.analysis} />
                                 </CardContent>
                             </Card>
                         </div>

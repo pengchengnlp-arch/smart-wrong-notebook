@@ -70,6 +70,8 @@ export interface ReviewSessionItem {
     questionText: string | null;
     answerText: string | null;
     analysis: string | null;
+    /** 自查清单勾选状态（JSON 字符串） */
+    selfCheck: string | null;
     originalImageUrl: string;
     figureSvg: string | null;
     figureImage: string | null;

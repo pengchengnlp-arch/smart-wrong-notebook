@@ -8,9 +8,7 @@ import { DifficultyStars } from "@/components/difficulty-stars";
 import { GeogebraSection } from "@/components/error-detail/geogebra-section";
 import { ImageViewer } from "@/components/error-detail/image-viewer";
 import { MarkdownFieldCard } from "@/components/error-detail/markdown-field-card";
-import { MarkdownRenderer } from "@/components/markdown-renderer";
 import { NotesCard } from "@/components/error-detail/notes-card";
-import { SelfCheckList } from "@/components/error-detail/self-check-list";
 import { QuestionCard } from "@/components/error-detail/question-card";
 import { RotateImageButtons } from "@/components/error-detail/rotate-image-buttons";
 import { ToggleImage } from "@/components/error-detail/toggle-image";
@@ -19,6 +17,7 @@ import { FixLatexButton } from "@/components/fix-latex-button";
 import { MasteryPanel } from "@/components/mastery-panel";
 import { MasteryStatusBadge } from "@/components/mastery-status-badge";
 import { RegenerateAnswerButton } from "@/components/regenerate-answer-button";
+import { AnalysisContent } from "@/components/self-check-list";
 import { ShortIdBadge } from "@/components/short-id-badge";
 import { SvgAnimationExplainer } from "@/components/svg-animation-explainer";
 import { Button } from "@/components/ui/button";
@@ -30,7 +29,7 @@ import { apiClient } from "@/lib/api-client";
 import { confirmDialog, toast } from "@/lib/feedback";
 import { frontendLogger } from "@/lib/frontend-logger";
 import { usePageTitle } from "@/lib/page-title";
-import { parseSelfCheck, splitSelfCheck } from "@/lib/question/self-check";
+import { parseSelfCheck } from "@/lib/question/self-check";
 import type { ErrorItemDetail } from "@/components/error-detail/types";
 import type { MasteryStatus } from "@/lib/mastery-status";
 import type { UserProfile } from "@/types/api";
@@ -210,27 +209,22 @@ export default function ErrorDetailPage() {
                         logLabel="analysis"
                         rows={12}
                         placeholder="Enter analysis..."
-                        viewRenderer={(analysis) => {
-                            const split = splitSelfCheck(analysis);
-                            return (
-                                <>
-                                    {split.body && <MarkdownRenderer content={split.body} />}
-                                    <SelfCheckList
-                                        lines={split.lines}
-                                        saved={parseSelfCheck(item.selfCheck)}
-                                        onToggle={(line, checked) => {
-                                            const next = { ...parseSelfCheck(item.selfCheck), [line]: checked };
-                                            apiClient.put(`/api/error-items/${item.id}`, { selfCheck: next })
-                                                .then(() => updateItem({ selfCheck: JSON.stringify(next) }))
-                                                .catch((error) => {
-                                                    frontendLogger.error('[ErrorDetail]', 'Failed to save self check', { error });
-                                                    toast.error(t.selfCheck.saveFailed);
-                                                });
-                                        }}
-                                    />
-                                </>
-                            );
-                        }}
+                        viewRenderer={(analysis) => (
+                            <AnalysisContent
+                                content={analysis}
+                                saved={parseSelfCheck(item.selfCheck)}
+                                onToggle={(line, checked) => {
+                                    const next = { ...parseSelfCheck(item.selfCheck), [line]: checked };
+                                    return apiClient.put(`/api/error-items/${item.id}`, { selfCheck: next })
+                                        .then(() => updateItem({ selfCheck: JSON.stringify(next) }))
+                                        .catch((error) => {
+                                            frontendLogger.error('[ErrorDetail]', 'Failed to save self check', { error });
+                                            toast.error(t.selfCheck.saveFailed);
+                                            throw error;
+                                        });
+                                }}
+                            />
+                        )}
                     />
                     <MarkdownFieldCard
                         title={t.detail?.mistakeAnalysis || "Mistake Analysis"}

@@ -130,7 +130,7 @@ describe('复习会话', () => {
             items: [{
                 errorItemId: 'e1', order: 0, result: 'wrong', durationMs: 12_000, mistakeAnalysis: '算错',
                 errorItem: {
-                    seqNo: 7, shortId: 'aB3xYz', questionText: '题目', answerText: '答案', analysis: '解析',
+                    seqNo: 7, shortId: 'aB3xYz', questionText: '题目', answerText: '答案', analysis: '解析', selfCheck: '{"检查":true}',
                     originalImageUrl: 'data:image/png;base64,QUJD', figureSvg: null, figureImage: null,
                     figureSource: 'svg', figureScale: 100, figureAlign: 'center', hasFigure: false,
                     subject: { name: '数学错题' },
@@ -141,7 +141,7 @@ describe('复习会话', () => {
         const response = await DETAIL_GET(new Request('http://localhost'), params('s1'));
         expect(response.status).toBe(200);
         const data = await response.json();
-        expect(data.items[0]).toMatchObject({ errorItemId: 'e1', result: 'wrong', durationMs: 12_000, seqNo: 7, subjectName: '数学错题' });
+        expect(data.items[0]).toMatchObject({ errorItemId: 'e1', result: 'wrong', durationMs: 12_000, seqNo: 7, subjectName: '数学错题', selfCheck: '{"检查":true}' });
 
         mocks.reviewSession.findUnique.mockResolvedValue({ ...sessionRow(), userId: 'other', items: [] });
         expect((await DETAIL_GET(new Request('http://localhost'), params('s1'))).status).toBe(404);

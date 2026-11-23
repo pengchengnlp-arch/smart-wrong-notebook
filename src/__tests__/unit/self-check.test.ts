@@ -42,6 +42,22 @@ describe("自查清单拆分", () => {
         const split = splitSelfCheck("正文\n\n□ 第一条\n\n▢ 第二条\n\n（非清单行会被忽略）\n\n□ 第三条");
         expect(split.lines).toEqual(["第一条", "第二条", "第三条"]);
     });
+
+    it("识别带 Markdown 列表符号的清单行并去掉符号", () => {
+        const split = splitSelfCheck("正文\n\n**⑥ 自查清单**\n\n- □ 第一条\n* □ 第二条\n+ ▢ 第三条\n1. □ 第四条");
+        expect(split.body).toBe("正文");
+        expect(split.lines).toEqual(["第一条", "第二条", "第三条", "第四条"]);
+    });
+
+    it("不把正文中的行内方框当成清单", () => {
+        const content = "题目要求把数字填进方框（□.□□）里，再计算。";
+        expect(splitSelfCheck(content)).toEqual({ body: content, lines: [] });
+    });
+
+    it("不把行首的填空方框当成清单", () => {
+        const content = "□.□ 表示一个一位小数。";
+        expect(splitSelfCheck(content)).toEqual({ body: content, lines: [] });
+    });
 });
 
 describe("自查勾选状态解析", () => {

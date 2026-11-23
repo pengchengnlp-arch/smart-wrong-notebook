@@ -39,6 +39,8 @@ export interface ReviewSessionItemView {
     questionText: string | null;
     answerText: string | null;
     analysis: string | null;
+    /** 自查清单勾选状态（JSON 字符串） */
+    selfCheck: string | null;
     originalImageUrl: string;
     figureSvg: string | null;
     figureImage: string | null;
@@ -203,6 +205,7 @@ export async function getReviewSession(userId: string, id: string): Promise<Revi
                             questionText: true,
                             answerText: true,
                             analysis: true,
+                            selfCheck: true,
                             originalImageUrl: true,
                             figureSvg: true,
                             figureImage: true,
@@ -236,6 +239,7 @@ export async function getReviewSession(userId: string, id: string): Promise<Revi
             questionText: item.errorItem.questionText,
             answerText: item.errorItem.answerText,
             analysis: item.errorItem.analysis,
+            selfCheck: item.errorItem.selfCheck ?? null,
             originalImageUrl: item.errorItem.originalImageUrl,
             figureSvg: item.errorItem.figureSvg,
             figureImage: item.errorItem.figureImage,

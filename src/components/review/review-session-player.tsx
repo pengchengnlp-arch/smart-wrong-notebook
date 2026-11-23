@@ -6,6 +6,7 @@ import { MarkdownRenderer } from "@/components/markdown-renderer";
 import { MistakeReasonPicker } from "@/components/mistake-reason-picker";
 import { QuestionTextSizeToggle, useQuestionTextLarge } from "@/components/question-text-size-toggle";
 import { QuestionFigure } from "@/components/question-figure";
+import { AnalysisContent } from "@/components/self-check-list";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -15,6 +16,7 @@ import type { MistakeReasonKey } from "@/lib/practice/mistake-reasons";
 import { confirmDialog, toast } from "@/lib/feedback";
 import { frontendLogger } from "@/lib/frontend-logger";
 import { formatDuration } from "@/lib/review/duration";
+import { parseSelfCheck } from "@/lib/question/self-check";
 import type { ReviewSessionDetail, ReviewSessionItem } from "@/types/api";
 
 interface ReviewSessionPlayerProps {
@@ -48,6 +50,9 @@ export function ReviewSessionPlayer({ session, onFinished }: ReviewSessionPlayer
         Object.fromEntries(items.map((item) => [item.errorItemId, item.result])));
     const [durations, setDurations] = useState<Record<string, number>>(() =>
         Object.fromEntries(items.map((item) => [item.errorItemId, item.durationMs ?? 0])));
+    // 自查清单勾选状态：按题目分别保存，切换题目时保留本页操作结果
+    const [selfChecks, setSelfChecks] = useState<Record<string, Record<string, boolean>>>(() =>
+        Object.fromEntries(items.map((item) => [item.errorItemId, parseSelfCheck(item.selfCheck)])));
     const [revealed, setRevealed] = useState(false);
     const [wrongMode, setWrongMode] = useState(false);
     const [reasonKeys, setReasonKeys] = useState<MistakeReasonKey[]>([]);
@@ -119,6 +124,21 @@ export function ReviewSessionPlayer({ session, onFinished }: ReviewSessionPlayer
         }
         return -1;
     }, [items]);
+
+    const saveSelfCheck = async (line: string, checked: boolean) => {
+        if (!current) return;
+        const previous = selfChecks[currentId] ?? {};
+        const next = { ...previous, [line]: checked };
+        setSelfChecks((previousChecks) => ({ ...previousChecks, [currentId]: next }));
+        try {
+            await apiClient.put(`/api/error-items/${current.errorItemId}`, { selfCheck: next });
+        } catch (error) {
+            setSelfChecks((previousChecks) => ({ ...previousChecks, [currentId]: previous }));
+            frontendLogger.error('[ReviewSession]', 'Failed to save self check', { error });
+            toast.error(t.selfCheck.saveFailed);
+            throw error;
+        }
+    };
 
     const record = async (result: "correct" | "wrong", mistakeAnalysis?: string) => {
         if (!current) return;
@@ -296,7 +316,12 @@ export function ReviewSessionPlayer({ session, onFinished }: ReviewSessionPlayer
                             {current.analysis && (
                                 <div className="rounded-lg border p-4">
                                     <h4 className="mb-1 font-semibold">{t.practice.detailedAnalysis}</h4>
-                                    <MarkdownRenderer content={current.analysis} />
+                                    <AnalysisContent
+                                        key={current.errorItemId}
+                                        content={current.analysis}
+                                        saved={selfChecks[currentId] ?? {}}
+                                        onToggle={saveSelfCheck}
+                                    />
                                 </div>
                             )}
                             <div className="flex flex-col justify-center gap-2 sm:flex-row">
