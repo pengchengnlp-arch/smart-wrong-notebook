@@ -8,6 +8,9 @@ const mocks = vi.hoisted(() => ({
     mockPrismaUser: {
         findUnique: vi.fn(),
     },
+    mockPrismaAiUsage: {
+        create: vi.fn(),
+    },
     mockAIService: {
         analyzeForGeogebra: vi.fn(),
     },
@@ -24,6 +27,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/lib/prisma', () => ({
     prisma: {
         user: mocks.mockPrismaUser,
+        aiUsage: mocks.mockPrismaAiUsage,
     },
 }));
 
@@ -105,6 +109,8 @@ describe('/api/geogebra-analyze', () => {
             expect(response.status).toBe(200);
             expect(data.suitable).toBe(true);
             expect(data.commands).toEqual(['Line((0,0),(1,1))']);
+            // 配额消耗记录到用户名下
+            expect(mocks.mockPrismaAiUsage.create).toHaveBeenCalledWith({ data: { userId: 'u1', kind: 'geogebra' } });
         });
     });
 });

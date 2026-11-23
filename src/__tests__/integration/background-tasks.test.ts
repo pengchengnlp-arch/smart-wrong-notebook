@@ -6,11 +6,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const mocks = vi.hoisted(() => ({
     user: { findUnique: vi.fn() },
     errorItem: { findUnique: vi.fn(), update: vi.fn() },
+    aiUsage: { create: vi.fn() },
     generateSvgAnimation: vi.fn(),
     session: { user: { email: 'user@example.com' }, expires: '2099-01-01' } as { user: { email: string }; expires: string } | null,
 }));
 
-vi.mock('@/lib/prisma', () => ({ prisma: { user: mocks.user, errorItem: mocks.errorItem } }));
+vi.mock('@/lib/prisma', () => ({ prisma: { user: mocks.user, errorItem: mocks.errorItem, aiUsage: mocks.aiUsage } }));
 vi.mock('@/lib/ai', () => ({ getAIService: vi.fn(() => ({ generateSvgAnimation: mocks.generateSvgAnimation })) }));
 vi.mock('next-auth', () => ({ getServerSession: vi.fn(() => Promise.resolve(mocks.session)) }));
 vi.mock('@/lib/auth', () => ({ authOptions: {} }));
@@ -45,6 +46,8 @@ describe('/api/tasks', () => {
 
         finish(svg);
         expect((await generating).status).toBe(200);
+        // 配额消耗在 AI 调用前就已记录到用户名下
+        expect(mocks.aiUsage.create).toHaveBeenCalledWith({ data: { userId: 'user-1', kind: 'animation' } });
         expect((await (await GET()).json()).tasks[0].status).toBe('succeeded');
     });
 
@@ -53,6 +56,8 @@ describe('/api/tasks', () => {
         mocks.generateSvgAnimation.mockResolvedValue(null);
 
         expect((await GENERATE(new Request('http://localhost', { method: 'POST' }), context)).status).toBe(400);
+        // 配额在 AI 调用前记录，即使生成失败也不回退
+        expect(mocks.aiUsage.create).toHaveBeenCalledWith({ data: { userId: 'user-1', kind: 'animation' } });
         expect((await (await GET()).json()).tasks[0]).toMatchObject({ status: 'failed', error: 'NO_VALID_ANIMATION' });
     });
 

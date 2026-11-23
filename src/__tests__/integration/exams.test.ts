@@ -47,7 +47,11 @@ vi.mock('@/lib/mastery', async (importOriginal) => ({
 }));
 vi.mock('next-auth', () => ({ getServerSession: vi.fn(() => Promise.resolve(mocks.session)) }));
 vi.mock('@/lib/auth', () => ({ authOptions: {} }));
-vi.mock('@/lib/config', () => ({ getAppTimeZone: vi.fn(() => 'Asia/Shanghai') }));
+vi.mock('@/lib/config', () => ({
+    getAppTimeZone: vi.fn(() => 'Asia/Shanghai'),
+    // 试卷生成会记录遥测事件，返回关闭态避免触碰未 mock 的 telemetryEvent 模型
+    getAppConfig: vi.fn(() => ({ telemetry: { recording: false, forwarding: false, errors: true }, eula: { acceptedVersion: 'v1' } })),
+}));
 vi.mock('@/lib/ai-quota', () => ({ consumeAiQuota: vi.fn(() => Promise.resolve(null)) }));
 
 import { POST as CREATE, GET as LIST } from '@/app/api/exams/route';

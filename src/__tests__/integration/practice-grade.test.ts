@@ -6,13 +6,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
     errorItem: { findUnique: vi.fn() },
     user: { findUnique: vi.fn() },
+    // 判分结果会记录遥测事件，补全模型避免触碰真实配置下的写入路径
+    telemetryEvent: { create: vi.fn() },
+    telemetryError: { create: vi.fn() },
     gradeAnswer: vi.fn(),
     consumeAiQuota: vi.fn(),
     session: { user: { id: 'user-1', email: 'user@example.com' }, expires: '2099-01-01' },
     dbUser: { id: 'user-1', email: 'user@example.com', name: 'Test User' },
 }));
 
-vi.mock('@/lib/prisma', () => ({ prisma: { errorItem: mocks.errorItem, user: mocks.user } }));
+vi.mock('@/lib/prisma', () => ({ prisma: { errorItem: mocks.errorItem, user: mocks.user, telemetryEvent: mocks.telemetryEvent, telemetryError: mocks.telemetryError } }));
 vi.mock('@/lib/ai', () => ({ getAIService: () => ({ gradeAnswer: mocks.gradeAnswer }) }));
 vi.mock('next-auth', () => ({ getServerSession: vi.fn(() => Promise.resolve(mocks.session)) }));
 vi.mock('@/lib/auth', () => ({ authOptions: {} }));
