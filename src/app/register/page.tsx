@@ -136,6 +136,10 @@ export default function RegisterPage() {
                 </CardHeader>
                 <CardContent>
                     <form onSubmit={handleSubmit} className="space-y-4">
+                        <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                            <span>{t.auth?.register?.registerNoAiNotice}</span>
+                        </div>
                         <div className="space-y-2">
                             <label htmlFor="name" className="text-sm font-medium">
                                 {t.auth?.name || 'Name'}

@@ -47,6 +47,21 @@ export const aiTestBodySchema = z.object({
     language: optionalLanguage,
 });
 
+/** 用户自备的 OpenAI 兼容接口地址：只接受 http/https */
+const userAiBaseUrl = z.string().trim().max(500).pipe(z.url({ protocol: /^https?$/ }));
+
+/** PUT /api/user/ai-config 请求体（普通用户自备 AI 配置） */
+export const userAiConfigBodySchema = z.object({
+    baseUrl: userAiBaseUrl,
+    apiKey: z.string().trim().min(1).max(500),
+    model: z.string().trim().min(1).max(200),
+});
+
+/** POST /api/user/ai-config/test 请求体：已保存的 API Key 以掩码提交 */
+export const userAiConfigTestBodySchema = userAiConfigBodySchema.extend({
+    language: optionalLanguage,
+});
+
 /** POST /api/ai/models 请求体（管理员拉取模型列表） */
 export const aiModelsBodySchema = z.object({
     provider: z.string().min(1).max(50).optional(),

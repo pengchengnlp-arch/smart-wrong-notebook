@@ -29,6 +29,8 @@ export const ErrorCode = {
     // 未授权 (403)
     /** 用户尚未同意把题目等数据发送给第三方 AI 服务商 */
     AI_CONSENT_REQUIRED: 'AI_CONSENT_REQUIRED',
+    /** 普通用户尚未配置自己的 AI 服务，且实例不允许共用管理员配置的 AI */
+    AI_CONFIG_REQUIRED: 'AI_CONFIG_REQUIRED',
 
     // 请求过多 (429)
     AI_DAILY_LIMIT_EXCEEDED: 'AI_DAILY_LIMIT_EXCEEDED',

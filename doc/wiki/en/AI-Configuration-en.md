@@ -11,6 +11,17 @@ Admins can change the AI configuration in the web settings. Once saved, later re
 
 AI settings, connection tests, model lists and prompt settings are admin-only. “OpenAI / Compatible” (Chat Completions) supports up to 10 instances and uses the currently active instance. Responses API has its own configuration.
 
+## Regular users bring their own AI
+
+By default regular users do not share the administrator's API key: the instance provides the app only, not AI capacity. Under **Settings → My AI** each user enters their own OpenAI-compatible endpoint, API key and model name. Common provider presets (OpenAI, MiniMax, DeepSeek, Kimi, Zhipu GLM, Qwen and others) fill in the endpoint automatically, and **Test connection** checks text and image support.
+
+- Image recognition, figures and image-based re-solving need a model that accepts images; text-only models can only handle solving, grading and other text tasks.
+- Changes take effect immediately. The API key is stored only in this instance's database and shown as a mask in the UI; administrators can see whether a user has configured AI but not the key itself.
+- An administrator can turn on **AI Provider → Allow regular users to use the instance AI configuration** (off by default; useful for family or small internal use). Users without their own configuration then fall back to the instance configuration; a user's own configuration takes precedence.
+- The per-user daily AI limit still applies to regular users; administrators are not limited.
+- Without a configuration and without shared access, AI features return “no AI service configured” and point to **Settings → My AI**.
+- A user's own AI configuration (including the API key) is included in their personal JSON backup. Merging another account's backup, exporting all data and automatic backups never include these keys.
+
 ## Provider parameters
 
 | Provider | Required | Endpoint and default model |

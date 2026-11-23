@@ -77,6 +77,7 @@ async function clearUserData() {
     await database.importBatch.deleteMany({ where: { userId: 'user-1' } });
     await database.reviewSchedule.deleteMany();
     await database.paperGroup.deleteMany({ where: { userId: 'user-1' } });
+    await database.userAiConfig.deleteMany();
 }
 
 beforeAll(() => {
@@ -210,9 +211,9 @@ describe('数据导出后再导入（真实 SQLite）', () => {
         // 迁移 + 多次导出导入较重，并行跑完整集成测试时放宽超时，避免慢机器上误判失败
     }, 30_000);
 
-    it('导出文件使用第 21 版格式，包含 tagSet、练习生成题、复习会话与空的 extensions', async () => {
+    it('导出文件使用第 23 版格式，包含 tagSet、练习生成题、复习会话与空的 extensions', async () => {
         const backup = await exportBackup();
-        expect(backup.version).toBe(22);
+        expect(backup.version).toBe(23);
         expect(backup.extensions).toEqual({});
         expect(backup.paperGroups).toContainEqual(expect.objectContaining({ id: 'group-b', key: 'b', name: 'B卷' }));
         expect(backup.systemTags).toBeDefined();
@@ -614,7 +615,7 @@ describe('数据导出后再导入（真实 SQLite）', () => {
         });
 
         const backup = await exportBackup();
-        expect(backup.version).toBe(22);
+        expect(backup.version).toBe(23);
         expect(backup.reviewSessions).toHaveLength(1);
         expect(backup.reviewSessions[0].items.map((item: { result: string }) => item.result)).toEqual(['correct', 'not_attempted']);
 
@@ -640,7 +641,7 @@ describe('数据导出后再导入（真实 SQLite）', () => {
     it('自查清单勾选状态随备份往返', async () => {
         await database.errorItem.update({ where: { id: 'item-1' }, data: { selfCheck: JSON.stringify({ "审题仔细": true }) } });
         const backup = await exportBackup();
-        expect(backup.version).toBe(22);
+        expect(backup.version).toBe(23);
         expect(backup.errorItems.find((item: { id: string }) => item.id === 'item-1').selfCheck).toBe('{"审题仔细":true}');
 
         await clearUserData();
@@ -851,6 +852,28 @@ describe('数据导出后再导入（真实 SQLite）', () => {
         });
     });
 
+    it('自备 AI 配置随备份导出并还原，合并他人备份时不还原', async () => {
+        await database.userAiConfig.create({
+            data: { userId: 'user-1', baseUrl: 'https://api.example.com/v1', apiKey: 'user-key', model: 'user-model' },
+        });
+        const backup = await exportBackup();
+        expect(backup.user.aiConfig).toEqual({ baseUrl: 'https://api.example.com/v1', apiKey: 'user-key', model: 'user-model' });
+
+        await database.userAiConfig.deleteMany();
+        const { stats } = await importBackup(backup);
+        expect(stats.preferencesRestored).toBe(true);
+        expect(await database.userAiConfig.findUniqueOrThrow({ where: { userId: 'user-1' } })).toMatchObject({
+            baseUrl: 'https://api.example.com/v1', apiKey: 'user-key', model: 'user-model',
+        });
+
+        // 合并其他账号的备份：不还原对方自备的 AI 配置
+        await database.userAiConfig.deleteMany();
+        const merged = { ...backup, user: { ...backup.user, email: 'other@example.com' } };
+        const result = await importBackup(merged, '?merge=true');
+        expect(result.stats.preferencesRestored).toBe(false);
+        expect(await database.userAiConfig.count()).toBe(0);
+    });
+
     it('旧版文件没有偏好设置时不改动当前设置', async () => {
         await database.user.update({ where: { id: 'user-1' }, data: { enableGeogebra: true, gradeRecognitionMode: 'ai', fixedGradeSemester: '四年级下' } });
         const { stats } = await importBackup({ version: 1, user: { email: mocks.session.user.email }, errorItems: [] });
@@ -989,7 +1012,7 @@ describe('数据导出后再导入（真实 SQLite）', () => {
         expect(response.status).toBe(200);
         const compressed = Buffer.from(await response.arrayBuffer());
         expect([compressed[0], compressed[1]]).toEqual([0x1f, 0x8b]);
-        expect(JSON.parse(gunzipSync(compressed).toString('utf8')).version).toBe(22);
+        expect(JSON.parse(gunzipSync(compressed).toString('utf8')).version).toBe(23);
 
         await clearUserData();
         const imported = await IMPORT(new Request('http://localhost/api/import', {

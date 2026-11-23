@@ -188,9 +188,16 @@ export function UserManagement() {
                                 <div className="font-medium">{user.name || "N/A"}</div>
                                 <div className="text-sm text-muted-foreground">{user.email}</div>
                             </div>
-                            <Badge variant={user.role === "admin" ? "default" : "secondary"}>
-                                {user.role === "admin" ? t.admin.admin : t.admin.user}
-                            </Badge>
+                            <div className="flex flex-col items-end gap-1">
+                                <Badge variant={user.role === "admin" ? "default" : "secondary"}>
+                                    {user.role === "admin" ? t.admin.admin : t.admin.user}
+                                </Badge>
+                                {user.role !== "admin" && (
+                                    <Badge variant={user.aiConfigured ? "outline" : "secondary"} className="text-xs">
+                                        {user.aiConfigured ? t.settings.myAi.statusConfigured : t.settings.myAi.statusMissing}
+                                    </Badge>
+                                )}
+                            </div>
                         </div>
                         <div className="flex justify-between text-sm">
                             <div className="text-muted-foreground">
@@ -252,9 +259,16 @@ export function UserManagement() {
                                     <div className="text-sm text-muted-foreground">{user.email}</div>
                                 </TableCell>
                                 <TableCell>
-                                    <Badge variant={user.role === "admin" ? "default" : "secondary"}>
-                                        {user.role === "admin" ? t.admin.admin : t.admin.user}
-                                    </Badge>
+                                    <div className="flex flex-col items-start gap-1">
+                                        <Badge variant={user.role === "admin" ? "default" : "secondary"}>
+                                            {user.role === "admin" ? t.admin.admin : t.admin.user}
+                                        </Badge>
+                                        {user.role !== "admin" && (
+                                            <Badge variant={user.aiConfigured ? "outline" : "secondary"} className="text-xs">
+                                                {user.aiConfigured ? t.settings.myAi.statusConfigured : t.settings.myAi.statusMissing}
+                                            </Badge>
+                                        )}
+                                    </div>
                                 </TableCell>
                                 <TableCell>
                                     <div className="text-sm">

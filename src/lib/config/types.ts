@@ -50,6 +50,8 @@ export interface AppConfig extends VendorConfigs {
     allowRegistration?: boolean;
     /** 普通用户每天可发起的 AI 调用次数，0 表示不限制；管理员不受限制 */
     aiDailyLimit?: number;
+    /** 允许普通用户使用站内（管理员配置的）AI；默认关闭，普通用户需在「我的 AI」中填写自己的配置 */
+    allowSharedAi?: boolean;
     /** 同一模型同时进行的 AI 调用上限，超出的调用排队；默认 5 */
     aiConcurrencyLimit?: number;
     timeZone?: string;

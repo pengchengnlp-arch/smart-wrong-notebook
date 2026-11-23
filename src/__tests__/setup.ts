@@ -36,6 +36,19 @@ vi.mock('@/lib/ai-consent-store', () => ({
     hasAiDataConsent: async () => true,
 }));
 
+// 普通用户自备 AI：默认视为已配置并放行（仍保留真实的每日额度检查），其余测试专注各自的 AI 流程。
+// 验证默认实现行为的测试在文件顶部调用 vi.unmock('@/lib/ai/user-ai-config') 使用真实实现。
+vi.mock('@/lib/ai/user-ai-config', () => ({
+    authorizeUserAi: async (scope: unknown) => {
+        const { checkDailyLimit } = await import('@/lib/ai/daily-limit');
+        return checkDailyLimit(scope as Parameters<typeof checkDailyLimit>[0]);
+    },
+    resolveUserAiConfig: async () => null,
+    isSharedAiAllowed: () => true,
+    getUserAiConfig: async () => null,
+    USER_AI_PROVIDER: 'user',
+}));
+
 // Reset mocks between tests
 beforeEach(() => {
     localStorageMock.clear();

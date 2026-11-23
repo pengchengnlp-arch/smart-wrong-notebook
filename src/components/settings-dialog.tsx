@@ -4,7 +4,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { AlertTriangle, BarChart3, Bot, Info, Languages, Loader2, MessageSquareText, Settings, Shield, User, Wand2 } from "lucide-react";
+import { AlertTriangle, BarChart3, Bot, Info, KeyRound, Languages, Loader2, MessageSquareText, Settings, Shield, User, Wand2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
     Dialog,
@@ -22,6 +22,7 @@ import { AiProviderSettings } from "@/components/settings/ai-provider-settings";
 import { CnmTagImportSettings } from "@/components/settings/cnm-tag-import-settings";
 import { DangerZoneSettings } from "@/components/settings/danger-zone-settings";
 import { DeleteAccountSettings } from "@/components/settings/delete-account-settings";
+import { UserAiSettings } from "@/components/settings/user-ai-settings";
 import { AiConsentSetting } from "@/components/settings/ai-consent-setting";
 import { DataBackupSettings } from "@/components/settings/data-backup-settings";
 import { DebugLogSettings } from "@/components/settings/debug-log-settings";
@@ -140,9 +141,12 @@ export function SettingsDialog() {
                 </DialogHeader>
 
                 <Tabs defaultValue="general" className="w-full">
-                    <TabsList className={`grid w-full grid-cols-4 ${isAdmin ? 'sm:grid-cols-7' : 'sm:grid-cols-4'} gap-1 h-auto`}>
+                    <TabsList className={`grid w-full ${isAdmin ? 'grid-cols-4 sm:grid-cols-7' : 'grid-cols-5 sm:grid-cols-5'} gap-1 h-auto`}>
                         <SettingsTab value="general" icon={<Languages className="h-4 w-4 sm:mr-2" />} label={t.settings?.tabs?.general || "General"} />
                         <SettingsTab value="account" icon={<User className="h-4 w-4 sm:mr-2" />} label={t.settings?.tabs?.account || "Account"} />
+                        {!isAdmin && (
+                            <SettingsTab value="myAi" icon={<KeyRound className="h-4 w-4 sm:mr-2" />} label={t.settings?.tabs?.myAi || "My AI"} />
+                        )}
                         {isAdmin && (
                             <>
                                 <SettingsTab value="ai" icon={<Bot className="h-4 w-4 sm:mr-2" />} label={t.settings?.tabs?.ai || "AI Provider"} />
@@ -164,6 +168,12 @@ export function SettingsDialog() {
                         <AccountSettings />
                         <AiConsentSetting />
                     </TabsContent>
+
+                    {!isAdmin && (
+                        <TabsContent value="myAi" className="space-y-4 py-4">
+                            <UserAiSettings />
+                        </TabsContent>
+                    )}
 
                     <TabsContent value="ai" className="space-y-4 py-4">
                         <AiProviderSettings config={config} setConfig={setConfig} loading={loading} saving={saving} onSave={() => handleSaveSettings("ai")} />

@@ -15,6 +15,7 @@ import type { AiProviderId, AppConfig } from "../config/types";
 import type { CompletionObserver } from "./completion";
 import type { AiCallScope } from "./usage";
 import type { AiAccountProvider, AiProviderOverride } from "./account";
+import { AI_CONFIG_UNCONFIGURED } from "./account";
 import { getAiAccountProvider } from "./account-provider";
 
 export * from "./types";
@@ -52,6 +53,9 @@ const FALLBACK_ERROR_CODES = ['AI_QUOTA_EXCEEDED', 'AI_AUTH_ERROR', 'AI_PERMISSI
 export async function getAIService(scope: AiCallScope): Promise<AIService> {
     const account = getAiAccountProvider();
     const override = await account.resolveConfig(scope);
+    if (override === AI_CONFIG_UNCONFIGURED) {
+        throw new Error('AI_CONFIG_REQUIRED: user AI provider not configured');
+    }
     if (override) {
         const { service, key, provider } = createOverrideService(override);
         observe(service, account, scope, provider);

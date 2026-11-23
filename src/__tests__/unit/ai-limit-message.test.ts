@@ -2,7 +2,7 @@
  * 拒绝 AI 调用的错误码：额度用完（每日上限、额度不足）与未授权
  */
 import { describe, expect, it } from 'vitest';
-import { AI_LIMIT_MESSAGES, isAiLimitCode, isAiRejectionCode } from '@/lib/ai-limit-message';
+import { AI_CONFIG_REQUIRED_MESSAGES, AI_LIMIT_MESSAGES, isAiConfigRequired, isAiLimitCode, isAiRejectionCode } from '@/lib/ai-limit-message';
 import { ErrorCode } from '@/lib/error-codes';
 
 describe('AI 拒绝错误码', () => {
@@ -13,11 +13,21 @@ describe('AI 拒绝错误码', () => {
         expect(isAiLimitCode(undefined)).toBe(false);
     });
 
-    it('调用前拒绝的错误码包含额度用完和未授权，不含调用中的服务商错误', () => {
+    it('调用前拒绝的错误码包含额度用完、未授权和未配置 AI，不含调用中的服务商错误', () => {
         expect(isAiRejectionCode('AI_QUOTA_INSUFFICIENT')).toBe(true);
         expect(isAiRejectionCode('AI_CONSENT_REQUIRED')).toBe(true);
+        expect(isAiRejectionCode('AI_CONFIG_REQUIRED')).toBe(true);
         expect(isAiRejectionCode('AI_QUOTA_EXCEEDED')).toBe(false);
         expect(isAiRejectionCode(42)).toBe(false);
+    });
+
+    it('未配置 AI 有独立错误码和中英文提示，不算额度用完', () => {
+        expect(ErrorCode.AI_CONFIG_REQUIRED).toBe('AI_CONFIG_REQUIRED');
+        expect(isAiLimitCode('AI_CONFIG_REQUIRED')).toBe(false);
+        expect(isAiConfigRequired({ code: 'AI_CONFIG_REQUIRED' })).toBe(true);
+        expect(isAiConfigRequired({ code: 'AI_CONSENT_REQUIRED' })).toBe(false);
+        expect(AI_CONFIG_REQUIRED_MESSAGES.zh).toBeTruthy();
+        expect(AI_CONFIG_REQUIRED_MESSAGES.en).toBeTruthy();
     });
 
     it('每个额度错误码都有统一错误码和中英文提示', () => {

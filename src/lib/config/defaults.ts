@@ -19,6 +19,8 @@ export const DEFAULT_CONFIG: AppConfig = {
     // 默认关闭注册，避免公网部署时陌生人注册并消耗 AI 额度；管理员可在用户管理中开启
     allowRegistration: process.env.ALLOW_REGISTRATION === 'true',
     aiDailyLimit: parseDailyLimit(process.env.AI_DAILY_LIMIT),
+    // 默认不允许普通用户共用站内 AI 配置：公网部署时注册用户应自备 API Key
+    allowSharedAi: process.env.ALLOW_SHARED_AI === 'true',
     aiConcurrencyLimit: parseConcurrencyLimit(process.env.AI_CONCURRENCY_LIMIT),
     timeZone: DEFAULT_TIME_ZONE,
     questionNumbering: DEFAULT_QUESTION_NUMBERING,

@@ -31,6 +31,7 @@ export { countTodayAiUsage } from "@/lib/ai/daily-limit";
 /**
  * 发起 AI 调用前检查授权与额度：
  * - 用户尚未同意 AI 数据授权时返回 403（AI_CONSENT_REQUIRED），不向 AI 服务商发送任何数据；
+ * - 普通用户未配置自己的 AI 且实例不允许共用时返回 403（AI_CONFIG_REQUIRED）；
  * - AI 账户实现拒绝时（默认实现为超出每日上限）返回 429；
  * 路由直接返回该响应，否则记录一次调用并返回 null。默认实现下管理员不受次数限制，但同样记录用量、同样需要授权。
  * 授权检查失败（如数据库不可用）时拒绝调用；额度检查出错或记录用量失败时不阻止调用，避免统计问题影响正常使用。
@@ -53,6 +54,10 @@ export async function consumeAiQuota(user: QuotaUser, kind: AiUsageKind): Promis
         logger.error({ error, userId: user.id, kind }, 'Failed to check AI quota');
     }
     if (denial) {
+        // 未配置 AI：403 并引导用户去设置，而不是按额度用完提示
+        if (denial.code === 'AI_CONFIG_REQUIRED') {
+            return createErrorResponse(ErrorCode.AI_CONFIG_REQUIRED, 403, ErrorCode.AI_CONFIG_REQUIRED, denial.details);
+        }
         return createErrorResponse(denial.code, 429, ErrorCode[denial.code], denial.details);
     }
     try {

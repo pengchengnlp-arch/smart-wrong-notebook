@@ -21,9 +21,13 @@ vi.mock('@/lib/feedback', () => ({ toast: { success: vi.fn(), error: vi.fn(), in
 let container: HTMLDivElement;
 let root: Root;
 
-/** 按接口地址返回授权状态与当前服务商 */
+/** 按接口地址返回授权状态、当前服务商与自备 AI 状态 */
 function mockServer(consentAt: string | null) {
-    vi.mocked(apiClient.get).mockImplementation(async (url: string) => (url === '/api/user' ? { aiDataConsentAt: consentAt } : { aiProvider: 'gemini' }));
+    vi.mocked(apiClient.get).mockImplementation(async (url: string) => {
+        if (url === '/api/user') return { aiDataConsentAt: consentAt };
+        if (url === '/api/user/ai-config') return { configured: false, baseUrl: '', model: '', apiKey: '', allowSharedAi: true };
+        return { aiProvider: 'gemini' };
+    });
 }
 
 function findButton(text: string): HTMLButtonElement | undefined {

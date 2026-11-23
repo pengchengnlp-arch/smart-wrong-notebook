@@ -11,7 +11,7 @@ import { z } from "zod";
  */
 
 /** 当前备份文件版本号 */
-export const BACKUP_VERSION = 22;
+export const BACKUP_VERSION = 23;
 
 /** 备份文件中的用户对象 */
 export interface BackupUser {
@@ -32,6 +32,8 @@ export interface BackupUser {
     enableGeogebra?: boolean;
     enableSvgAnimation?: boolean;
     themePreference?: string;
+    /** 用户自备的 AI 配置（OpenAI 兼容接口），含 API Key；version 23 起导出，旧文件没有 */
+    aiConfig?: { baseUrl: string; apiKey: string; model: string } | null;
 }
 
 /** 备份文件中的学科 */

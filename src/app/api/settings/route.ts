@@ -79,6 +79,9 @@ async function handlePost(req: Request) {
         if (body.aiDailyLimit !== undefined && !(Number.isInteger(body.aiDailyLimit) && body.aiDailyLimit >= 0)) {
             return badRequest('INVALID_AI_DAILY_LIMIT');
         }
+        if (body.allowSharedAi !== undefined && typeof body.allowSharedAi !== 'boolean') {
+            return badRequest('INVALID_ALLOW_SHARED_AI');
+        }
         if (body.aiConcurrencyLimit !== undefined && !isValidConcurrencyLimit(body.aiConcurrencyLimit)) {
             return badRequest('INVALID_AI_CONCURRENCY_LIMIT');
         }

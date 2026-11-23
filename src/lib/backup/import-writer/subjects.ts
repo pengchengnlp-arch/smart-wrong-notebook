@@ -4,11 +4,19 @@
 import { resolveNotebookScope } from "@/lib/notebook-scope";
 import type { ImportContext } from "./types";
 
-/** 0. 偏好设置只在导出文件属于当前账户时还原 */
+/** 0. 偏好设置与自备 AI 配置只在导出文件属于当前账户时还原 */
 export async function importPreferences(ctx: ImportContext): Promise<void> {
     const { tx, user, normalized, stats } = ctx;
     if (normalized.hasPreferences) {
         await tx.user.update({ where: { id: user.id }, data: normalized.preferences });
+        stats.preferencesRestored = true;
+    }
+    if (normalized.aiConfig) {
+        await tx.userAiConfig.upsert({
+            where: { userId: user.id },
+            create: { userId: user.id, ...normalized.aiConfig },
+            update: normalized.aiConfig,
+        });
         stats.preferencesRestored = true;
     }
 }

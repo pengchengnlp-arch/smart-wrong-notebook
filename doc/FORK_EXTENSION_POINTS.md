@@ -180,20 +180,20 @@ registerQuestionSaveHook(myHook);
 
 文件：`src/lib/ai/account.ts`（接口）、`src/lib/ai/account-default.ts`（默认实现）
 
-AI 调用前的额度判断、每个用户使用的 AI 配置、每次补全的用量记录，以及用户删除后的清理，都集中在 `AiAccountProvider` 接口中。默认实现即上游行为：按「每人每日 AI 次数」限额、全站共用一套 AI 配置、用量写入本地 `AiCompletion` 表。
+AI 调用前的额度判断、每个用户使用的 AI 配置、每次补全的用量记录，以及用户删除后的清理，都集中在 `AiAccountProvider` 接口中。默认实现：按「每人每日 AI 次数」限额；管理员始终使用站内配置，普通用户优先使用自己在「设置 → 我的 AI」填写的配置（`UserAiConfig` 表），实例开启 `allowSharedAi` 后未配置的用户回退站内配置；用量写入本地 `AiCompletion` 表。
 
 | 方法 | 调用时机 | 默认实现 |
 | --- | --- | --- |
-| `authorize(scope)` | `consumeAiQuota` 中，AI 数据授权检查通过之后 | 每日次数上限，管理员不受限制 |
-| `resolveConfig(scope)` | 每次 `getAIService({ userId, kind })` | 返回 `null`，使用全站配置 |
-| `record(scope, provider, event)` | 每次补全结束（成功或失败） | 写入 `AiCompletion` |
-| `onUserDeleted(userId)` | 自助注销、管理员删除用户、系统初始化删除用户成功之后 | 无操作 |
+| `authorize(scope)` | `consumeAiQuota` 中，AI 数据授权检查通过之后 | 普通用户未配置且不允许共用时返回 `AI_CONFIG_REQUIRED`（403）；否则检查每日次数上限，管理员不受限制 |
+| `resolveConfig(scope)` | 每次 `getAIService({ userId, kind })` | 管理员或允许共用时返回 `null`（站内配置）；普通用户有自备配置时返回该配置；否则返回 `'unconfigured'` |
+| `record(scope, provider, event)` | 每次补全结束（成功或失败） | 写入 `AiCompletion`，自备配置的 `provider` 记为 `user` |
+| `onUserDeleted(userId)` | 自助注销、管理员删除用户、系统初始化删除用户成功之后 | 无操作（`UserAiConfig` 随 User 级联删除） |
 
 约定：
 
 - AI 数据授权检查在 `authorize` 之前完成，扩展不能跳过。
-- `authorize` 返回 `null` 放行；拒绝时返回 `{ code, details }`，接口返回 429，前端统一提示额度用完。`code` 为 `AI_DAILY_LIMIT_EXCEEDED`（每日次数上限，提示明天再试）或 `AI_QUOTA_INSUFFICIENT`（额度不足，提示补充额度）。`authorize` 抛错时按放行处理并记日志。
-- `resolveConfig` 返回的配置只支持 OpenAI 兼容接口：`{ provider, baseUrl, apiKey, model }`，其中 `provider` 是记入用量的渠道名。同一地址和模型的调用共用并发名额，与 API Key 无关。
+- `authorize` 返回 `null` 放行；拒绝时返回 `{ code, details }`：`AI_CONFIG_REQUIRED` 表示普通用户未配置 AI 且实例不允许共用（接口返回 403，前端提示去「设置 → 我的 AI」），`AI_DAILY_LIMIT_EXCEEDED`/`AI_QUOTA_INSUFFICIENT` 表示额度问题（接口返回 429，前端提示额度用完）。`authorize` 抛错时按放行处理并记日志。
+- `resolveConfig` 返回自定义配置（只支持 OpenAI 兼容接口：`{ provider, baseUrl, apiKey, model }`）、`null`（使用站内配置）或 `'unconfigured'`（不可用，`getAIService` 会抛 `AI_CONFIG_REQUIRED`）。返回自定义配置时，`provider` 是记入用量的渠道名。同一地址和模型的调用共用并发名额，与 API Key 无关。
 - `record`、`onUserDeleted` 出错只记日志，不影响业务。
 - 需要保存用户在外部服务的账号（对应关系、凭据）时，使用 `ExternalAccount` 表：按 `userId + provider` 唯一，`secret` 由扩展自行加密。该表不与 User 建外键、不进入备份，用户删除后记录仍在，供 `onUserDeleted` 读取并清理，清理完成后由扩展删除。
 - `scope.kind` 为触发调用的操作（与 `AiUsage.kind` 相同），后台的掌握概率评估为 `mastery`，不经过 `authorize`。

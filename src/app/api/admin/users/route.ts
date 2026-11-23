@@ -21,6 +21,7 @@ export const GET = withAdmin(async () => {
                 role: true,
                 isActive: true,
                 createdAt: true,
+                aiConfig: { select: { userId: true } },
                 _count: {
                     select: {
                         errorItems: true,
@@ -43,8 +44,9 @@ export const GET = withAdmin(async () => {
             output: entry._sum.outputTokens ?? 0,
         }]))
 
-        return NextResponse.json(users.map((user) => ({
+        return NextResponse.json(users.map(({ aiConfig, ...user }) => ({
             ...user,
+            aiConfigured: Boolean(aiConfig),
             aiUsageToday: usageByUser.get(user.id) ?? 0,
             aiTokensToday: tokensByUser.get(user.id) ?? { input: 0, output: 0 },
         })))

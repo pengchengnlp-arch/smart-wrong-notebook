@@ -45,6 +45,13 @@ const PREFERENCE_SCHEMAS = {
     themePreference: z.enum(THEME_PREFERENCES),
 };
 
+/** 备份中的用户自备 AI 配置（OpenAI 兼容接口）：任一字段不合法时整项跳过 */
+const USER_AI_CONFIG_SCHEMA = z.object({
+    baseUrl: z.string().max(500).pipe(z.url({ protocol: /^https?$/ })),
+    apiKey: z.string().min(1).max(500),
+    model: z.string().min(1).max(200),
+});
+
 /** Validate and parse a date string, returning undefined if invalid */
 export function safeParseDate(dateStr: string | Date | undefined | null): Date | undefined {
     if (!dateStr) return undefined;
@@ -178,6 +185,8 @@ export interface NormalizedImportData {
     /** 仅当导出文件属于当前账户时才有内容 */
     preferences: Prisma.UserUpdateInput;
     hasPreferences: boolean;
+    /** 用户自备的 AI 配置；仅当导出文件属于当前账户时才有内容 */
+    aiConfig: { baseUrl: string; apiKey: string; model: string } | null;
     subjects: NonNullable<ImportData['subjects']>;
     systemTags: NonNullable<ImportData['systemTags']>;
     customTags: NonNullable<ImportData['customTags']>;
@@ -320,6 +329,12 @@ export function parsePreferences(source: ImportData['user']): Prisma.UserUpdateI
     return preferences;
 }
 
+/** 解析用户自备的 AI 配置；旧备份没有该字段或字段不合法时返回 null */
+function parseUserAiConfig(source: ImportData['user']): NormalizedImportData['aiConfig'] {
+    const parsed = USER_AI_CONFIG_SCHEMA.safeParse(source.aiConfig);
+    return parsed.success ? parsed.data : null;
+}
+
 /**
  * 把 parseBackupFile 的结果规范化为可写库的结构。
  * belongsToCurrentUser 为 true 时解析偏好设置，否则偏好设置留空。
@@ -327,10 +342,12 @@ export function parsePreferences(source: ImportData['user']): Prisma.UserUpdateI
 export function normalizeBackupForImport(body: ImportData, belongsToCurrentUser: boolean): NormalizedImportData {
     // 偏好设置只在导出文件属于当前账户时还原
     const preferences = belongsToCurrentUser ? parsePreferences(body.user) : {};
+    const aiConfig = belongsToCurrentUser ? parseUserAiConfig(body.user) : null;
     return {
         data: body,
         preferences,
         hasPreferences: Object.keys(preferences).length > 0,
+        aiConfig,
         subjects: body.subjects ?? [],
         systemTags: body.systemTags ?? [],
         customTags: body.customTags ?? [],

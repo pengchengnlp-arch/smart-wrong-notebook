@@ -29,7 +29,15 @@ vi.mock('@google/genai', () => {
     };
 });
 
-// Mock logger
+// 这些测试只验证渠道工厂与分工，不依赖用户自备 AI 的数据库查询
+vi.mock('@/lib/ai/user-ai-config', () => ({
+    authorizeUserAi: async () => null,
+    resolveUserAiConfig: async () => null,
+    isSharedAiAllowed: () => true,
+    getUserAiConfig: async () => null,
+    USER_AI_PROVIDER: 'user',
+}));
+
 vi.mock('@/lib/logger', () => ({
     createLogger: vi.fn(() => ({
         debug: vi.fn(),

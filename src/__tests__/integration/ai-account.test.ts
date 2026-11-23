@@ -3,6 +3,9 @@
  * AI 用量与账户扩展（真实 SQLite）：补全用量写入 AiCompletion、按用户级联删除，
  * 默认实现的每日上限，以及删除用户后通知 AI 账户实现。
  */
+// 使用真实的用户自备 AI 检查，而不是 setup.ts 中默认放行的替身
+vi.unmock('@/lib/ai/user-ai-config');
+
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,7 +16,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 const mocks = vi.hoisted(() => ({
     prisma: undefined as PrismaClient | undefined,
     session: null as null | { user: { id: string; email: string; role: string }; expires: string },
-    config: { aiDailyLimit: 2 } as { aiDailyLimit?: number },
+    config: { aiDailyLimit: 2, allowSharedAi: true } as { aiDailyLimit?: number; allowSharedAi?: boolean },
     onUserDeleted: vi.fn(),
 }));
 
@@ -29,6 +32,7 @@ vi.mock('@wrong-notebook/ai-account', async () => {
 });
 
 import { consumeAiQuota } from '@/lib/ai-quota';
+import { resolveUserAiConfig } from '@/lib/ai/user-ai-config';
 import { recordAiCompletion } from '@/lib/ai/usage';
 import { POST as SYSTEM_RESET } from '@/app/api/admin/system-reset/route';
 import { DELETE as ADMIN_DELETE_USER } from '@/app/api/admin/users/[id]/route';
@@ -54,11 +58,12 @@ beforeAll(() => {
 beforeEach(async () => {
     vi.clearAllMocks();
     mocks.session = null;
-    mocks.config = { aiDailyLimit: 2 };
+    mocks.config = { aiDailyLimit: 2, allowSharedAi: true };
     mocks.onUserDeleted.mockResolvedValue(undefined);
     await database.aiCompletion.deleteMany();
     await database.externalAccount.deleteMany();
     await database.aiUsage.deleteMany();
+    await database.userAiConfig.deleteMany();
     await database.user.deleteMany();
     admin = await database.user.create({ data: { email: 'admin@example.com', password: 'x', role: 'admin', aiDataConsentAt: new Date() } });
     alice = await database.user.create({ data: { email: 'alice@example.com', password: 'x', aiDataConsentAt: new Date() } });
@@ -103,6 +108,35 @@ describe('默认实现的每日上限', () => {
         for (let i = 0; i < 3; i++) {
             expect(await consumeAiQuota({ id: admin.id, role: 'admin' }, 'exam')).toBeNull();
         }
+    });
+});
+
+describe('普通用户自备 AI', () => {
+    it('关闭共用且未配置时返回 403 AI_CONFIG_REQUIRED，且不记录调用', async () => {
+        mocks.config = { aiDailyLimit: 0, allowSharedAi: false };
+
+        const denied = await consumeAiQuota({ id: alice.id, role: 'user' }, 'grade');
+
+        expect(denied?.status).toBe(403);
+        expect(await denied?.json()).toMatchObject({ code: 'AI_CONFIG_REQUIRED' });
+        expect(await database.aiUsage.count({ where: { userId: alice.id } })).toBe(0);
+    });
+
+    it('配置自己的 AI 后放行并返回自己的配置；管理员始终使用站内配置', async () => {
+        mocks.config = { aiDailyLimit: 0, allowSharedAi: false };
+        await database.userAiConfig.create({
+            data: { userId: alice.id, baseUrl: 'https://api.example.com/v1', apiKey: 'user-key', model: 'user-model' },
+        });
+
+        expect(await consumeAiQuota({ id: alice.id, role: 'user' }, 'grade')).toBeNull();
+        await expect(resolveUserAiConfig({ userId: alice.id, kind: 'grade' })).resolves.toEqual({
+            provider: 'user', baseUrl: 'https://api.example.com/v1', apiKey: 'user-key', model: 'user-model',
+        });
+        await expect(resolveUserAiConfig({ userId: admin.id, kind: 'grade' })).resolves.toBeNull();
+
+        // 开启共用后，未配置的用户回退站内配置
+        mocks.config = { aiDailyLimit: 0, allowSharedAi: true };
+        await expect(resolveUserAiConfig({ userId: bob.id, kind: 'grade' })).resolves.toBeNull();
     });
 });
 

@@ -50,6 +50,18 @@ model User {
   importTasks       ImportTask[]
   importBatches     ImportBatch[]
   reviewSessions    ReviewSession[]
+  aiConfig          UserAiConfig?
+}
+
+/// 用户自备的 AI 渠道配置（仅支持 OpenAI 兼容接口）：普通用户未配置且实例不允许共用时不能调用 AI
+model UserAiConfig {
+  userId    String   @id
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  baseUrl   String // OpenAI 兼容接口地址
+  apiKey    String
+  model     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 /// 全站共享的真题库：共享题库包或本地题库文件的结构化副本，独立于错题本，所有账号共用

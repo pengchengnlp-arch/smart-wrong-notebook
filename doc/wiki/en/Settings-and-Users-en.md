@@ -16,7 +16,7 @@ After signing in, open "Settings → General" to adjust your own preferences:
 
 The interface theme is not in Settings; switch it with the theme button in the top navigation bar: Auto (follow system, the default), Light or Dark. It is also saved per user and carries over when you sign in on another device.
 
-Personal preferences are saved per user. The AI service configuration and the app time zone are global settings that require admin rights.
+Personal preferences are saved per user. The instance-wide AI service configuration and the app time zone are global settings that require admin rights; regular users can fill in their own AI service (endpoint, API key and model) under **Settings → My AI**. Without their own configuration and without shared access, AI features are unavailable; see [AI configuration](AI-Configuration-en).
 
 ## Grade recognition for new questions
 
@@ -56,7 +56,7 @@ See the [time zone notes](https://github.com/margrop/wrong-notebook/blob/main/do
 
 ## AI data sharing
 
-AI features send the question text, images, answers, reference answers and explanations needed for the task to the third-party AI provider set by the administrator. After signing in for the first time, every account (admins included) sees an "AI data sharing" dialog listing the data sent, the current provider and the [privacy policy](https://wrong-notebook.margrop.net/en/privacy/). AI features work only after the user agrees:
+AI features send the question text, images, answers, reference answers and explanations needed for the task to a third-party AI provider: regular users by default send to the provider configured under **Settings → My AI**; when the administrator allows shared access and the user has no configuration, the instance provider is used instead. After signing in for the first time, every account (admins included) sees an "AI data sharing" dialog listing the data sent, the current provider and the [privacy policy](https://wrong-notebook.margrop.net/en/privacy/). AI features work only after the user agrees:
 
 - "Not now" stops the dialog from opening by itself for the rest of the browsing session. Using any AI feature opens it again; after agreeing, repeat the action once.
 - Without consent the server rejects AI requests (error code `AI_CONSENT_REQUIRED`) and sends nothing to the provider; the three-color mastery state is derived locally and everything else keeps working.
@@ -67,7 +67,7 @@ AI features send the question text, images, answers, reference answers and expla
 
 | Role | Main permissions |
 | --- | --- |
-| Regular user | Manage their own questions, practice, exam papers and preferences; import and export their own data, and merge another account's backup into the current account; use shared banks to pick questions and add them to their own notebook |
+| Regular user | Manage their own questions, practice, exam papers and preferences; fill in their own AI configuration; import and export their own data, and merge another account's backup into the current account; use shared banks to pick questions and add them to their own notebook |
 | Admin | Global AI and prompt settings, time zone, registration switch, user management and site-wide data import/export; import, rename and delete shared banks and their questions |
 
 Admins open the dashboard from "Settings → User Management" to see usage statistics and enable, disable or delete users. Confirm the target and [back up your data](Backup-and-Restore-en) before deleting.
@@ -76,7 +76,7 @@ On a user's detail page, **View this user's data** opens that user's notebooks, 
 
 Regular users can delete their own account under "Settings → Danger → Delete Account" by entering their current password. The account and all of its data (questions, notebooks, tags, practice records, exam papers, etc.) are permanently deleted and the user is signed out; this cannot be undone, so export anything you want to keep first. Question banks are shared site-wide and are not deleted with the account. Admin accounts cannot delete themselves, so the instance never loses its administrator; to clear data, use System Initialization on the same page.
 
-New sign-ups are off by default, so strangers cannot register and use up your AI quota when the service is reachable from the internet. To create accounts for family members, an admin turns on "Allow New Registrations" under "Settings → User Management" and turns it off again once the accounts exist. The environment variable `ALLOW_REGISTRATION=true` changes the default; a switch saved on the web page takes precedence. Instances that saved settings on the web page before upgrading keep their existing switch. While sign-ups are off, the sign-in page hides "Register now" and asks visitors to contact the administrator.
+New sign-ups are off by default, so strangers cannot register when the service is reachable from the internet. The registration page tells visitors that this instance provides the app only, not AI capacity, and that they need to fill in their own AI service under **Settings → My AI** after registering. To create accounts for family members, an admin turns on "Allow New Registrations" under "Settings → User Management" and turns it off again once the accounts exist. The environment variable `ALLOW_REGISTRATION=true` changes the default; a switch saved on the web page takes precedence. Instances that saved settings on the web page before upgrading keep their existing switch. While sign-ups are off, the sign-in page hides "Register now" and asks visitors to contact the administrator.
 
 ### Daily AI limit
 
@@ -87,6 +87,7 @@ To keep children from using up your API quota by regenerating explanations and q
 - Token usage comes from the counts the AI provider returns and is recorded per request (including failed requests); requests for which the provider returns no counts add no tokens.
 - 0 means unlimited (the default); admins are not limited. The environment variable `AI_DAILY_LIMIT` sets the default; a value saved on the web page takes precedence.
 - Counts reset at midnight in the application time zone. Once the limit is reached, AI features show "You have used up today's AI allowance".
+- With a user-provided API key, usage is billed to that user's own provider account, but counts and tokens are still recorded and limited by the rules above so high-frequency calls cannot overload the server.
 
 ### AI concurrency per model
 

@@ -104,6 +104,12 @@ export async function buildBackupFile(user: User, exportAll: boolean): Promise<B
     // fork 项目注册的扩展数据（上游为空对象），导出文件版本 7 起携带
     const extensions = await collectExtensions({ userIds: exportAll ? null : [user.id] });
 
+    // 用户自备的 AI 配置（含 API Key）：只随个人备份导出；全站备份/自动备份不含任何人的 Key
+    const aiConfig = exportAll ? null : await prisma.userAiConfig.findUnique({
+        where: { userId: user.id },
+        select: { baseUrl: true, apiKey: true, model: true },
+    });
+
     const exportData = {
         version: BACKUP_VERSION,
         exportedAt: new Date().toISOString(),
@@ -124,6 +130,7 @@ export async function buildBackupFile(user: User, exportAll: boolean): Promise<B
             enableGeogebra: user.enableGeogebra,
             enableSvgAnimation: user.enableSvgAnimation,
             themePreference: user.themePreference,
+            aiConfig,
         },
         subjects,
         systemTags: sortTagsByParent(systemTags),

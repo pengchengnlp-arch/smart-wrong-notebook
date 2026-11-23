@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { aiProviderDisplayName, privacyPolicyUrl, subscribeAiConsentRequest } from "@/lib/ai-consent";
+import { userAiProviderName } from "@/lib/ai/user-ai-settings";
 import type { AiConsentReason } from "@/lib/ai-consent";
 import { apiClient } from "@/lib/api-client";
 import { isBarePath } from "@/lib/app-navigation";
@@ -68,15 +69,28 @@ export function AiConsentDialog() {
     useEffect(() => {
         if (!open) return;
         let cancelled = false;
-        apiClient.get<{ aiProvider?: string }>("/api/settings")
-            .then((settings) => {
-                if (!cancelled) setProvider(settings?.aiProvider ?? null);
+        // 普通用户实际使用的是自己配置的服务商；仅允许共用时回退站内配置
+        Promise.all([
+            apiClient.get<{ aiProvider?: string }>("/api/settings"),
+            apiClient.get<{ configured: boolean; baseUrl: string; allowSharedAi: boolean }>("/api/user/ai-config"),
+        ])
+            .then(([settings, myConfig]) => {
+                if (cancelled) return;
+                if (session?.user?.role === 'admin') {
+                    setProvider(settings?.aiProvider ?? null);
+                } else if (myConfig.configured) {
+                    setProvider(userAiProviderName(myConfig.baseUrl, language));
+                } else {
+                    setProvider(myConfig.allowSharedAi ? settings?.aiProvider ?? null : null);
+                }
             })
-            .catch(() => undefined);
+            .catch(() => {
+                if (!cancelled) setProvider(null);
+            });
         return () => {
             cancelled = true;
         };
-    }, [open]);
+    }, [open, session?.user?.role, language]);
 
     const close = () => {
         setReason(null);

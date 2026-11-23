@@ -5,6 +5,7 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { AiConnectionTest } from "@/components/settings/ai-connection-test";
 import { ChannelRoutingSettings } from "@/components/settings/channel-routing-settings";
 import { ProviderConfigForm } from "@/components/settings/provider-config-form";
@@ -67,6 +68,23 @@ export function AiProviderSettings({ config, setConfig, loading, saving, onSave 
             <ProviderConfigForm provider={config.aiProvider} config={config} setConfig={setConfig} />
 
             <ChannelRoutingSettings config={config} setConfig={setConfig} />
+
+            <div className="flex items-start justify-between gap-3 border-t pt-3">
+                <div className="space-y-1">
+                    <Label htmlFor="allow-shared-ai" className="text-sm font-medium">
+                        {t.settings?.ai?.allowSharedAi || "Allow regular users to use the instance AI configuration"}
+                    </Label>
+                    <p className="text-xs text-muted-foreground">
+                        {t.settings?.ai?.allowSharedAiDesc || "Off by default. Regular users then need their own endpoint and API key under My AI."}
+                    </p>
+                </div>
+                <Switch
+                    id="allow-shared-ai"
+                    checked={config.allowSharedAi === true}
+                    onCheckedChange={(checked) => setConfig(prev => ({ ...prev, allowSharedAi: checked }))}
+                    disabled={saving}
+                />
+            </div>
 
             <AiConnectionTest
                 config={config}

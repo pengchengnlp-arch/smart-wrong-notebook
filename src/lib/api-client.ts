@@ -1,5 +1,5 @@
 import { toast } from "@/lib/feedback";
-import { AI_LIMIT_MESSAGES, isAiLimitCode } from "@/lib/ai-limit-message";
+import { AI_CONFIG_REQUIRED_MESSAGES, AI_LIMIT_MESSAGES, isAiConfigRequired, isAiLimitCode } from "@/lib/ai-limit-message";
 import { isAiConsentRequired, requestAiConsent } from "@/lib/ai-consent";
 
 type RequestOptions = RequestInit & {
@@ -29,14 +29,21 @@ export class ApiError extends Error {
  */
 function notifyAiDailyLimit(data: unknown) {
     if (typeof data !== 'object' || data === null || !('code' in data) || !isAiLimitCode(data.code)) return;
-    const messages = AI_LIMIT_MESSAGES[data.code];
-    let language: 'zh' | 'en' = 'zh';
+    toast.warning(AI_LIMIT_MESSAGES[data.code][uiLanguage()]);
+}
+
+/** 普通用户尚未配置自己的 AI 时统一提示 */
+function notifyAiConfigRequired() {
+    toast.warning(AI_CONFIG_REQUIRED_MESSAGES[uiLanguage()]);
+}
+
+/** 界面语言：默认中文，读取失败或不是英文时返回中文 */
+function uiLanguage(): 'zh' | 'en' {
     try {
-        if (localStorage.getItem('app-language') === 'en') language = 'en';
+        return localStorage.getItem('app-language') === 'en' ? 'en' : 'zh';
     } catch {
-        // 无法读取时使用默认语言
+        return 'zh';
     }
-    toast.warning(messages[language]);
 }
 
 /** 断线后轮询结果的间隔 */
@@ -78,6 +85,7 @@ export async function recoverResponse<T>(requestId: string, deadline: number, or
             if (stored.status >= 200 && stored.status < 300) return (stored.body ?? {}) as T;
             if (stored.status === 429) notifyAiDailyLimit(stored.body);
             if (stored.status === 403 && isAiConsentRequired(stored.body)) requestAiConsent('blocked');
+            if (stored.status === 403 && isAiConfigRequired(stored.body)) notifyAiConfigRequired();
             throw new ApiError(stored.status, '', stored.body);
         }
         await sleep(RECOVERY_POLL_MS);
@@ -128,6 +136,8 @@ async function request<T>(url: string, options: RequestOptions = {}): Promise<T>
             if (res.status === 429) notifyAiDailyLimit(errorData);
             // 尚未同意 AI 数据授权：统一弹出授权窗口，各个 AI 按钮无需单独处理
             if (res.status === 403 && isAiConsentRequired(errorData)) requestAiConsent('blocked');
+            // 普通用户尚未配置自己的 AI：统一提示去「设置 → 我的 AI」填写
+            if (res.status === 403 && isAiConfigRequired(errorData)) notifyAiConfigRequired();
             throw new ApiError(res.status, res.statusText, errorData);
         }
 
