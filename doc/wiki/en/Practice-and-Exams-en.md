@@ -37,7 +37,7 @@ Rules:
 - "Mastered" in notebooks, statistics and random exam papers only counts final confirmation; 85% retest candidates remain in the unmastered scope.
 - Every wrong answer requires a mistake reason; no-attempt does not. For legacy records with Chinese text only, statistics parse the text on the fly and put unrecognized text into Unclassified.
 
-Mastery states help plan reviews. They do not guarantee understanding and are not exam scores.
+Mastery states help plan reviews. They do not guarantee understanding and are not exam scores. The ❓ icon opens the Parent Guide with the color table, mistake reasons, a glossary and daily review steps; the page can be printed.
 
 ![Variant answer history and mastery state under the original question](https://raw.githubusercontent.com/margrop/wrong-notebook/a5f816515e3dc31dcdb90c9fa456baed12eef94d/doc/screenshots/en/mastery-history.png)
 

@@ -1,16 +1,22 @@
 "use client";
 
 import {
+    BadgeCheck,
+    BookA,
     BookHeart,
+    BookMarked,
     CalendarClock,
     CheckCircle2,
     Clock3,
+    HeartHandshake,
     HelpCircle,
+    Info,
     ListChecks,
     MessageCircleHeart,
     Palette,
     Printer,
     Route,
+    Ruler,
     ShieldCheck,
     XCircle,
 } from "lucide-react";
@@ -35,6 +41,26 @@ function BulletList({ text, markerClassName = "bg-primary" }: BulletListProps) {
                     <span>{line}</span>
                 </li>
             ))}
+        </ul>
+    );
+}
+
+/** 形如“术语：解释”的列表：冒号前加粗，中英文冒号都支持 */
+function LabeledList({ text }: { text: string }) {
+    return (
+        <ul className="space-y-2.5 text-sm leading-6">
+            {text.split("\n").filter(Boolean).map((line) => {
+                const match = line.match(/^([^:：]+)[:：](.*)$/);
+                if (!match) {
+                    return <li key={line}>{line}</li>;
+                }
+                return (
+                    <li key={line} className="flex flex-col gap-0.5 sm:flex-row sm:gap-2">
+                        <span className="shrink-0 font-medium">{match[1]}</span>
+                        <span className="text-muted-foreground">{match[2]}</span>
+                    </li>
+                );
+            })}
         </ul>
     );
 }
@@ -114,6 +140,12 @@ export default function ParentGuidePage() {
                 )}
             />
 
+            {/* 入口说明 */}
+            <div className="flex gap-2.5 rounded-lg border border-dashed bg-muted/20 p-3 text-sm leading-6 text-muted-foreground print:hidden">
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                <p><span className="font-medium text-foreground">{g.entryTitle}</span>{g.entryText}</p>
+            </div>
+
             {/* 一句话记住 */}
             <Card className="border-primary/30 bg-gradient-to-br from-primary/10 via-card to-card print:break-inside-avoid">
                 <CardContent className="flex gap-3 p-5">
@@ -190,6 +222,33 @@ export default function ParentGuidePage() {
                 </CardContent>
             </Card>
 
+            {/* 长步骤题 */}
+            <Card className="print:break-inside-avoid">
+                <CardHeader>
+                    <CardTitle className="flex items-center gap-2 text-base">
+                        <Ruler className="h-4 w-4 text-primary" />
+                        {g.longStepsTitle}
+                    </CardTitle>
+                </CardHeader>
+                <CardContent>
+                    <BulletList text={g.longStepsItems} />
+                </CardContent>
+            </Card>
+
+            {/* 什么算真的会了 */}
+            <Card className="print:break-inside-avoid">
+                <CardHeader>
+                    <CardTitle className="flex items-center gap-2 text-base">
+                        <BadgeCheck className="h-4 w-4 text-success" />
+                        {g.realMasteryTitle}
+                    </CardTitle>
+                    <p className="text-sm text-muted-foreground">{g.realMasteryHint}</p>
+                </CardHeader>
+                <CardContent>
+                    <BulletList text={g.realMasteryItems} markerClassName="bg-success" />
+                </CardContent>
+            </Card>
+
             {/* 家长确认 */}
             <Card className="print:break-inside-avoid">
                 <CardHeader>
@@ -236,6 +295,19 @@ export default function ParentGuidePage() {
                 </Card>
             </div>
 
+            {/* 抵触时怎么办 */}
+            <Card className="print:break-inside-avoid">
+                <CardHeader>
+                    <CardTitle className="flex items-center gap-2 text-base">
+                        <HeartHandshake className="h-4 w-4 text-primary" />
+                        {g.resistanceTitle}
+                    </CardTitle>
+                </CardHeader>
+                <CardContent>
+                    <BulletList text={g.resistanceItems} />
+                </CardContent>
+            </Card>
+
             {/* 每日 5 步 */}
             <Card className="print:break-inside-avoid">
                 <CardHeader>
@@ -255,6 +327,33 @@ export default function ParentGuidePage() {
                             </li>
                         ))}
                     </ol>
+                </CardContent>
+            </Card>
+
+            {/* 错因怎么选 */}
+            <Card className="print:break-inside-avoid">
+                <CardHeader>
+                    <CardTitle className="flex items-center gap-2 text-base">
+                        <BookMarked className="h-4 w-4 text-primary" />
+                        {g.reasonTitle}
+                    </CardTitle>
+                    <p className="text-sm text-muted-foreground">{g.reasonHint}</p>
+                </CardHeader>
+                <CardContent>
+                    <LabeledList text={g.reasonItems} />
+                </CardContent>
+            </Card>
+
+            {/* 术语小词典 */}
+            <Card className="print:break-inside-avoid">
+                <CardHeader>
+                    <CardTitle className="flex items-center gap-2 text-base">
+                        <BookA className="h-4 w-4 text-primary" />
+                        {g.glossaryTitle}
+                    </CardTitle>
+                </CardHeader>
+                <CardContent>
+                    <LabeledList text={g.glossaryItems} />
                 </CardContent>
             </Card>
 
