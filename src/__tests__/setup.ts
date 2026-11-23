@@ -51,5 +51,9 @@ if (typeof Element !== 'undefined' && !Element.prototype.scrollIntoView) {
     Element.prototype.scrollIntoView = () => {};
 }
 
+// 告知 React 当前处于测试环境：开启后 act() 内部报错、外部更新只告警一次，
+// 避免每次状态更新都打刷屏的 "The current testing environment is not configured to support act(...)"
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
 // Export for use in individual tests
 export { localStorageMock };
