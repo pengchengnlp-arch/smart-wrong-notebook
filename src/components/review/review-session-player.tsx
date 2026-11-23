@@ -140,7 +140,7 @@ export function ReviewSessionPlayer({ session, onFinished }: ReviewSessionPlayer
         }
     };
 
-    const record = async (result: "correct" | "wrong", mistakeAnalysis?: string) => {
+    const record = async (result: "correct" | "wrong", mistakeAnalysis?: string, mistakeReasonKeys?: MistakeReasonKey[]) => {
         if (!current) return;
         setSaving(true);
         setSaveError(null);
@@ -153,6 +153,7 @@ export function ReviewSessionPlayer({ session, onFinished }: ReviewSessionPlayer
                 reviewSessionId: session.id,
                 durationMs,
                 ...(mistakeAnalysis ? { mistakeAnalysis } : {}),
+                ...(mistakeReasonKeys ? { mistakeReasonKeys } : {}),
             });
             const nextResults = { ...results, [currentId]: result };
             setResults(nextResults);
@@ -379,7 +380,7 @@ export function ReviewSessionPlayer({ session, onFinished }: ReviewSessionPlayer
                                                 );
                                                 return;
                                             }
-                                            void record("wrong", joinMistakeReasons(keys, otherText));
+                                            void record("wrong", joinMistakeReasons(keys, otherText), keys);
                                         }}
                                         disabled={saving}
                                     >

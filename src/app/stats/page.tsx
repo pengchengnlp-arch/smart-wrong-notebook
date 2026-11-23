@@ -8,6 +8,7 @@ import { WrongAnswerStats } from "@/components/stats/wrong-answer-stats";
 import { PracticeStats } from "@/components/stats/practice-stats";
 import { ActivityHeatmap } from "@/components/stats/activity-heatmap";
 import { RepeatedMistakesCard } from "@/components/stats/repeated-mistakes-card";
+import { MistakeReasonsCard } from "@/components/stats/mistake-reasons-card";
 import { TagManagement } from "@/components/tags/tag-management";
 import { StatsFilterBar } from "@/components/stats/stats-filter-bar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -77,6 +78,7 @@ function StatsTabs() {
                     weakTagsUrl={buildUrl("/api/stats/weak-tags")}
                     subjectId={subjectParam || undefined}
                 />
+                <MistakeReasonsCard url={buildUrl("/api/stats/mistake-reasons")} />
             </TabsContent>
             <TabsContent value="practice" className="space-y-4">
                 {/* 学习日历只受学科筛选影响；与练习统计并列，练习统计为空时也显示（录入错题也算活动） */}

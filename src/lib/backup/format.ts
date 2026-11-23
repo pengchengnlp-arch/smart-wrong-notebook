@@ -27,6 +27,8 @@ export interface BackupUser {
     fixedGradeSemester?: string | null;
     questionDuplicateThreshold?: number;
     masteryThreshold?: number;
+    /** 每日复习建议上限；version 21 起导出 */
+    dailyReviewBudget?: number;
     enableGeogebra?: boolean;
     enableSvgAnimation?: boolean;
     themePreference?: string;
@@ -137,6 +139,14 @@ export interface BackupErrorItem {
     masteryReason?: string | null;
     masterySource?: string | null;
     masteryEvaluatedAt?: string | Date | null;
+    /** 以下字段 version 21 起导出 */
+    masteryLastCorrectAt?: string | Date | null;
+    retestAvailableAt?: string | Date | null;
+    retestDueAt?: string | Date | null;
+    masteryLockUntil?: string | Date | null;
+    reviewConfirmedAt?: string | Date | null;
+    masteryManual?: boolean;
+    legacyMasteryProbability?: number | null;
     createdAt: string | Date;
     updatedAt: string | Date;
     tags: BackupErrorItemTag[];
@@ -166,6 +176,10 @@ export interface BackupPracticeRecord {
     analysis?: string | null;
     wrongAnswerText?: string | null;
     mistakeAnalysis?: string | null;
+    /** 结构化错因 JSON；version 21 起导出 */
+    mistakeReasonKeys?: string | null;
+    /** 本次做对是否计入间隔复测；version 21 起导出 */
+    masteryEffective?: boolean;
     originalImageUrl?: string | null;
     figureSvg?: string | null;
     source?: string;
@@ -174,6 +188,8 @@ export interface BackupPracticeRecord {
     practiceQuestionId?: string | null;
     /** 复习会话 ID；第 20 版起导出 */
     reviewSessionId?: string | null;
+    /** 服务端写入时间；version 21 起导出 */
+    recordedAt?: string | Date;
     createdAt: string | Date;
 }
 

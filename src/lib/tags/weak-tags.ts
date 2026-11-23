@@ -1,4 +1,4 @@
-import { masteryStatusOf } from "@/lib/mastery-status";
+import { masteryStatusFromLevel } from "@/lib/mastery-status";
 
 /** 一条待聚合的错题记录（接口只 select 这些轻字段，不读题干、图片等大字段） */
 export interface WeakTagSourceItem {
@@ -6,6 +6,7 @@ export interface WeakTagSourceItem {
     subjectId: string | null;
     subjectName: string | null;
     masteryProbability: number | null;
+    masteryLevel: number;
     tags: { name: string; tagSet: string }[];
     /** result 非空的举一反三记录数 */
     practiceRecordCount: number;
@@ -37,11 +38,6 @@ export interface WeakTagEntry extends WeakTagGroup {
     unmasteredRatio: number;
 }
 
-export interface BuildWeakTagsOptions {
-    /** 用户已掌握阈值（百分比） */
-    masteryThreshold: number;
-}
-
 function isAttemptedResult(result: string | null): result is 'correct' | 'wrong' {
     return result === 'correct' || result === 'wrong';
 }
@@ -57,14 +53,12 @@ function groupKey(subjectId: string | null, tagSet: string, tagName: string): st
  */
 export function buildWeakTags(
     items: WeakTagSourceItem[],
-    options: BuildWeakTagsOptions,
     limit = 10,
 ): WeakTagEntry[] {
-    const { masteryThreshold } = options;
     const grouped = new Map<string, WeakTagGroup>();
 
     for (const item of items) {
-        const status = masteryStatusOf(item.practiceRecordCount, item.masteryProbability, masteryThreshold);
+        const status = masteryStatusFromLevel(item.masteryLevel);
         const isUnmastered = status !== 'mastered';
         let recentAttempted = 0;
         let recentCorrect = 0;

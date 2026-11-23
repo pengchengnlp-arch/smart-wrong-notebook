@@ -4,7 +4,6 @@ import { getAppTimeZone } from "@/lib/config";
 import { getDayRange } from "@/lib/date-time";
 import { internalError } from "@/lib/api-errors";
 import { createLogger } from "@/lib/logger";
-import { getMasteryThreshold } from "@/lib/mastery";
 import { PRACTICE_RECORD_COUNT } from "@/lib/mastery-status";
 import { parseStatsRange, getRangeStart } from "@/lib/stats/stats-range";
 import { resolveStatsSubjectId } from "@/lib/stats/stats-filter";
@@ -37,8 +36,6 @@ export const GET = withUser(async (req: Request, { user }: AuthenticatedContext)
         const recentStart = getDayRange(now, timeZone, -29).start;
         const recentEnd = getDayRange(now, timeZone, 1).end;
 
-        const masteryThreshold = await getMasteryThreshold(userId);
-
         const items = await prisma.errorItem.findMany({
             where: {
                 userId,
@@ -50,6 +47,7 @@ export const GET = withUser(async (req: Request, { user }: AuthenticatedContext)
                 subjectId: true,
                 subject: { select: { name: true } },
                 masteryProbability: true,
+                masteryLevel: true,
                 tags: { select: { name: true, tagSet: true } },
                 _count: PRACTICE_RECORD_COUNT,
                 // 近 30 天作答记录：嵌套关系里带 `not: null` 这类否定过滤时，Prisma 无法按父级 id
@@ -69,6 +67,7 @@ export const GET = withUser(async (req: Request, { user }: AuthenticatedContext)
             subjectId: item.subjectId,
             subjectName: item.subject?.name ?? null,
             masteryProbability: item.masteryProbability,
+            masteryLevel: item.masteryLevel,
             tags: item.tags,
             practiceRecordCount: item._count.practiceRecords,
             recentResults: item.practiceRecords
@@ -76,7 +75,7 @@ export const GET = withUser(async (req: Request, { user }: AuthenticatedContext)
                 .map(record => record.result),
         }));
 
-        const weakTags = buildWeakTags(sourceItems, { masteryThreshold });
+        const weakTags = buildWeakTags(sourceItems);
 
         return NextResponse.json({
             weakTags,

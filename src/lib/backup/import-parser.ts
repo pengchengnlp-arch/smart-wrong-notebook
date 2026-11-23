@@ -15,7 +15,7 @@ import type {
     ImportedBackupReviewSchedule,
 } from "@/lib/backup/format";
 import { parseLastPractice } from "@/lib/last-practice";
-import { MAX_MASTERY_THRESHOLD, MIN_MASTERY_THRESHOLD } from "@/lib/mastery-status";
+import { MASTERY_THRESHOLD } from "@/lib/mastery-status";
 import { THEME_PREFERENCES } from "@/lib/theme";
 import { GRADE_RECOGNITION_MODES } from "@/lib/question/question-grade";
 import { GRADE_SEMESTERS } from "@/lib/grade-options";
@@ -37,15 +37,18 @@ const PREFERENCE_SCHEMAS = {
     fixedGradeSemester: z.enum(GRADE_SEMESTERS).nullable(),
     confirmBeforeImport: z.boolean(),
     questionDuplicateThreshold: z.number().min(1).max(100),
-    masteryThreshold: z.number().int().min(MIN_MASTERY_THRESHOLD).max(MAX_MASTERY_THRESHOLD),
+    dailyReviewBudget: z.number().int().min(5).max(30),
+    // 旧备份里可能是 1~100，导入时统一改为固定 85
+    masteryThreshold: z.number().int().min(1).max(100),
     enableGeogebra: z.boolean(),
     enableSvgAnimation: z.boolean(),
     themePreference: z.enum(THEME_PREFERENCES),
 };
 
 /** Validate and parse a date string, returning undefined if invalid */
-export function safeParseDate(dateStr: string | undefined | null): Date | undefined {
+export function safeParseDate(dateStr: string | Date | undefined | null): Date | undefined {
     if (!dateStr) return undefined;
+    if (dateStr instanceof Date) return Number.isNaN(dateStr.getTime()) ? undefined : dateStr;
     const d = new Date(dateStr);
     return isNaN(d.getTime()) ? undefined : d;
 }
@@ -86,6 +89,15 @@ export interface NormalizedErrorItem {
     masteryEvaluatedAt: Date | undefined;
     difficultyStars: number | null;
     masteryLevel: number;
+    masteryLastCorrectAt: Date | undefined;
+    retestAvailableAt: Date | undefined;
+    retestDueAt: Date | undefined;
+    masteryLockUntil: Date | undefined;
+    reviewConfirmedAt: Date | undefined;
+    masteryManual: boolean;
+    legacyMasteryProbability: number | null;
+    /** 备份是否带有第 21 版掌握状态字段；旧备份导入后需要按作答历史重算 */
+    hasMasteryState: boolean;
     hasFigure: boolean;
     figureSvg: string | null;
     figureImage: string | null;
@@ -130,7 +142,10 @@ export interface NormalizedPracticeRecord {
     raw: ImportedBackupPracticeRecord;
     result: 'correct' | 'wrong' | 'not_attempted' | undefined;
     createdAt: Date | undefined;
+    recordedAt: Date | undefined;
     source: string;
+    mistakeReasonKeys: string | null;
+    masteryEffective: boolean;
 }
 
 /** 规范化的复习会话：日期转 Date，题目结果过滤非法值 */
@@ -187,6 +202,19 @@ function normalizeErrorItem(item: ImportedBackupErrorItem): NormalizedErrorItem 
         masteryEvaluatedAt,
         difficultyStars: parseDifficultyStars(item.difficultyStars),
         masteryLevel: safeMasteryLevel(item.masteryLevel),
+        masteryLastCorrectAt: safeParseDate(item.masteryLastCorrectAt),
+        retestAvailableAt: safeParseDate(item.retestAvailableAt),
+        retestDueAt: safeParseDate(item.retestDueAt),
+        masteryLockUntil: safeParseDate(item.masteryLockUntil),
+        reviewConfirmedAt: safeParseDate(item.reviewConfirmedAt),
+        masteryManual: item.masteryManual === true,
+        legacyMasteryProbability: safeMasteryProbability(item.legacyMasteryProbability),
+        hasMasteryState: item.masteryLastCorrectAt !== undefined
+            || item.reviewConfirmedAt !== undefined
+            || item.retestAvailableAt !== undefined
+            || item.masteryLockUntil !== undefined
+            || item.masteryManual !== undefined
+            || item.legacyMasteryProbability !== undefined,
         hasFigure: item.hasFigure === true || figureSvg !== null || figureImage !== null,
         figureSvg,
         figureImage,
@@ -232,7 +260,10 @@ function normalizePracticeRecord(record: ImportedBackupPracticeRecord): Normaliz
         raw: record,
         result: isPracticeResult(record.result) ? record.result : undefined,
         createdAt: safeParseDate(record.createdAt),
+        recordedAt: safeParseDate(record.recordedAt),
         source: ['practice', 'manual', 'exam', 'duplicate_import', 'review'].includes(record.source || '') ? record.source! : 'practice',
+        mistakeReasonKeys: typeof record.mistakeReasonKeys === 'string' ? record.mistakeReasonKeys : null,
+        masteryEffective: record.masteryEffective === true,
     };
 }
 
@@ -284,6 +315,8 @@ export function parsePreferences(source: ImportData['user']): Prisma.UserUpdateI
         const parsed = schema.safeParse(source[key as keyof typeof PREFERENCE_SCHEMAS]);
         if (parsed.success) Object.assign(preferences, { [key]: parsed.data });
     }
+    // 掌握阈值已固定为 85，旧备份值只作兼容读取
+    if ('masteryThreshold' in preferences) preferences.masteryThreshold = MASTERY_THRESHOLD;
     return preferences;
 }
 

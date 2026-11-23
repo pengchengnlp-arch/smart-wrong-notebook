@@ -5,8 +5,7 @@ import { getAppTimeZone } from "@/lib/config";
 import { formatDateTime } from "@/lib/date-time";
 import { internalError } from "@/lib/api-errors";
 import { createLogger } from "@/lib/logger";
-import { getMasteryThreshold } from "@/lib/mastery";
-import { masteryStatusOf } from "@/lib/mastery-status";
+import { masteryStatusFromLevel } from "@/lib/mastery-status";
 import { parseStatsRange, getRangeStart } from "@/lib/stats/stats-range";
 import { resolveStatsSubjectId } from "@/lib/stats/stats-filter";
 import { truncateQuestionPreview } from "@/lib/question/question-preview";
@@ -30,7 +29,6 @@ export const GET = withUser(async (req: Request, { user }: AuthenticatedContext)
         const subjectId = subject?.id ?? null;
 
         const rangeStart = getRangeStart(range, now, timeZone);
-        const masteryThreshold = await getMasteryThreshold(userId);
 
         // 时间范围与学科筛选（学科按错题的 subjectId）
         const scopedWhere: Prisma.PracticeRecordWhereInput = {
@@ -65,6 +63,7 @@ export const GET = withUser(async (req: Request, { user }: AuthenticatedContext)
                     shortId: true,
                     questionText: true,
                     masteryProbability: true,
+                    masteryLevel: true,
                     subject: { select: { name: true } },
                     _count: { select: { practiceRecords: { where: { result: { not: null } } } } },
                 },
@@ -91,7 +90,7 @@ export const GET = withUser(async (req: Request, { user }: AuthenticatedContext)
             preview: truncateQuestionPreview(item.questionText),
             wrongCount: groups.find(g => g.errorItemId === item.id)?._count.id ?? 0,
             lastWrongAt: formatDateTime(lastWrongAtMap.get(item.id) ?? now, 'yyyy-MM-dd', timeZone),
-            masteryStatus: masteryStatusOf(item._count.practiceRecords, item.masteryProbability, masteryThreshold),
+            masteryStatus: masteryStatusFromLevel(item.masteryLevel),
         }));
 
         // 保持出错次数降序

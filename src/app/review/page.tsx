@@ -64,7 +64,7 @@ function ReviewContent() {
     const fetchDueTotal = useCallback(async () => {
         try {
             const data = await apiClient.get<PaginatedResponse<unknown>>("/api/review/due?page=1&pageSize=1");
-            setDueTotal(data.total);
+            setDueTotal(data.suggestedTotal ?? data.total);
         } catch (error) {
             frontendLogger.error('[Review]', 'Failed to fetch due reviews', { error });
         }

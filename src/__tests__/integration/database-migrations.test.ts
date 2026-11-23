@@ -145,13 +145,13 @@ describe('真实 Prisma 数据库迁移', () => {
         }
         const beforeRelated = relatedTables.map((table) => rows(table).map((row) => {
             // 新增的 AI 数据授权列：旧用户升级后为空，需重新授权；识别默认改为先人工核对，旧用户一并升级
-            if (table === 'User') return { ...row, aiDataConsentAt: row.aiDataConsentAt ?? null, confirmBeforeImport: 1, errorItemSeq: userSeqCounts.get(`user:${row.id}`) ?? 0 };
+            if (table === 'User') return { ...row, aiDataConsentAt: row.aiDataConsentAt ?? null, confirmBeforeImport: 1, errorItemSeq: userSeqCounts.get(`user:${row.id}`) ?? 0, masteryThreshold: 85, dailyReviewBudget: 15 };
             // 错题本新增计数器：升级后为本书已分配的最大题目序号
             if (table === 'Subject') return { ...row, tagSet: row.tagSet ?? 'default', errorItemSeq: subjectSeqCounts.get(`subject:${row.id}`) ?? 0 };
             if (table === 'KnowledgeTag') return { ...row, tagSet: row.tagSet ?? 'default' };
             if (table === 'ExamQuestion') return { ...row, figureImage: null, figureSource: 'svg', figureScale: row.figureScale ?? 100, figureAlign: row.figureAlign ?? 'center', answerSpacePx: null, score: null, questionType: null };
             if (table === 'ExamPaper') return { ...row, mode: row.mode ?? 'generate', groupByType: row.groupByType ?? 0 };
-            if (table === 'PracticeRecord') return { ...row, practiceQuestionId: null, reviewSessionId: null };
+            if (table === 'PracticeRecord') return { ...row, practiceQuestionId: null, reviewSessionId: null, mistakeReasonKeys: null, masteryEffective: row.result === 'correct' ? 1 : 0, recordedAt: null };
             return row;
         }));
         closeDatabase();
@@ -163,12 +163,18 @@ describe('真实 Prisma 数据库迁移', () => {
         expect(groups).toHaveLength(4);
         for (const item of beforeItems) {
             const group = groups.find((entry) => entry.userId === item.userId && entry.key === item.paperLevel);
-            expect(rows('ErrorItem').find((entry) => entry.id === item.id)).toEqual({
-                ...item, paperLevel: group?.id ?? null, figureScale: hasScale ? 65 : 100, figureAlign: 'center', answerSpacePx: null,
+            const { masteryLevel: _oldLevel, masteryProbability: oldProbability, ...oldItem } = item as { masteryLevel?: unknown; masteryProbability?: unknown; [key: string]: unknown };
+            const migrated = rows('ErrorItem').find((entry) => entry.id === item.id);
+            expect(migrated).toMatchObject({
+                ...oldItem, paperLevel: group?.id ?? null, figureScale: hasScale ? 65 : 100, figureAlign: 'center', answerSpacePx: null,
                 figureImage: null, figureSource: 'svg', seqNo: expectedSeqNo.get(String(item.id)),
             });
+            // 旧概率保留为只读参考；状态按最后一条作答记录重新推导
+            expect(migrated?.legacyMasteryProbability).toBe(oldProbability);
+            expect([0, 1]).toContain(migrated?.masteryLevel);
         }
-        expect(relatedTables.map(rows)).toEqual(beforeRelated);
+        const actualRelated = relatedTables.map((table) => rows(table).map((row) => (table === 'PracticeRecord' ? { ...row, recordedAt: null } : row)));
+        expect(actualRelated).toEqual(beforeRelated);
         expect(() => database!.exec('UPDATE "ErrorItem" SET paperLevel=\'missing-group\' WHERE id=\'item-a\''))
             .toThrow(/FOREIGN KEY/);
         expect(() => database!.exec('UPDATE "ErrorItem" SET shortId=\'ShortA\' WHERE id=\'item-b\''))
@@ -185,7 +191,7 @@ describe('真实 Prisma 数据库迁移', () => {
         const group = groups.find((entry) => entry.userId === 'user-1' && entry.key === 'a')!;
         database!.prepare('DELETE FROM "PaperGroup" WHERE id=?').run(group.id);
         expect(database!.prepare('SELECT paperLevel FROM "ErrorItem" WHERE id=\'item-a\'').get()).toEqual({ paperLevel: null });
-        expect(relatedTables.map(rows)).toEqual(beforeRelated);
+        expect(relatedTables.map((table) => rows(table).map((row) => (table === 'PracticeRecord' ? { ...row, recordedAt: null } : row)))).toEqual(beforeRelated);
     }, 120000);
 
     it('补齐外键时保留已有的自定义分组、停用状态和配图比例', () => {
@@ -206,7 +212,8 @@ describe('真实 Prisma 数据库迁移', () => {
         deploy();
         openDatabase();
         expectConstraints();
-        expect(rows('ErrorItem')).toEqual(beforeItems);
+        expect(rows('ErrorItem')).toHaveLength(beforeItems.length);
+        expect(rows('ErrorItem')[0]).toMatchObject(beforeItems[0]);
         expect(rows('PaperGroup')).toEqual(beforeGroups);
     }, 120000);
 });

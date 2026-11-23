@@ -1,70 +1,100 @@
 import { describe, expect, it } from 'vitest';
-import { REVIEW_INTERVALS, getReviewPlan, isReviewDue } from '@/lib/review-schedule';
+import { compareReviewPlans, getReviewPlan, isReviewDue } from '@/lib/review-schedule';
 
 const TZ = 'Asia/Shanghai';
-// 北京时间 2026-10-01 20:00
 const created = new Date('2026-10-01T12:00:00Z');
 const at = (iso: string) => new Date(iso);
 
+const base = {
+    createdAt: created,
+    masteryLevel: 0,
+    masteryProbability: null,
+    masteryLockUntil: null,
+    retestAvailableAt: null,
+    retestDueAt: null,
+};
+
 describe('getReviewPlan', () => {
     it('没有作答记录时，录入次日到期', () => {
-        const plan = getReviewPlan(created, [], TZ);
+        const plan = getReviewPlan(base, TZ, at('2026-10-01T15:00:00Z'));
         expect(plan.stage).toBe(0);
+        expect(plan.priority).toBe(3);
         // 北京时间 2026-10-02 零点
         expect(plan.nextReviewAt?.toISOString()).toBe('2026-10-01T16:00:00.000Z');
     });
 
-    it('连续做对按间隔递增，以最近一次作答为起点', () => {
-        const plan = getReviewPlan(created, [
-            { result: 'correct', createdAt: at('2026-10-02T02:00:00Z') },
-            { result: 'correct', createdAt: at('2026-10-04T02:00:00Z') },
-        ], TZ);
-        expect(plan.stage).toBe(2);
-        // 2026-10-04 加 4 天，北京时间 10-08 零点
-        expect(plan.nextReviewAt?.toISOString()).toBe('2026-10-07T16:00:00.000Z');
+    it('15% 复习中按做错后 72 小时进入待复习', () => {
+        const plan = getReviewPlan({
+            ...base,
+            masteryLevel: 1,
+            masteryProbability: 0.15,
+            masteryLockUntil: at('2026-10-04T12:00:00Z'),
+        }, TZ, at('2026-10-03T00:00:00Z'));
+        expect(plan.priority).toBe(2);
+        expect(plan.availableAt?.toISOString()).toBe('2026-10-04T12:00:00.000Z');
     });
 
-    it('做错后回到第一轮，未作答记录不影响计划', () => {
-        const plan = getReviewPlan(created, [
-            { result: 'correct', createdAt: at('2026-10-02T02:00:00Z') },
-            { result: 'wrong', createdAt: at('2026-10-05T02:00:00Z') },
-            { result: 'not_attempted', createdAt: at('2026-10-09T02:00:00Z') },
-        ], TZ);
-        expect(plan.stage).toBe(0);
-        expect(plan.nextReviewAt?.toISOString()).toBe('2026-10-05T16:00:00.000Z');
+    it('85% 待复测在 72 小时后进入待复习池，30 天前优先级较低', () => {
+        const plan = getReviewPlan({
+            ...base,
+            masteryLevel: 1,
+            masteryProbability: 0.85,
+            retestAvailableAt: at('2026-10-04T12:00:00Z'),
+            retestDueAt: at('2026-10-30T16:00:00Z'),
+        }, TZ, at('2026-10-05T00:00:00Z'));
+        expect(plan.priority).toBe(4);
+        expect(plan.availableAt?.toISOString()).toBe('2026-10-04T12:00:00.000Z');
+        expect(plan.dueAt?.toISOString()).toBe('2026-10-30T16:00:00.000Z');
     });
 
-    it('记录顺序不影响结果', () => {
-        const records = [
-            { result: 'correct', createdAt: at('2026-10-06T02:00:00Z') },
-            { result: 'wrong', createdAt: at('2026-10-02T02:00:00Z') },
-        ];
-        expect(getReviewPlan(created, records, TZ).stage).toBe(1);
+    it('30 天到期后升级为最高优先级', () => {
+        const plan = getReviewPlan({
+            ...base,
+            masteryLevel: 1,
+            masteryProbability: 0.85,
+            retestAvailableAt: at('2026-10-04T12:00:00Z'),
+            retestDueAt: at('2026-10-30T16:00:00Z'),
+        }, TZ, at('2026-10-31T00:00:00Z'));
+        expect(plan.priority).toBe(1);
     });
 
-    it('完成全部间隔后不再安排复习', () => {
-        const records = REVIEW_INTERVALS.map((_, i) => ({ result: 'correct', createdAt: at(`2026-10-${String(i + 2).padStart(2, '0')}T02:00:00Z`) }));
-        expect(getReviewPlan(created, records, TZ)).toEqual({ stage: REVIEW_INTERVALS.length, nextReviewAt: null });
+    it('已掌握不再安排复习', () => {
+        const plan = getReviewPlan({ ...base, masteryLevel: 2, masteryProbability: 0.85 }, TZ);
+        expect(plan.availableAt).toBeNull();
+        expect(plan.nextReviewAt).toBeNull();
+        expect(plan.priority).toBe(99);
     });
 });
 
 describe('isReviewDue', () => {
-    const plan = getReviewPlan(created, [], TZ);
-
-    it('到期日当天和之后都算到期', () => {
-        expect(isReviewDue(plan, TZ, at('2026-10-01T15:59:59Z'))).toBe(false);
-        expect(isReviewDue(plan, TZ, at('2026-10-01T16:00:00Z'))).toBe(true);
-        expect(isReviewDue(plan, TZ, at('2026-10-20T00:00:00Z'))).toBe(true);
+    it('可复习时间到达才算到期', () => {
+        const plan = getReviewPlan({
+            ...base,
+            masteryLevel: 1,
+            masteryProbability: 0.15,
+            masteryLockUntil: at('2026-10-04T12:00:00Z'),
+        }, TZ);
+        expect(isReviewDue(plan, at('2026-10-04T11:59:59Z'))).toBe(false);
+        expect(isReviewDue(plan, at('2026-10-04T12:00:00Z'))).toBe(true);
     });
 
-    it('按应用时区判断今天', () => {
-        // UTC 时间仍是 10-01，但纽约时区的到期日按纽约日历计算
-        const nyPlan = getReviewPlan(created, [], 'America/New_York');
-        expect(isReviewDue(nyPlan, 'America/New_York', at('2026-10-02T03:59:00Z'))).toBe(false);
-        expect(isReviewDue(nyPlan, 'America/New_York', at('2026-10-02T04:00:00Z'))).toBe(true);
+    it('已掌握不会到期', () => {
+        const plan = getReviewPlan({ ...base, masteryLevel: 2, masteryProbability: 0.85 }, TZ);
+        expect(isReviewDue(plan, at('2026-12-01T00:00:00Z'))).toBe(false);
     });
+});
 
-    it('已完成的计划不会到期', () => {
-        expect(isReviewDue({ stage: 6, nextReviewAt: null }, TZ)).toBe(false);
+describe('compareReviewPlans', () => {
+    it('优先级高的排前面，同优先级按到期时间升序', () => {
+        const early = getReviewPlan({ ...base, masteryLevel: 2 }, TZ);
+        const newItem = getReviewPlan(base, TZ, at('2026-10-01T15:00:00Z'));
+        const retestDue = getReviewPlan({
+            ...base,
+            masteryLevel: 1,
+            masteryProbability: 0.85,
+            retestAvailableAt: at('2026-10-04T12:00:00Z'),
+            retestDueAt: at('2026-10-30T16:00:00Z'),
+        }, TZ, at('2026-10-31T00:00:00Z'));
+        expect([early, newItem, retestDue].sort(compareReviewPlans)[0]).toBe(retestDue);
     });
 });

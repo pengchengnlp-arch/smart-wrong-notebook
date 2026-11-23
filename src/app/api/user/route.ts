@@ -11,8 +11,7 @@ import { unauthorized, notFound, badRequest, forbidden, validationError, interna
 import { notifyAiAccountUsersDeleted } from "@/lib/ai/account-provider";
 import { createLogger } from "@/lib/logger";
 import { isDefaultAdminPassword } from "@/lib/default-admin";
-import { syncMasteryLevels } from "@/lib/mastery";
-import { MAX_MASTERY_THRESHOLD, MIN_MASTERY_THRESHOLD } from "@/lib/mastery-status";
+import { DAILY_REVIEW_BUDGET_MAX, DAILY_REVIEW_BUDGET_MIN, MASTERY_THRESHOLD } from "@/lib/mastery-status";
 import { THEME_PREFERENCES } from "@/lib/theme";
 import { GRADE_RECOGNITION_MODES } from "@/lib/question/question-grade";
 import { GRADE_SEMESTERS } from "@/lib/grade-options";
@@ -32,7 +31,8 @@ const userUpdateSchema = z.object({
     enableSvgAnimation: z.boolean().optional(),
     themePreference: z.enum(THEME_PREFERENCES).optional(),
     questionDuplicateThreshold: z.number().min(1).max(100).multipleOf(0.01).optional(),
-    masteryThreshold: z.number().int().min(MIN_MASTERY_THRESHOLD).max(MAX_MASTERY_THRESHOLD).optional(),
+    masteryThreshold: z.number().int().min(1).max(100).optional(),
+    dailyReviewBudget: z.number().int().min(DAILY_REVIEW_BUDGET_MIN).max(DAILY_REVIEW_BUDGET_MAX).optional(),
 });
 
 /**
@@ -62,6 +62,7 @@ export async function GET() {
                 themePreference: true,
                 questionDuplicateThreshold: true,
                 masteryThreshold: true,
+                dailyReviewBudget: true,
                 aiDataConsentAt: true,
                 // Do not return password
             }
@@ -83,7 +84,7 @@ export async function GET() {
 async function handlePatch(req: Request, { session }: AuthenticatedContext) {
     try {
         const body = await req.json();
-        const { name, email, password, educationStage, enrollmentYear, gradeRecognitionMode, fixedGradeSemester, confirmBeforeImport, enableGeogebra, enableSvgAnimation, themePreference, questionDuplicateThreshold, masteryThreshold } = userUpdateSchema.parse(body);
+        const { name, email, password, educationStage, enrollmentYear, gradeRecognitionMode, fixedGradeSemester, confirmBeforeImport, enableGeogebra, enableSvgAnimation, themePreference, questionDuplicateThreshold, masteryThreshold, dailyReviewBudget } = userUpdateSchema.parse(body);
 
         const updateData: Prisma.UserUpdateInput = {};
         if (gradeRecognitionMode !== undefined) updateData.gradeRecognitionMode = gradeRecognitionMode;
@@ -111,7 +112,11 @@ async function handlePatch(req: Request, { session }: AuthenticatedContext) {
             updateData.questionDuplicateThreshold = questionDuplicateThreshold;
         }
         if (typeof masteryThreshold === 'number') {
-            updateData.masteryThreshold = masteryThreshold;
+            // 阈值固定为 85%，忽略旧客户端传入的其他值
+            updateData.masteryThreshold = MASTERY_THRESHOLD;
+        }
+        if (typeof dailyReviewBudget === 'number') {
+            updateData.dailyReviewBudget = dailyReviewBudget;
         }
 
         // 验证邮箱格式（如果提供了邮箱）
@@ -137,7 +142,7 @@ async function handlePatch(req: Request, { session }: AuthenticatedContext) {
 
         const sessionEmail = session.user.email!;
         const updatedUser = await prisma.$transaction(async (tx) => {
-            const updated = await tx.user.update({
+            return tx.user.update({
                 where: { email: sessionEmail },
                 data: updateData,
                 select: {
@@ -154,13 +159,9 @@ async function handlePatch(req: Request, { session }: AuthenticatedContext) {
                     themePreference: true,
                     questionDuplicateThreshold: true,
                     masteryThreshold: true,
+                    dailyReviewBudget: true,
                 }
             });
-            // 阈值变化后同步已存的 masteryLevel，与按阈值推导的复习状态保持一致
-            if (typeof masteryThreshold === 'number') {
-                await syncMasteryLevels(tx, updated.id, masteryThreshold);
-            }
-            return updated;
         });
 
         const { id: _id, ...profile } = updatedUser;

@@ -1109,22 +1109,9 @@ describe('/api/error-items', () => {
         });
 
         it.each([
-            ['new', {
-                masteryLevel: { not: 2 },
-                practiceRecords: { none: { result: { not: null } } },
-                OR: [{ masteryProbability: null }, { masteryProbability: { lt: 0.5 } }],
-            }],
-            ['reviewing', {
-                masteryLevel: { not: 2 },
-                practiceRecords: { some: { result: { not: null } } },
-                OR: [{ masteryProbability: null }, { masteryProbability: { lt: 0.5 } }],
-            }],
-            ['mastered', {
-                OR: [
-                    { masteryLevel: 2 },
-                    { practiceRecords: { some: { result: { not: null } } }, masteryProbability: { gte: 0.5 } },
-                ],
-            }],
+            ['new', { masteryLevel: 0 }],
+            ['reviewing', { masteryLevel: 1 }],
+            ['mastered', { masteryLevel: 2 }],
         ])('应该支持按复习状态 %s 筛选', async (status, condition) => {
             mocks.mockPrismaErrorItem.count.mockResolvedValue(0);
             mocks.mockPrismaErrorItem.findMany.mockResolvedValue([]);
@@ -1143,9 +1130,9 @@ describe('/api/error-items', () => {
         it('列表应返回每道题的复习状态', async () => {
             mocks.mockPrismaErrorItem.count.mockResolvedValue(3);
             mocks.mockPrismaErrorItem.findMany.mockResolvedValue([
-                { id: 'a', masteryProbability: null, _count: { practiceRecords: 0 } },
-                { id: 'b', masteryProbability: 0.49, _count: { practiceRecords: 2 } },
-                { id: 'c', masteryProbability: 0.5, _count: { practiceRecords: 1 } },
+                { id: 'a', masteryLevel: 0, masteryProbability: null, _count: { practiceRecords: 0 } },
+                { id: 'b', masteryLevel: 1, masteryProbability: 0.15, _count: { practiceRecords: 2 } },
+                { id: 'c', masteryLevel: 2, masteryProbability: 0.85, _count: { practiceRecords: 1 } },
             ]);
 
             const response = await GET_LIST(new Request('http://localhost/api/error-items/list'));

@@ -422,32 +422,19 @@ describe('/api/analytics', () => {
             // newCount 查询条件：没有作答记录、未标记已掌握，且概率未达标
             expect(mocks.mockPrismaErrorItem.count).toHaveBeenCalledWith({
                 where: {
-                    AND: [{ userId: 'user-123', createdAt: { gte: expect.any(Date) } }, {
-                        masteryLevel: { not: 2 },
-                        practiceRecords: { none: { result: { not: null } } },
-                        OR: [{ masteryProbability: null }, { masteryProbability: { lt: 0.5 } }],
-                    }],
+                    AND: [{ userId: 'user-123', createdAt: { gte: expect.any(Date) } }, { masteryLevel: 0 }],
                 },
             });
             // reviewingCount 查询条件：有记录但掌握概率低于阈值或为 null
             expect(mocks.mockPrismaErrorItem.count).toHaveBeenCalledWith({
                 where: {
-                    AND: [{ userId: 'user-123', createdAt: { gte: expect.any(Date) } }, {
-                        masteryLevel: { not: 2 },
-                        practiceRecords: { some: { result: { not: null } } },
-                        OR: [{ masteryProbability: null }, { masteryProbability: { lt: 0.5 } }],
-                    }],
+                    AND: [{ userId: 'user-123', createdAt: { gte: expect.any(Date) } }, { masteryLevel: 1 }],
                 },
             });
-            // masteredCount 查询条件：有记录且掌握概率达到阈值
+            // masteredCount 查询条件：masteryLevel=2（间隔复测确认）
             expect(mocks.mockPrismaErrorItem.count).toHaveBeenCalledWith({
                 where: {
-                    AND: [{ userId: 'user-123', createdAt: { gte: expect.any(Date) } }, {
-                        OR: [
-                            { masteryLevel: 2 },
-                            { practiceRecords: { some: { result: { not: null } } }, masteryProbability: { gte: 0.5 } },
-                        ],
-                    }],
+                    AND: [{ userId: 'user-123', createdAt: { gte: expect.any(Date) } }, { masteryLevel: 2 }],
                 },
             });
         });
@@ -602,12 +589,7 @@ describe('/api/analytics', () => {
                     userId: 'user-123',
                     subjectId: 'sub-1',
                     masteryEvaluatedAt: { gte: expect.any(Date) },
-                    AND: [{
-                        OR: [
-                            { masteryLevel: 2 },
-                            { practiceRecords: { some: { result: { not: null } } }, masteryProbability: { gte: 0.5 } },
-                        ],
-                    }],
+                    AND: [{ masteryLevel: 2 }],
                 },
                 select: { masteryEvaluatedAt: true },
             });
@@ -763,12 +745,7 @@ describe('/api/analytics', () => {
                 where: {
                     AND: [
                         { userId: 'user-123', createdAt: { gte: expect.any(Date) } },
-                        {
-                            OR: [
-                                { masteryLevel: 2 },
-                                { practiceRecords: { some: { result: { not: null } } }, masteryProbability: { gte: 0.5 } },
-                            ],
-                        },
+                        { masteryLevel: 2 },
                     ],
                 },
                 _count: { id: true },

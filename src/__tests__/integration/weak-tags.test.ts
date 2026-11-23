@@ -79,6 +79,7 @@ describe('/api/stats/weak-tags', () => {
         expect(selected).toEqual([
             '_count',
             'id',
+            'masteryLevel',
             'masteryProbability',
             'practiceRecords',
             'subject',

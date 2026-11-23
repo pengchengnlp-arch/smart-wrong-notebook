@@ -157,22 +157,9 @@ describe('buildErrorListWhere', () => {
     });
 
     it.each([
-        ['new', {
-            masteryLevel: { not: 2 },
-            practiceRecords: { none: { result: { not: null } } },
-            OR: [{ masteryProbability: null }, { masteryProbability: { lt: 0.5 } }],
-        }],
-        ['reviewing', {
-            masteryLevel: { not: 2 },
-            practiceRecords: { some: { result: { not: null } } },
-            OR: [{ masteryProbability: null }, { masteryProbability: { lt: 0.5 } }],
-        }],
-        ['mastered', {
-            OR: [
-                { masteryLevel: 2 },
-                { practiceRecords: { some: { result: { not: null } } }, masteryProbability: { gte: 0.5 } },
-            ],
-        }],
+        ['new', { masteryLevel: 0 }],
+        ['reviewing', { masteryLevel: 1 }],
+        ['mastered', { masteryLevel: 2 }],
     ] as const)('按复习状态 %s 筛选', async (status, condition) => {
         const deps = makeDeps();
         const where = await buildErrorListWhere(
@@ -186,12 +173,7 @@ describe('buildErrorListWhere', () => {
         const where = await buildErrorListWhere(
             { ...baseParams, mastery: 'mastered' }, 'u1', 80, deps
         );
-        expect(where.AND).toEqual([{
-            OR: [
-                { masteryLevel: 2 },
-                { practiceRecords: { some: { result: { not: null } } }, masteryProbability: { gte: 0.8 } },
-            ],
-        }]);
+        expect(where.AND).toEqual([{ masteryLevel: 2 }]);
     });
 
     it('timeRange=week 时 createdAt >= 七天前', async () => {
@@ -362,7 +344,7 @@ describe('buildErrorListWhere', () => {
         const and = where.AND as Prisma.ErrorItemWhereInput[];
         expect(and).toHaveLength(2);
         expect(and[0].OR).toBeDefined(); // query
-        expect(and[1].practiceRecords).toBeDefined(); // mastery
+        expect(and[1].masteryLevel).toBe(0); // mastery
     });
 
     it('组合：subjectId + tag + paperLevel + timeRange', async () => {

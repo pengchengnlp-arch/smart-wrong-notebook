@@ -7,13 +7,11 @@ import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, MIN_PAGE_SIZE } from "@/lib/constants
 import { ERROR_ITEM_LIST_SELECT } from "@/lib/error-list/error-list-select";
 import { buildErrorListWhere, parseErrorListQueryParams } from "@/lib/error-list/error-list-query";
 import type { ErrorListQueryParams } from "@/lib/error-list/error-list-query";
-import { PRACTICE_RECORD_COUNT, masteryStatusOf } from "@/lib/mastery-status";
+import { PRACTICE_RECORD_COUNT, masteryStatusFromLevel } from "@/lib/mastery-status";
 import type { MasteryStatus } from "@/lib/mastery-status";
-import { getMasteryThreshold } from "@/lib/mastery";
 import { getAppTimeZone } from "@/lib/config";
 import { getDayRange } from "@/lib/date-time";
-import { getReviewPlan, isReviewDue } from "@/lib/review-schedule";
-import type { ReviewRecord } from "@/lib/review-schedule";
+import { compareReviewPlans, getReviewPlan, isReviewDue } from "@/lib/review-schedule";
 import { parseStatsRange, getRangeStart } from "@/lib/stats/stats-range";
 import type { StatsRange } from "@/lib/stats/stats-range";
 import { buildWeakTags, type WeakTagSourceItem } from "@/lib/tags/weak-tags";
@@ -132,7 +130,7 @@ export async function listQuestions(user: User, input: ListQuestionsInput) {
     return {
         items: items.map(({ _count, ...item }) => ({
             ...item,
-            masteryStatus: masteryStatusOf(_count.practiceRecords, item.masteryProbability, user.masteryThreshold),
+            masteryStatus: masteryStatusFromLevel(item.masteryLevel),
         })),
         total,
         page: query.page,
@@ -162,6 +160,7 @@ export async function getQuestion(userId: string, masteryThreshold: number, inpu
         gradeSemester: true,
         difficultyStars: true,
         masteryProbability: true,
+        masteryLevel: true,
         masteryReason: true,
         createdAt: true,
         updatedAt: true,
@@ -182,7 +181,7 @@ export async function getQuestion(userId: string, masteryThreshold: number, inpu
     return {
         ...rest,
         practiceRecordCount: _count.practiceRecords,
-        masteryStatus: masteryStatusOf(_count.practiceRecords, item.masteryProbability, masteryThreshold),
+        masteryStatus: masteryStatusFromLevel(item.masteryLevel),
     };
 }
 
@@ -309,59 +308,41 @@ export async function listDueReviews(userId: string, input: ListDueReviewsInput)
     const timeZone = getAppTimeZone();
     const now = new Date();
 
-    const [candidates, answeredRecords] = await Promise.all([
-        prisma.errorItem.findMany({
-            where: { userId, ...(input.notebookId ? { subjectId: input.notebookId } : {}) },
-            select: { id: true, createdAt: true },
-        }),
-        prisma.practiceRecord.findMany({
-            where: { userId, errorItemId: { not: null }, result: { in: ["correct", "wrong"] } },
-            select: { errorItemId: true, result: true, createdAt: true },
-            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-        }),
-    ]);
-
-    const recordsByItem = new Map<string, ReviewRecord[]>();
-    for (const { errorItemId, result, createdAt } of answeredRecords) {
-        if (!errorItemId) continue;
-        const records = recordsByItem.get(errorItemId);
-        if (records) records.push({ result, createdAt });
-        else recordsByItem.set(errorItemId, [{ result, createdAt }]);
-    }
-
-    const masteryThreshold = await getMasteryThreshold(userId);
-    const due = candidates
-        .map((item) => ({
-            id: item.id,
-            plan: getReviewPlan(item.createdAt, recordsByItem.get(item.id) ?? [], timeZone),
-        }))
-        .filter(({ plan }) => isReviewDue(plan, timeZone, now))
-        .sort((a, b) => a.plan.nextReviewAt!.getTime() - b.plan.nextReviewAt!.getTime());
-
-    const pageEntries = due.slice((page - 1) * pageSize, page * pageSize);
-    const items = await prisma.errorItem.findMany({
-        where: { id: { in: pageEntries.map(({ id }) => id) } },
+    const candidates = await prisma.errorItem.findMany({
+        where: { userId, ...(input.notebookId ? { subjectId: input.notebookId } : {}) },
         select: {
             id: true,
             shortId: true,
             questionText: true,
+            masteryLevel: true,
             masteryProbability: true,
+            masteryLockUntil: true,
+            retestAvailableAt: true,
+            retestDueAt: true,
             createdAt: true,
             subject: { select: { id: true, name: true } },
             tags: { select: { id: true, name: true } },
             _count: PRACTICE_RECORD_COUNT,
         },
     });
+
+    const due = candidates
+        .map((item) => ({ item, plan: getReviewPlan(item, timeZone, now) }))
+        .filter(({ plan }) => isReviewDue(plan, now))
+        .sort((a, b) => compareReviewPlans(a.plan, b.plan));
+
+    const pageEntries = due.slice((page - 1) * pageSize, page * pageSize);
+    const items = pageEntries.map(({ item }) => item);
     const itemById = new Map(items.map((item) => [item.id, item]));
 
     return {
-        items: pageEntries.flatMap(({ id, plan }) => {
-            const found = itemById.get(id);
+        items: pageEntries.flatMap(({ item, plan }) => {
+            const found = itemById.get(item.id);
             if (!found) return [];
-            const { _count, ...item } = found;
+            const { _count, ...rest } = found;
             return [{
-                ...item,
-                masteryStatus: masteryStatusOf(_count.practiceRecords, item.masteryProbability, masteryThreshold),
+                ...rest,
+                masteryStatus: masteryStatusFromLevel(found.masteryLevel),
                 reviewStage: plan.stage,
                 nextReviewAt: plan.nextReviewAt,
             }];
@@ -399,7 +380,6 @@ export async function getWeakTags(userId: string, input: GetWeakTagsInput) {
     const rangeStart = getRangeStart(range, now, timeZone);
     const recentStart = getDayRange(now, timeZone, -29).start;
     const recentEnd = getDayRange(now, timeZone, 1).end;
-    const masteryThreshold = await getMasteryThreshold(userId);
 
     const items = await prisma.errorItem.findMany({
         where: {
@@ -412,6 +392,7 @@ export async function getWeakTags(userId: string, input: GetWeakTagsInput) {
             subjectId: true,
             subject: { select: { name: true } },
             masteryProbability: true,
+            masteryLevel: true,
             tags: { select: { name: true, tagSet: true } },
             _count: PRACTICE_RECORD_COUNT,
             practiceRecords: {
@@ -429,6 +410,7 @@ export async function getWeakTags(userId: string, input: GetWeakTagsInput) {
         subjectId: item.subjectId,
         subjectName: item.subject?.name ?? null,
         masteryProbability: item.masteryProbability,
+        masteryLevel: item.masteryLevel,
         tags: item.tags,
         practiceRecordCount: item._count.practiceRecords,
         recentResults: item.practiceRecords
@@ -437,7 +419,7 @@ export async function getWeakTags(userId: string, input: GetWeakTagsInput) {
     }));
 
     return {
-        weakTags: buildWeakTags(sourceItems, { masteryThreshold }, Math.min(50, Math.max(1, input.limit ?? 10))),
+        weakTags: buildWeakTags(sourceItems, Math.min(50, Math.max(1, input.limit ?? 10))),
         range,
     };
 }

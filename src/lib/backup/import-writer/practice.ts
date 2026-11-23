@@ -2,7 +2,6 @@
  * 导入步骤：练习记录与掌握阈值同步。
  */
 import { sanitizeFigureSvg } from "@/lib/figure-svg";
-import { syncMasteryLevels } from "@/lib/mastery";
 import type { ImportContext } from "./types";
 
 /** 7. 导入 practice records */
@@ -35,6 +34,8 @@ export async function importPracticeRecords(ctx: ImportContext): Promise<void> {
                     analysis: raw.analysis,
                     wrongAnswerText: raw.wrongAnswerText,
                     mistakeAnalysis: raw.mistakeAnalysis,
+                    mistakeReasonKeys: record.mistakeReasonKeys,
+                    masteryEffective: record.masteryEffective,
                     originalImageUrl: raw.originalImageUrl,
                     figureSvg: sanitizeFigureSvg(raw.figureSvg),
                     source: record.source,
@@ -42,17 +43,10 @@ export async function importPracticeRecords(ctx: ImportContext): Promise<void> {
                     ...(reviewSessionId ? { reviewSessionId } : {}),
                 } : {}),
                 createdAt: record.createdAt,
+                ...(record.recordedAt ? { recordedAt: record.recordedAt } : {}),
             },
         });
         stats.practiceRecordsCreated++;
         if (errorItemId && record.result && !evaluatedIds.has(errorItemId)) masteryIds.add(errorItemId);
-    }
-}
-
-/** 9. 还原了已掌握阈值时，按新阈值同步该账户全部错题的 masteryLevel */
-export async function syncMasteryThreshold(ctx: ImportContext): Promise<void> {
-    const { tx, user, normalized } = ctx;
-    if (typeof normalized.preferences.masteryThreshold === 'number') {
-        await syncMasteryLevels(tx, user.id, normalized.preferences.masteryThreshold);
     }
 }

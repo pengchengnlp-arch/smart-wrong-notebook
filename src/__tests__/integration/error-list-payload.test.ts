@@ -45,7 +45,7 @@ describe('错题列表大字段与打印回归（真实 SQLite）', () => {
             answerText: 'x = 1', analysis: '等式两边同时运算', figureSvg: figure, figureScale: 65, figureAlign: 'left',
             svgAnimation: animation, svgAnimationEn: animation, ocrText: '完整 OCR',
             lastPractice: '{"questionText":"历史练习"}',
-            mistakeStatus: 'wrong_attempt', difficultyStars: 3, masteryProbability: index === 1 ? 0.8 : null,
+            mistakeStatus: 'wrong_attempt', difficultyStars: 3, masteryLevel: index === 1 ? 2 : 0, masteryProbability: index === 1 ? 0.85 : null,
             knowledgePoints: '["旧知识点"]',
         }));
         // 批量事务只提交一次，避免 NAS 上逐条写入大图片触发大量同步磁盘操作。

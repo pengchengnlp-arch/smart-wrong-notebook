@@ -2,7 +2,7 @@ import "server-only";
 
 import { prisma } from "@/lib/prisma";
 
-/** 错题本统计：总题数、已复习（至少一条作答记录）、已掌握（掌握标记或掌握概率达标） */
+/** 错题本统计：总题数、已复习（至少一条作答记录）、已掌握（间隔复测确认或家长确认） */
 export interface NotebookStats {
     total: number;
     reviewed: number;
@@ -15,7 +15,7 @@ export async function getNotebookStats(userId: string, subjectId?: string | null
     const [total, reviewed, mastered] = await Promise.all([
         prisma.errorItem.count({ where: { userId, ...(subjectId ? { subjectId } : {}) } }),
         prisma.errorItem.count({ where: { ...scope, practiceRecords: { some: { result: { not: null } } } } }),
-        // 已掌握：复习中明确做对或手动点红旗都会写入 masteryLevel=2
+        // 已掌握：只有间隔复测确认或家长手动确认才会写入 masteryLevel=2
         prisma.errorItem.count({ where: { ...scope, masteryLevel: 2 } }),
     ]);
     return { total, reviewed, mastered };

@@ -15,6 +15,7 @@ const resultsSchema = z.object({
         questionId: z.string().min(1),
         result: z.enum(PRACTICE_RESULTS as ['correct', 'wrong', 'not_attempted']).nullable(),
         mistakeAnalysis: z.string().max(50000).optional(),
+        mistakeReasonKeys: z.array(z.enum(["concept", "misread", "approach", "calculation", "careless", "other"])).max(6).optional(),
     })).min(1).max(100),
 });
 
@@ -32,6 +33,12 @@ export const POST = withUser(async (
         const parsed = resultsSchema.safeParse(await req.json());
         if (!parsed.success) {
             return validationError("Invalid exam results", parsed.error.issues);
+        }
+
+        if (parsed.data.results.some((item) => item.result === 'wrong' && !item.mistakeAnalysis && (item.mistakeReasonKeys?.length ?? 0) === 0)) {
+            return validationError("Wrong answers need a mistake reason", [
+                { code: 'missing_reason', path: ['results'], message: 'Missing mistake reason' },
+            ]);
         }
 
         const takenAt = parsed.data.takenAt ? new Date(parsed.data.takenAt) : new Date();

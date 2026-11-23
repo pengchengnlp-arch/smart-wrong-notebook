@@ -57,7 +57,7 @@ export function PracticeResultCard({ errorItemId, practiceQuestionId, suggested,
                 answerText: question.answerText,
                 analysis: question.analysis,
                 figureSvg: question.figureSvg ?? null,
-                ...(result === "wrong" ? { mistakeAnalysis: joinMistakeReasons(reasonKeys, reasonOtherText.trim()) } : {}),
+                ...(result === "wrong" ? { mistakeAnalysis: joinMistakeReasons(reasonKeys, reasonOtherText.trim()), mistakeReasonKeys: reasonKeys } : {}),
             });
             setSaved(true);
             onSaved?.();

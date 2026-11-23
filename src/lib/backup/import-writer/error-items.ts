@@ -162,7 +162,32 @@ export async function importErrorItems(ctx: ImportContext): Promise<void> {
                 source: raw.source,
                 errorType: raw.errorType,
                 userNotes: raw.userNotes,
-                masteryLevel: item.masteryLevel,
+                ...(!item.hasMasteryState
+                    ? {
+                        // 旧版备份没有三色状态字段：导入后按作答历史重算；旧手动红旗先落成 85% 待复测
+                        masteryLevel: raw.masteryReason?.includes('手动标记') ? 1 : 0,
+                        masteryProbability: raw.masteryReason?.includes('手动标记') ? 0.85 : null,
+                        masteryReason: raw.masteryReason?.includes('手动标记') ? '家长曾标记已掌握，等待间隔复测' : null,
+                        masterySource: 'rule',
+                        masteryEvaluatedAt: null,
+                        masteryManual: raw.masteryReason?.includes('手动标记') ?? false,
+                        legacyMasteryProbability: item.masteryProbability,
+                        masteryLastCorrectAt: raw.masteryReason?.includes('手动标记') ? (item.masteryEvaluatedAt ?? item.createdAt ?? item.updatedAt) : undefined,
+                        retestAvailableAt: undefined,
+                        retestDueAt: undefined,
+                        masteryLockUntil: undefined,
+                        reviewConfirmedAt: undefined,
+                    }
+                    : {
+                        masteryLevel: item.masteryLevel,
+                        masteryLastCorrectAt: item.masteryLastCorrectAt,
+                        retestAvailableAt: item.retestAvailableAt,
+                        retestDueAt: item.retestDueAt,
+                        masteryLockUntil: item.masteryLockUntil,
+                        reviewConfirmedAt: item.reviewConfirmedAt,
+                        masteryManual: item.masteryManual,
+                        legacyMasteryProbability: item.legacyMasteryProbability,
+                    }),
                 gradeSemester: raw.gradeSemester,
                 paperLevel: resolvedPaperLevel,
                 difficultyStars: item.difficultyStars,
@@ -178,9 +203,10 @@ export async function importErrorItems(ctx: ImportContext): Promise<void> {
                 svgAnimationEn: item.svgAnimationEn,
                 lastPractice: item.lastPractice,
                 questionType: item.questionType,
-                // 掌握概率与评估时间成对保留，缺任一项则导入后重新评估
-                ...(item.masteryProbability !== null && item.masteryEvaluatedAt ? {
-                    masteryProbability: item.masteryProbability,
+                // 新版备份成对保留掌握概率与评估时间；旧版已在上面按历史重算
+                ...(item.hasMasteryState && item.masteryProbability !== null && item.masteryEvaluatedAt ? {
+                    // 新版备份也把当前概率限制在 85%，100% 只保留在 legacy 参考值里
+                    masteryProbability: Math.min(item.masteryProbability, 0.85),
                     masteryReason: raw.masteryReason ?? null,
                     masterySource: raw.masterySource === 'ai' || raw.masterySource === 'rule' ? raw.masterySource : null,
                     masteryEvaluatedAt: item.masteryEvaluatedAt,
@@ -190,7 +216,9 @@ export async function importErrorItems(ctx: ImportContext): Promise<void> {
             },
         });
         errorItemIdMap.set(raw.id, created.id);
-        if (created.masteryEvaluatedAt) evaluatedIds.add(created.id);
+        if (item.hasMasteryState && created.masteryEvaluatedAt) evaluatedIds.add(created.id);
+        // 旧版手动红旗没有作答记录：导入后刷新一次，补齐 72h/30 天时间
+        if (!item.hasMasteryState && raw.masteryReason?.includes('手动标记')) masteryIds.add(created.id);
         stats.errorItemsCreated++;
 
         await connectErrorItemTags(ctx, created.id, item);

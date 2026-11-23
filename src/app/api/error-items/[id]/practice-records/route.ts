@@ -4,7 +4,9 @@ import { forbidden, notFound, internalError } from "@/lib/api-errors";
 import { withUser } from "@/lib/api-handler";
 import type { AuthenticatedContext } from "@/lib/api-handler";
 import { createLogger } from "@/lib/logger";
-import { masteryStatusOf } from "@/lib/mastery-status";
+import { getAppTimeZone } from "@/lib/config";
+import { computeMasteryState } from "@/lib/mastery";
+import { masteryStatusFromLevel } from "@/lib/mastery-status";
 
 const logger = createLogger('api:error-items:practice-records');
 
@@ -22,11 +24,18 @@ export const GET = withUser(async (_req: Request, { user, params }: RouteContext
             where: { id },
             select: {
                 userId: true,
+                createdAt: true,
                 masteryLevel: true,
                 masteryProbability: true,
                 masteryReason: true,
                 masterySource: true,
                 masteryEvaluatedAt: true,
+                reviewConfirmedAt: true,
+                masteryManual: true,
+                legacyMasteryProbability: true,
+                retestAvailableAt: true,
+                retestDueAt: true,
+                masteryLockUntil: true,
                 practiceRecords: {
                     where: { result: { not: null } },
                     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -40,9 +49,12 @@ export const GET = withUser(async (_req: Request, { user, params }: RouteContext
                         analysis: true,
                         wrongAnswerText: true,
                         mistakeAnalysis: true,
+                        mistakeReasonKeys: true,
+                        masteryEffective: true,
                         originalImageUrl: true,
                         figureSvg: true,
                         createdAt: true,
+                        recordedAt: true,
                         examQuestion: { select: { paperId: true, order: true, paper: { select: { title: true } } } },
                     },
                 },
@@ -57,12 +69,20 @@ export const GET = withUser(async (_req: Request, { user, params }: RouteContext
         }
 
         const { userId: _userId, practiceRecords, ...mastery } = item;
+        // 历史记录的 masteryEffective 可能未经严格回填；按完整历史即时重算，保证“提前做对”标记准确
+        const { effectiveRecordIds } = computeMasteryState(
+            practiceRecords.map((record) => ({ id: record.id, result: record.result, createdAt: record.createdAt })),
+            getAppTimeZone(),
+            item.createdAt,
+        );
+        const effectiveIds = new Set(effectiveRecordIds);
         return NextResponse.json({
             ...mastery,
-            masteryStatus: masteryStatusOf(practiceRecords.length, mastery.masteryProbability, user.masteryThreshold),
+            masteryStatus: masteryStatusFromLevel(mastery.masteryLevel),
             masteryThreshold: user.masteryThreshold,
             records: practiceRecords.map(({ examQuestion, ...record }) => ({
                 ...record,
+                masteryEffective: effectiveIds.has(record.id),
                 exam: examQuestion
                     ? { paperId: examQuestion.paperId, order: examQuestion.order, title: examQuestion.paper.title }
                     : null,

@@ -26,17 +26,11 @@ const get = (query = '') => GET(new Request(`http://localhost/api/review/due${qu
 
 const candidates = [
     // 录入两天前、没有作答：昨天到期
-    { id: 'new', createdAt: new Date('2026-10-18T02:00:00Z') },
-    // 今天刚做对一次：两天后到期
-    { id: 'fresh', createdAt: new Date('2026-10-01T02:00:00Z') },
+    { id: 'new', createdAt: new Date('2026-10-18T02:00:00Z'), masteryLevel: 0, masteryProbability: null, masteryLockUntil: null, retestAvailableAt: null, retestDueAt: null },
+    // 今天刚做对一次：72 小时后才可回访，尚未到期
+    { id: 'fresh', createdAt: new Date('2026-10-01T02:00:00Z'), masteryLevel: 1, masteryProbability: 0.85, masteryLockUntil: null, retestAvailableAt: new Date('2026-10-23T02:00:00Z'), retestDueAt: new Date('2026-11-19T16:00:00Z') },
     // 很早以前做错：早已到期，应排在最前
-    { id: 'old', createdAt: new Date('2026-09-01T02:00:00Z') },
-];
-
-// 作答记录单独平铺查询，按错题归组后推算计划
-const answeredRecords = [
-    { errorItemId: 'fresh', result: 'correct', createdAt: new Date('2026-10-20T01:00:00Z') },
-    { errorItemId: 'old', result: 'wrong', createdAt: new Date('2026-09-10T02:00:00Z') },
+    { id: 'old', createdAt: new Date('2026-09-01T02:00:00Z'), masteryLevel: 1, masteryProbability: 0.15, masteryLockUntil: new Date('2026-09-13T02:00:00Z'), retestAvailableAt: new Date('2026-09-13T02:00:00Z'), retestDueAt: null },
 ];
 
 describe('GET /api/review/due', () => {
@@ -48,9 +42,9 @@ describe('GET /api/review/due', () => {
         mocks.session = { user: { id: 'user-1', email: 'user@example.com' }, expires: '2099-01-01' };
         mocks.errorItem.findMany.mockImplementation(async (args: { where: { id?: { in: string[] } } }) => {
             if (!args.where.id) return candidates;
-            return args.where.id.in.map((id) => ({ id, masteryProbability: null, subject: null, tags: [], _count: { practiceRecords: id === 'new' ? 0 : 1 } }));
+            return args.where.id.in.map((id) => ({ ...candidates.find((item) => item.id === id), subject: null, tags: [], _count: { practiceRecords: id === 'new' ? 0 : 1 } }));
         });
-        mocks.practiceRecord.findMany.mockResolvedValue(answeredRecords);
+
     });
 
     afterEach(() => {
@@ -64,13 +58,11 @@ describe('GET /api/review/due', () => {
 
         expect(data.total).toBe(2);
         expect(data.items.map((item: { id: string }) => item.id)).toEqual(['old', 'new']);
-        expect(data.items[0]).toMatchObject({ reviewStage: 0, masteryStatus: 'reviewing', nextReviewAt: '2026-09-10T16:00:00.000Z' });
+        expect(data.items[0]).toMatchObject({ reviewStage: 1, masteryStatus: 'reviewing', nextReviewAt: '2026-09-13T02:00:00.000Z' });
         expect(data.items[1]).toMatchObject({ reviewStage: 0, masteryStatus: 'new' });
         expect(mocks.errorItem.findMany).toHaveBeenNthCalledWith(1, expect.objectContaining({ where: { userId: 'user-1' } }));
-        // 作答记录用平铺查询 + 正向白名单：嵌套关系的否定过滤会让 Prisma 无法拆分查询，错题多时报参数上限
-        expect(mocks.practiceRecord.findMany).toHaveBeenCalledWith(expect.objectContaining({
-            where: { userId: 'user-1', errorItemId: { not: null }, result: { in: ['correct', 'wrong'] } },
-        }));
+        // 新版只按错题状态字段推导计划，不再平铺查询作答记录
+        expect(mocks.practiceRecord.findMany).not.toHaveBeenCalled();
     });
 
     it('按错题本筛选并分页', async () => {

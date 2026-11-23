@@ -10,7 +10,7 @@ import { importSystemTags, importCustomTags, preloadErrorItemTags } from "./tags
 import { importQuestionBanks } from "./banks";
 import { importPaperGroups, importErrorItems } from "./error-items";
 import { importReviewSchedules, importExamPapers } from "./exams";
-import { importPracticeRecords, syncMasteryThreshold } from "./practice";
+import { importPracticeRecords } from "./practice";
 import { importPracticeQuestions } from "./practice-questions";
 import { importReviewSessions } from "./review-sessions";
 import { importRegisteredExtensions } from "./misc";
@@ -43,7 +43,6 @@ export async function importBackupData(options: ImportWriterOptions): Promise<Im
     await importReviewSessions(ctx);
     // 7、9. 练习记录与掌握阈值同步
     await importPracticeRecords(ctx);
-    await syncMasteryThreshold(ctx);
     // 10. 导入扩展数据；待校对任务与未完成批次不再参与导入
     await importRegisteredExtensions(ctx);
 

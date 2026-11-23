@@ -21,23 +21,25 @@ Every generated variant is saved as an independent practice-history question. Th
 
 ## Mastery
 
-Mastery probability is estimated from the actual answer history linked to the original question, including similar-question practice, exam answers and repeated imports.
+Questions use three color states derived from answer timing and results. AI no longer overrides the mastery probability.
 
-- AI evaluation is used first; if the AI call fails, a rule-based estimate is used and the source is recorded.
-- A question's status is decided automatically by its answer records and mastery probability, not marked manually:
-  - **To review**: no similar-question records yet.
-  - **Reviewing**: has records and a mastery probability below the mastered threshold (also used while a new record is still being evaluated).
-  - **Mastered**: has records and a mastery probability at or above the mastered threshold.
-- The mastered threshold defaults to 50% and each user can change it in **Settings → General** (a whole number from 1% to 100%). Status filters, statistics and the mastery scope of random exam papers use the new threshold immediately.
-- Notebooks can be filtered by these three statuses; the "not mastered" scope of random exam papers covers both to review and reviewing.
-- Without usable answer records, the mastery probability is empty.
-- Evaluation runs in the background, so after recording results you may need to wait or refresh to see the update.
-- In **Draw review questions**, marking a question right sets its mastery probability to 100% and its status to Mastered immediately; a wrong answer is re-evaluated from the answer history.
-- The small flag at the top-right of every question card (notebooks, review lists, and so on) marks or unmarks Mastered directly: a red flag means mastered, without adding a practice record or advancing the review schedule; unmarking re-evaluates from the existing answer history and returns to To Review when there is none.
+- **To review (yellow)**: no valid answer yet.
+- **Reviewing (blue)**: answered but not yet confirmed by a spaced retest. A wrong answer or no-attempt records 15% and locks the question for 72 hours; a correct answer records 85% and waits for the 72-hour retest.
+- **Mastered (green)**: the spaced retest passed, or a parent confirmed it. Confirmed questions leave the draw pool; a later wrong answer returns them to Reviewing.
 
-Mastery probability helps plan reviews. It does not guarantee the student understands the question and is not an exam score.
+Rules:
 
-![Variant answer history and mastery probability under the original question](https://raw.githubusercontent.com/margrop/wrong-notebook/a5f816515e3dc31dcdb90c9fa456baed12eef94d/doc/screenshots/en/mastery-history.png)
+- A correct answer is fixed at 85%; a wrong answer or no-attempt at 15%.
+- A correct answer within 72 hours of a wrong one is recorded but does not upgrade; after 72 hours it enters the 85% retest state.
+- From the 85% retest state, another correct answer at least 72 hours after the previous valid correct confirms mastery; a 30-day revisit reminder follows.
+- A wrong answer after mastery clears the confirmation and returns to 15% + 72 hours.
+- Parents can click the flag on a question card to confirm mastery directly, provided the latest attempt was correct; unmarking restores the state from history.
+- "Mastered" in notebooks, statistics and random exam papers only counts final confirmation; 85% retest candidates remain in the unmastered scope.
+- Every wrong answer requires a mistake reason; no-attempt does not. For legacy records with Chinese text only, statistics parse the text on the fly and put unrecognized text into Unclassified.
+
+Mastery states help plan reviews. They do not guarantee understanding and are not exam scores.
+
+![Variant answer history and mastery state under the original question](https://raw.githubusercontent.com/margrop/wrong-notebook/a5f816515e3dc31dcdb90c9fa456baed12eef94d/doc/screenshots/en/mastery-history.png)
 
 ## Review and review history
 
@@ -47,7 +49,7 @@ The **Review** page in the navigation lists questions due today, and the home pa
 - Intervals count from the most recent answer, whether from similar-question practice, drawn review questions, manual entry, exams or duplicate imports; "not attempted" records do not change the schedule.
 - After 6 correct answers in a row the question is no longer scheduled. Dates follow the application time zone, and the earliest due questions come first.
 - Open a card for details, or click **Practice** to practice right away; after you record a result the question leaves the list until its next interval.
-- **Draw review questions** opens a right-side drawer filtering by notebook, question number, knowledge point, paper level, question type, scope (not mastered / mastered / all), reviewed status, question count, star difficulty and last answer result. Knowledge points are a grouped multi-select for the selected notebook's subject (select one notebook first). Question numbers accept single numbers, ranges (such as 00001-00010) and 6-character IDs separated by commas; leaving the question count blank means 10. Below the number field, questions are suggested in ascending order of recorded attempts (never attempted first); click a number to add it, or use "Show others" for a different batch. Reviewed means the question has at least one recorded answer (similar practice, exam or manual entry). After drawing, a review record is created and the answering panel opens: a question-number bar at the top colours correct, wrong and not-attempted questions, and clicking any number jumps to it, so nothing has to be answered in order. Each question offers **Previous**, **Next** and **Do later**, so a tricky one can be skipped and revisited later. The sticky header shows answered progress, the session timer and **Finish review**, and every question has its own clock (amber after 3 minutes). Reveal the answer, then mark it right (marked as mastered) or wrong (enter the reason); results can be changed until the session is finished, and finishing at any time marks the rest as not attempted. The summary shows question count, accuracy, total time and the wrong / not-attempted lists, each linking back to its question. Review history is paged, with the current page kept in the URL as `?page=`.
+- **Draw review questions** opens a right-side drawer filtering by notebook, question number, knowledge point, paper level, question type, scope (not mastered / mastered / all), reviewed status, question count, star difficulty and last answer result. Knowledge points are a grouped multi-select for the selected notebook's subject (select one notebook first). Question numbers accept single numbers, ranges (such as 00001-00010) and 6-character IDs separated by commas; leaving the question count blank means 10. Below the number field, questions are suggested in ascending order of recorded attempts (never attempted first); click a number to add it, or use "Show others" for a different batch. Reviewed means the question has at least one recorded answer (similar practice, exam or manual entry). After drawing, a review record is created and the answering panel opens: a question-number bar at the top colours correct, wrong and not-attempted questions, and clicking any number jumps to it, so nothing has to be answered in order. Each question offers **Previous**, **Next** and **Do later**, so a tricky one can be skipped and revisited later. The sticky header shows answered progress, the session timer and **Finish review**, and every question has its own clock (amber after 3 minutes). Reveal the answer, then mark it right (does not upgrade directly; the 72-hour spaced-retest rules decide) or wrong (a reason is required); results can be changed until the session is finished, and finishing at any time marks the rest as not attempted. The summary shows question count, accuracy, total time and the wrong / not-attempted lists, each linking back to its question. Review history is paged, with the current page kept in the URL as `?page=`.
 
 ## Generate an exam paper
 

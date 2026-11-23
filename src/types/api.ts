@@ -14,6 +14,9 @@ export interface PaginatedResponse<T> {
     page: number;
     pageSize: number;
     totalPages: number;
+    /** 今日建议数（受每日复习预算限制时返回） */
+    suggestedTotal?: number;
+    dailyReviewBudget?: number;
 }
 
 /** 按学科分组的可选知识点（name 为空表示自定义标签组） */
@@ -266,6 +269,7 @@ export interface UserProfile {
     themePreference?: string;
     questionDuplicateThreshold?: number;
     masteryThreshold?: number;
+    dailyReviewBudget?: number;
 }
 
 export interface UpdateUserProfileRequest {
@@ -273,6 +277,7 @@ export interface UpdateUserProfileRequest {
     fixedGradeSemester?: string | null;
     questionDuplicateThreshold?: number;
     masteryThreshold?: number;
+    dailyReviewBudget?: number;
     name?: string;
     email?: string;
     educationStage?: string;
@@ -524,9 +529,15 @@ export interface PracticeHistoryRecord {
     analysis?: string | null;
     wrongAnswerText?: string | null;
     mistakeAnalysis?: string | null;
+    /** 结构化错因 JSON 数组字符串 */
+    mistakeReasonKeys?: string | null;
+    /** 本次做对是否计入间隔复测 */
+    masteryEffective?: boolean;
     originalImageUrl?: string | null;
     figureSvg?: string | null;
     createdAt: string;
+    /** 服务端写入时间，用于判断后台重算是否完成 */
+    recordedAt?: string;
     exam: { paperId: string; order: number; title: string } | null;
 }
 
@@ -539,6 +550,12 @@ export interface PracticeHistoryResponse {
     masteryEvaluatedAt: string | null;
     /** 当前用户的已掌握阈值（百分比） */
     masteryThreshold: number;
+    reviewConfirmedAt: string | null;
+    masteryManual: boolean;
+    legacyMasteryProbability: number | null;
+    retestAvailableAt: string | null;
+    retestDueAt: string | null;
+    masteryLockUntil: string | null;
     records: PracticeHistoryRecord[];
 }
 

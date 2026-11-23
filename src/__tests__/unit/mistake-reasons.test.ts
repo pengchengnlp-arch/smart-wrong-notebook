@@ -1,28 +1,36 @@
-/**
- * 错因多选与「其他原因」文本的合成与校验。
- */
-import { describe, expect, it } from "vitest";
-import { isMistakeReasonsValid, joinMistakeReasons } from "@/lib/practice/mistake-reasons";
+import { describe, expect, it } from 'vitest';
+import {
+    isMistakeReasonKey,
+    joinMistakeReasons,
+    normalizeMistakeReasonKeys,
+    parseMistakeReasonKeys,
+    parseMistakeReasonText,
+    serializeMistakeReasonKeys,
+} from '@/lib/practice/mistake-reasons';
 
-describe("错因合成", () => {
-    it("固定原因用顿号连接", () => {
-        expect(joinMistakeReasons(["concept", "careless"], "")).toBe("概念模糊、粗心大意");
+describe('mistake reason helpers', () => {
+    it('join 固定原因与其他文本', () => {
+        expect(joinMistakeReasons(['concept', 'calculation'], '')).toBe('概念模糊、运算错误');
+        expect(joinMistakeReasons(['concept', 'other'], '看错单位')).toBe('概念模糊、其他：看错单位');
     });
 
-    it("其他原因文本附在末尾", () => {
-        expect(joinMistakeReasons(["approach", "other"], " 计算时抄错了数 ")).toBe("思路错误、其他：计算时抄错了数");
+    it('结构化 keys 去重、过滤未知值', () => {
+        expect(normalizeMistakeReasonKeys(['concept', 'concept', 'unknown', 'other'])).toEqual(['concept', 'other']);
+        expect(isMistakeReasonKey('misread')).toBe(true);
+        expect(isMistakeReasonKey('unknown')).toBe(false);
     });
 
-    it("过滤无效键与空文本", () => {
-        expect(joinMistakeReasons(["", "misread"], "  ")).toBe("审题错误");
-        expect(joinMistakeReasons([], "")).toBe("");
+    it('序列化空数组为 null，并能往返解析', () => {
+        expect(serializeMistakeReasonKeys([])).toBeNull();
+        expect(serializeMistakeReasonKeys(['concept', 'other'])).toBe('["concept","other"]');
+        expect(parseMistakeReasonKeys('["concept","other"]')).toEqual(['concept', 'other']);
+        expect(parseMistakeReasonKeys('not-json')).toEqual([]);
     });
 
-    it("校验：必须选原因，选其他必须填文字", () => {
-        expect(isMistakeReasonsValid([], "")).toBe(false);
-        expect(isMistakeReasonsValid(["concept"], "")).toBe(true);
-        expect(isMistakeReasonsValid(["other"], "")).toBe(false);
-        expect(isMistakeReasonsValid(["other"], "   ")).toBe(false);
-        expect(isMistakeReasonsValid(["other", "misread"], "笔误")).toBe(true);
+    it('从历史中文文本反推 keys', () => {
+        expect(parseMistakeReasonText('概念模糊、审题错误')).toEqual(['concept', 'misread']);
+        expect(parseMistakeReasonText('其他：单位看错')).toEqual(['other']);
+        expect(parseMistakeReasonText('一段无法识别的旧分析')).toEqual([]);
+        expect(parseMistakeReasonText(null)).toEqual([]);
     });
 });

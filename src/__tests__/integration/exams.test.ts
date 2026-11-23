@@ -110,12 +110,7 @@ describe('/api/exams', () => {
             expect(where).toMatchObject({
                 userId: 'user-1',
                 subjectId: { in: ['s1'] },
-                NOT: {
-                    OR: [
-                        { masteryLevel: 2 },
-                        { practiceRecords: { some: { result: { not: null } } }, masteryProbability: { gte: 0.5 } },
-                    ],
-                },
+                NOT: { masteryLevel: 2 },
             });
             const created = mocks.examPaper.create.mock.calls[0][0].data;
             expect(created.questions.create).toHaveLength(2);
@@ -637,7 +632,7 @@ describe('/api/exams', () => {
         it('同一题再次录入会追加新记录', async () => {
             mocks.examPaper.findUnique.mockResolvedValue(paper);
 
-            await RESULTS(json('http://localhost', 'POST', { takenAt: '2026-10-18T04:00:00.000Z', results: [{ questionId: 'q1', result: 'wrong' }] }), params('p1'));
+            await RESULTS(json('http://localhost', 'POST', { takenAt: '2026-10-18T04:00:00.000Z', results: [{ questionId: 'q1', result: 'wrong', mistakeAnalysis: '概念模糊' }] }), params('p1'));
             await RESULTS(json('http://localhost', 'POST', { takenAt: '2026-10-19T04:00:00.000Z', results: [{ questionId: 'q1', result: 'correct' }] }), params('p1'));
 
             expect(mocks.tx.practiceRecord.create).toHaveBeenCalledTimes(2);

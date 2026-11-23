@@ -197,10 +197,8 @@ describe('复习会话', () => {
         expect(mocks.practiceRecord.create).toHaveBeenCalledWith(expect.objectContaining({
             data: expect.objectContaining({ reviewSessionId: 's1', result: 'correct', source: 'review' }),
         }));
-        // 复习做对直接标记已掌握
-        expect(mocks.errorItem.update).toHaveBeenCalledWith(expect.objectContaining({
-            data: expect.objectContaining({ masteryProbability: 1 }),
-        }));
+        // 复习做对触发状态重算，不再直接置为已掌握
+        expect(mocks.scheduleMasteryEvaluation).toHaveBeenCalledWith(['e1']);
     });
 
     it('作答：会话已结束、题目不属于会话时拒绝写入', async () => {
@@ -210,7 +208,7 @@ describe('复习会话', () => {
         expect((await finished.json()).message).toBe('REVIEW_SESSION_FINISHED');
 
         mocks.reviewSession.findUnique.mockResolvedValueOnce({ userId: 'user-1', finishedAt: null, items: [] });
-        expect((await RECORD_POST(jsonRequest({ errorItemId: 'e1', result: 'wrong', source: 'review', reviewSessionId: 's1' }))).status).toBe(404);
+        expect((await RECORD_POST(jsonRequest({ errorItemId: 'e1', result: 'wrong', source: 'review', reviewSessionId: 's1', mistakeAnalysis: '概念模糊' }))).status).toBe(404);
 
         expect(mocks.reviewSessionItem.update).not.toHaveBeenCalled();
         expect(mocks.practiceRecord.create).not.toHaveBeenCalled();

@@ -182,7 +182,7 @@ export function createMcpServer(user: User): McpServer {
         "list_due_reviews",
         {
             title: "List due reviews",
-            description: "List questions due for review today, based on answer history and the spaced-review schedule. Optionally filter by notebookId. Returns JSON with reviewStage and nextReviewAt.",
+            description: "List questions due for review today, based on the three-color mastery state (72-hour retest for wrong answers, 72-hour revisit for retest candidates, 30-day due reminders). Optionally filter by notebookId. Returns JSON with reviewStage and nextReviewAt.",
             inputSchema: {
                 notebookId: z.string().optional(),
                 page: z.number().int().min(1).optional(),

@@ -11,7 +11,8 @@ After signing in, open "Settings → General" to adjust your own preferences:
 | SVG animated explanations | On |
 | GeoGebra interactive demos | Off |
 | Duplicate similarity threshold | 90%; a question is a duplicate when the similarity is strictly greater |
-| Mastered threshold | 50%; a question counts as mastered once its mastery probability reaches it |
+| Mastered threshold | Fixed at 85%; final mastery is confirmed by a spaced retest |
+| Daily review suggestion | 15 questions by default, adjustable from 5 to 30; all due questions stay queued, and only today's suggestion is capped |
 
 The interface theme is not in Settings; switch it with the theme button in the top navigation bar: Auto (follow system, the default), Light or Dark. It is also saved per user and carries over when you sign in on another device.
 
@@ -58,7 +59,7 @@ See the [time zone notes](https://github.com/margrop/wrong-notebook/blob/main/do
 AI features send the question text, images, answers, reference answers and explanations needed for the task to the third-party AI provider set by the administrator. After signing in for the first time, every account (admins included) sees an "AI data sharing" dialog listing the data sent, the current provider and the [privacy policy](https://wrong-notebook.margrop.net/en/privacy/). AI features work only after the user agrees:
 
 - "Not now" stops the dialog from opening by itself for the rest of the browsing session. Using any AI feature opens it again; after agreeing, repeat the action once.
-- Without consent the server rejects AI requests (error code `AI_CONSENT_REQUIRED`) and sends nothing to the provider; mastery is estimated by rules, and everything else keeps working.
+- Without consent the server rejects AI requests (error code `AI_CONSENT_REQUIRED`) and sends nothing to the provider; the three-color mastery state is derived locally and everything else keeps working.
 - Under **Settings → Account → AI data sharing** you can see when you agreed, and allow or withdraw. Withdrawing does not affect data already sent to the provider.
 - Consent is stored with the account and is not included in backup exports or imports. Accounts created before this version must agree once as well; an account used only through [Openclaw](Openclaw-Integration-en) must sign in on the web and agree first.
 
@@ -82,7 +83,7 @@ New sign-ups are off by default, so strangers cannot register and use up your AI
 To keep children from using up your API quota by regenerating explanations and questions, admins can set "Daily AI Limit per User" under "Settings → User Management". The user list also shows how many AI actions each person has used today and the tokens consumed (input / output).
 
 - Counted actions are the AI features a user starts: recognizing questions, re-solving, generating and grading practice questions, figures, LaTeX fixes, GeoGebra, animated explanations (including narration scripts), re-tagging and exam papers. Each action counts once; a whole exam paper or re-tagging a whole notebook also counts once. An answer that matches the reference exactly is marked without the AI and does not count; cloud voice synthesis uses the speech provider's quota and does not count either.
-- Mastery evaluation that runs automatically in the background does not count toward the limit, but its tokens are included in the day's token usage.
+- AI mastery evaluation is disabled; the three-color state is derived locally from answer timing and results and uses no AI quota.
 - Token usage comes from the counts the AI provider returns and is recorded per request (including failed requests); requests for which the provider returns no counts add no tokens.
 - 0 means unlimited (the default); admins are not limited. The environment variable `AI_DAILY_LIMIT` sets the default; a value saved on the web page takes precedence.
 - Counts reset at midnight in the application time zone. Once the limit is reached, AI features show "You have used up today's AI allowance".

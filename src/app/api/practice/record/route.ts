@@ -6,7 +6,7 @@ import type { AuthenticatedContext } from "@/lib/api-handler";
 import { badRequest, internalError, notFound, validationError } from "@/lib/api-errors";
 import { createLogger } from "@/lib/logger";
 import { PRACTICE_RESULTS, scheduleMasteryEvaluation } from "@/lib/mastery";
-import { masteryLevelOf } from "@/lib/mastery-status";
+import { MISTAKE_REASON_KEYS, parseMistakeReasonText, serializeMistakeReasonKeys } from "@/lib/practice/mistake-reasons";
 import { MAX_FIGURE_SVG_LENGTH, sanitizeFigureSvg } from "@/lib/figure-svg";
 import { recordReviewItem } from "@/lib/review/session";
 
@@ -23,6 +23,7 @@ const recordSchema = z.object({
     answerText: z.string().max(20000).nullable().optional(),
     analysis: z.string().max(50000).nullable().optional(),
     mistakeAnalysis: z.string().max(50000).nullable().optional(),
+    mistakeReasonKeys: z.array(z.enum(MISTAKE_REASON_KEYS)).max(MISTAKE_REASON_KEYS.length).optional(),
     figureSvg: z.string().max(MAX_FIGURE_SVG_LENGTH).nullable().optional(),
     // manual：在错题详情中直接录入结果，不附带新题；review：在复习会话中作答
     source: z.enum(['practice', 'manual', 'review']).optional(),
@@ -45,10 +46,20 @@ async function handlePost(req: Request, { user }: AuthenticatedContext) {
         let questionFigureSvg: string | null = null;
         let subject = parsed.data.subject;
         const source = parsed.data.source ?? 'practice';
-        const figureSvg = sanitizeFigureSvg(parsed.data.figureSvg);
+        // 只有手动录入允许补录日期；在线作答一律使用服务端时间，避免伪造 72h 间隔
+        const takenAt = source === 'manual' ? parsed.data.takenAt : undefined;
+        if (takenAt && new Date(takenAt).getTime() > Date.now()) {
+            return validationError("Record time cannot be in the future", [
+                { code: 'future_time', path: ['takenAt'], message: 'Future record time' },
+            ]);
+        }
+        const mistakeReasonKeys = serializeMistakeReasonKeys(
+            parsed.data.mistakeReasonKeys ?? parseMistakeReasonText(mistakeAnalysis),
+        );
         // 兼容旧客户端只传 isCorrect 的情况
         const result = parsed.data.result
             ?? (parsed.data.isCorrect === true ? 'correct' : parsed.data.isCorrect === false ? 'wrong' : undefined);
+        const figureSvg = sanitizeFigureSvg(parsed.data.figureSvg);
 
         const userId = user.id;
 
@@ -85,7 +96,15 @@ async function handlePost(req: Request, { user }: AuthenticatedContext) {
             subject ??= item.subject?.name ?? null;
         }
 
-        // 复习会话：结束前允许改判；题目必须属于该会话
+        // 错题的做错记录必须有错因；独立练习（没有关联错题）不强制。
+        // 先校验再写会话项，避免无效请求留下半截数据。
+        if (result === 'wrong' && (errorItemId || practiceQuestionId) && !mistakeAnalysis && !mistakeReasonKeys) {
+            return validationError("Wrong answers need a mistake reason", [
+                { code: 'missing_reason', path: ['mistakeReasonKeys'], message: 'Missing mistake reason' },
+            ]);
+        }
+
+        // 复习会话：结束前允许改判；题目必须属于该会话。72h 内的做对只记录、不升级，由历史重算决定。
         const reviewSessionId = parsed.data.reviewSessionId;
         if (reviewSessionId) {
             if (!errorItemId || (result !== 'correct' && result !== 'wrong')) {
@@ -115,30 +134,18 @@ async function handlePost(req: Request, { user }: AuthenticatedContext) {
                     answerText,
                     analysis,
                     mistakeAnalysis,
+                    mistakeReasonKeys,
                     figureSvg: figureSvg ?? questionFigureSvg,
                     source,
                     ...(reviewSessionId ? { reviewSessionId } : {}),
                 } : {}),
-                ...(parsed.data.takenAt ? { createdAt: new Date(parsed.data.takenAt) } : {}),
+                ...(takenAt ? { createdAt: new Date(takenAt) } : {}),
             },
         });
 
         if (errorItemId && result) {
-            if (source === 'review' && result === 'correct') {
-                // 顺序复习中明确做对，直接标记为已掌握，不必等待后台评估
-                await prisma.errorItem.update({
-                    where: { id: errorItemId },
-                    data: {
-                        masteryProbability: 1,
-                        masteryLevel: masteryLevelOf('mastered'),
-                        masterySource: 'rule',
-                        masteryReason: '顺序复习做对，标记为已掌握',
-                        masteryEvaluatedAt: new Date(),
-                    },
-                });
-            } else {
-                scheduleMasteryEvaluation([errorItemId]);
-            }
+            // 统一由完整历史重算状态：做对不再直接置为已掌握，做错按 72h 规则降级
+            scheduleMasteryEvaluation([errorItemId]);
         }
 
         return NextResponse.json(record);

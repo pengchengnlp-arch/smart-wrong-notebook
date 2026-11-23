@@ -851,7 +851,7 @@ describe('/api/practice', () => {
             expect(mocks.mockPrismaPracticeRecord.create).not.toHaveBeenCalled();
         });
 
-        it('顺序复习做对：记录结果并直接标记为已掌握', async () => {
+        it('顺序复习做对：记录结果并触发状态重算，不再直接置为已掌握', async () => {
             mocks.mockPrismaErrorItem.findUnique.mockResolvedValue({ userId: 'user-123' });
             mocks.mockPrismaErrorItem.update.mockReset();
             mocks.mockPrismaErrorItem.update.mockResolvedValue({ id: 'error-item-1' });
@@ -870,15 +870,8 @@ describe('/api/practice', () => {
                     source: 'review',
                 }),
             });
-            expect(mocks.mockPrismaErrorItem.update).toHaveBeenCalledWith({
-                where: { id: 'error-item-1' },
-                data: expect.objectContaining({
-                    masteryProbability: 1,
-                    masteryLevel: 2,
-                    masterySource: 'rule',
-                }),
-            });
-            expect(mocks.scheduleMasteryEvaluation).not.toHaveBeenCalled();
+            expect(mocks.mockPrismaErrorItem.update).not.toHaveBeenCalled();
+            expect(mocks.scheduleMasteryEvaluation).toHaveBeenCalledWith(['error-item-1']);
         });
 
         it('顺序复习做错：错因随作答记录保存并重新评估掌握', async () => {

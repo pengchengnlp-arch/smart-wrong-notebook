@@ -14,7 +14,6 @@ import { QuestionFigure } from "@/components/question-figure";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { apiClient } from "@/lib/api-client";
 import { toast, confirmDialog } from "@/lib/feedback";
-import { isMastered } from "@/lib/mastery-status";
 import type { MasteryStatus } from "@/lib/mastery-status";
 import type { PracticeHistoryResponse } from "@/types/api";
 
@@ -70,7 +69,7 @@ export function MasteryPanel({ errorItemId, onMasteryStatusChange }: MasteryPane
     };
 
     const latest = data?.records[0];
-    const isPending = !!latest && (!data?.masteryEvaluatedAt || new Date(latest.createdAt) > new Date(data.masteryEvaluatedAt));
+    const isPending = !!latest && (!data?.masteryEvaluatedAt || new Date(latest.recordedAt ?? latest.createdAt) > new Date(data.masteryEvaluatedAt));
 
     // 有新记录尚未评估时轮询，直到后台评估完成
     useEffect(() => {
@@ -86,7 +85,8 @@ export function MasteryPanel({ errorItemId, onMasteryStatusChange }: MasteryPane
 
     const probability = data.masteryProbability;
     const percent = probability === null ? null : Math.round(probability * 100);
-    const barColor = percent === null ? "" : isMastered(probability, data.masteryThreshold) ? "bg-green-500" : percent >= 30 ? "bg-amber-500" : "bg-red-500";
+    const barColor = data.masteryLevel === 2 ? "bg-success" : data.masteryLevel === 1 ? "bg-primary" : "bg-warning";
+    const statusLabel = data.masteryLevel === 2 ? t.notebook.mastered : data.masteryLevel === 1 ? t.notebook.reviewing : t.notebook.review;
     const difficultyLabels = t.practice.difficulty as Record<string, string>;
 
     return (
@@ -106,14 +106,20 @@ export function MasteryPanel({ errorItemId, onMasteryStatusChange }: MasteryPane
                             <span className="text-3xl font-bold">{percent}%</span>
                             <span className="flex items-center gap-2 text-xs text-muted-foreground">
                                 {isPending && <Loader2 className="h-3 w-3 animate-spin" />}
-                                <Badge variant="outline">{data.masterySource === "ai" ? t.mastery.aiEvaluated : t.mastery.estimated}</Badge>
+                                <Badge variant="outline">{statusLabel}</Badge>
+                                {data.masteryLevel === 2 && data.masteryManual && <Badge variant="secondary">{t.mastery.manualConfirmed}</Badge>}
                             </span>
                         </div>
                         <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
                             <div className={`h-full ${barColor} transition-all`} style={{ width: `${percent}%` }} />
                         </div>
                         {data.masteryReason && <p className="text-sm text-muted-foreground">{data.masteryReason}</p>}
-                        <p className="text-xs text-muted-foreground">{t.mastery.thresholdHint.replace("{threshold}", String(data.masteryThreshold))}</p>
+                        {data.masteryLevel === 1 && probability === 0.85 && <p className="text-xs text-muted-foreground">{t.mastery.retestPending}</p>}
+                        {data.masteryLevel === 2 && <p className="text-xs text-muted-foreground">{t.mastery.confirmedHint}</p>}
+                        {data.masteryLevel === 1 && data.masteryLockUntil && new Date(data.masteryLockUntil).getTime() > new Date(data.masteryEvaluatedAt ?? 0).getTime() && <p className="text-xs text-muted-foreground">{t.mastery.lockHint}</p>}
+                        {data.retestDueAt && <p className="text-xs text-muted-foreground">{t.mastery.retestDue.replace("{date}", formatDateTime(data.retestDueAt, "yyyy-MM-dd", timeZone))}</p>}
+                        {data.legacyMasteryProbability != null && <p className="text-xs text-muted-foreground">{t.mastery.legacyAiHint.replace("{value}", String(Math.round(data.legacyMasteryProbability * 100)))}</p>}
+                        <p className="text-xs text-muted-foreground">{t.mastery.thresholdFixed}</p>
                     </div>
                 )}
 
@@ -154,6 +160,7 @@ export function MasteryPanel({ errorItemId, onMasteryStatusChange }: MasteryPane
                                                 {t.mastery.results[record.result as keyof typeof t.mastery.results] || record.result}
                                             </Badge>
                                             {record.difficulty && <Badge variant="secondary">{difficultyLabels[record.difficulty] || record.difficulty}</Badge>}
+                                            {record.result === "correct" && record.masteryEffective === false && data.masteryLevel !== 2 && <Badge variant="outline">{t.mastery.earlyCorrect}</Badge>}
                                             <span className="text-xs text-muted-foreground">
                                                 {record.exam ? `${t.mastery.sources.exam} · ${record.exam.title}` : t.mastery.sources[record.source as keyof typeof t.mastery.sources] || t.mastery.sources.practice}
                                             </span>

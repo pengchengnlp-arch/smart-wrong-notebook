@@ -11,6 +11,7 @@ function makeItem(overrides: Partial<WeakTagSourceItem> = {}): WeakTagSourceItem
         id: 'item-1',
         subjectId: 'sub-1',
         subjectName: '数学',
+        masteryLevel: 0,
         masteryProbability: null,
         tags: [{ name: '一元一次方程', tagSet: 'default' }],
         practiceRecordCount: 0,
@@ -21,22 +22,22 @@ function makeItem(overrides: Partial<WeakTagSourceItem> = {}): WeakTagSourceItem
 
 describe('buildWeakTags', () => {
     it('空输入返回空数组', () => {
-        expect(buildWeakTags([], { masteryThreshold: 50 })).toEqual([]);
+        expect(buildWeakTags([])).toEqual([]);
     });
 
     it('没有标签的错题不参与分组', () => {
         const items = [makeItem({ tags: [] })];
-        expect(buildWeakTags(items, { masteryThreshold: 50 })).toEqual([]);
+        expect(buildWeakTags(items)).toEqual([]);
     });
 
     it('全部已掌握时不返回该组', () => {
-        const items = [makeItem({ practiceRecordCount: 2, masteryProbability: 0.9 })];
-        expect(buildWeakTags(items, { masteryThreshold: 50 })).toEqual([]);
+        const items = [makeItem({ practiceRecordCount: 2, masteryLevel: 2, masteryProbability: 0.85 })];
+        expect(buildWeakTags(items)).toEqual([]);
     });
 
     it('待复习（无练习记录）计入 unmastered', () => {
         const items = [makeItem({ practiceRecordCount: 0, masteryProbability: null })];
-        const result = buildWeakTags(items, { masteryThreshold: 50 });
+        const result = buildWeakTags(items);
         expect(result).toHaveLength(1);
         expect(result[0].unmastered).toBe(1);
         expect(result[0].total).toBe(1);
@@ -47,15 +48,15 @@ describe('buildWeakTags', () => {
     });
 
     it('复习中（低于阈值）计入 unmastered', () => {
-        const items = [makeItem({ practiceRecordCount: 1, masteryProbability: 0.3 })];
-        const result = buildWeakTags(items, { masteryThreshold: 50 });
+        const items = [makeItem({ practiceRecordCount: 1, masteryLevel: 1, masteryProbability: 0.15 })];
+        const result = buildWeakTags(items);
         expect(result[0].unmastered).toBe(1);
     });
 
     it('达到用户阈值的错题视为已掌握，不计入 unmastered', () => {
         // 阈值 60，掌握概率 0.6 视为已掌握
-        const items = [makeItem({ practiceRecordCount: 1, masteryProbability: 0.6 })];
-        expect(buildWeakTags(items, { masteryThreshold: 60 })).toEqual([]);
+        const items = [makeItem({ practiceRecordCount: 1, masteryLevel: 2, masteryProbability: 0.85 })];
+        expect(buildWeakTags(items)).toEqual([]);
     });
 
     it('按（学科、体系、标签名）分组，同学科同体系同名标签合并', () => {
@@ -67,7 +68,7 @@ describe('buildWeakTags', () => {
             // 不同学科：不合并
             makeItem({ id: 'd', subjectId: 'sub-2', subjectName: '物理', tags: [{ name: '方程', tagSet: 'default' }] }),
         ];
-        const result = buildWeakTags(items, { masteryThreshold: 50 });
+        const result = buildWeakTags(items);
         expect(result).toHaveLength(3);
         const bySet = (tagSet: string, subjectId: string | null) =>
             result.find(r => r.tagSet === tagSet && r.subjectId === subjectId);
@@ -83,7 +84,7 @@ describe('buildWeakTags', () => {
                 { name: '代数', tagSet: 'default' },
             ],
         })];
-        const result = buildWeakTags(items, { masteryThreshold: 50 });
+        const result = buildWeakTags(items);
         expect(result).toHaveLength(2);
         expect(result.every(r => r.total === 1 && r.unmastered === 1)).toBe(true);
     });
@@ -94,7 +95,7 @@ describe('buildWeakTags', () => {
             masteryProbability: 0.2,
             recentResults: ['correct', 'wrong', 'not_attempted', null],
         })];
-        const result = buildWeakTags(items, { masteryThreshold: 50 });
+        const result = buildWeakTags(items);
         expect(result[0].recentAttempted).toBe(2);
         expect(result[0].recentCorrect).toBe(1);
         expect(result[0].recentErrorRate).toBeCloseTo(0.5, 5);
@@ -106,7 +107,7 @@ describe('buildWeakTags', () => {
             makeItem({ id: 'b', tags: [{ name: 'A', tagSet: 'default' }], practiceRecordCount: 0, masteryProbability: null }),
             makeItem({ id: 'c', tags: [{ name: 'A', tagSet: 'default' }], practiceRecordCount: 0, masteryProbability: null }),
         ];
-        const result = buildWeakTags(items, { masteryThreshold: 50 });
+        const result = buildWeakTags(items);
         expect(result.map(r => r.tag)).toEqual(['A', 'B']);
         expect(result[0].unmastered).toBe(2);
         expect(result[1].unmastered).toBe(1);
@@ -121,17 +122,17 @@ describe('buildWeakTags', () => {
             // 无记录：错误率 1
             makeItem({ id: 'c', tags: [{ name: '无记录', tagSet: 'default' }], practiceRecordCount: 1, masteryProbability: 0.1, recentResults: [] }),
         ];
-        const result = buildWeakTags(items, { masteryThreshold: 50 });
+        const result = buildWeakTags(items);
         expect(result.map(r => r.tag)).toEqual(['无记录', '半对', '全对']);
     });
 
     it('排序：unmastered 与错误率相同时按 total 降序', () => {
         const items = [
             makeItem({ id: 'a', tags: [{ name: '少', tagSet: 'default' }], practiceRecordCount: 1, masteryProbability: 0.1 }),
-            makeItem({ id: 'b1', tags: [{ name: '多', tagSet: 'default' }], practiceRecordCount: 1, masteryProbability: 0.9 }),
+            makeItem({ id: 'b1', tags: [{ name: '多', tagSet: 'default' }], practiceRecordCount: 1, masteryLevel: 2, masteryProbability: 0.85 }),
             makeItem({ id: 'b2', tags: [{ name: '多', tagSet: 'default' }], practiceRecordCount: 0, masteryProbability: null }),
         ];
-        const result = buildWeakTags(items, { masteryThreshold: 50 });
+        const result = buildWeakTags(items);
         expect(result.map(r => r.tag)).toEqual(['多', '少']);
         expect(result[0].total).toBe(2);
         expect(result[0].unmastered).toBe(1);
@@ -152,9 +153,10 @@ describe('buildWeakTags', () => {
             id: 'mastered-item',
             tags: [{ name: '已掌握', tagSet: 'default' }],
             practiceRecordCount: 2,
-            masteryProbability: 0.9,
+            masteryLevel: 2,
+            masteryProbability: 0.85,
         }));
-        const result = buildWeakTags(items, { masteryThreshold: 50 });
+        const result = buildWeakTags(items);
         expect(result).toHaveLength(10);
         expect(result.every(r => r.unmastered > 0)).toBe(true);
         expect(result.some(r => r.tag === '已掌握')).toBe(false);
@@ -162,7 +164,7 @@ describe('buildWeakTags', () => {
 
     it('subjectId 为 null 时仍可分组，subjectName 回退 Unknown', () => {
         const items = [makeItem({ subjectId: null, subjectName: null })];
-        const result = buildWeakTags(items, { masteryThreshold: 50 });
+        const result = buildWeakTags(items);
         expect(result[0].subjectId).toBeNull();
         expect(result[0].subjectName).toBe('Unknown');
     });

@@ -111,7 +111,7 @@ export default function ExamDetailPage() {
                             questionId: question.id,
                             result: draft[question.id],
                             ...(draft[question.id] === "wrong" && mistake
-                                ? { mistakeAnalysis: joinMistakeReasons(mistake.keys, mistake.otherText.trim()) }
+                                ? { mistakeAnalysis: joinMistakeReasons(mistake.keys, mistake.otherText.trim()), mistakeReasonKeys: mistake.keys }
                                 : {}),
                         };
                     }),

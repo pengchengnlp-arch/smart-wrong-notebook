@@ -8,6 +8,7 @@ import { DuplicateThresholdSetting } from "@/components/settings/duplicate-thres
 import { GeogebraPreferenceSetting } from "@/components/settings/geogebra-preference-setting";
 import { ImportPreferenceSetting } from "@/components/settings/import-preference-setting";
 import { MasteryThresholdSetting } from "@/components/settings/mastery-threshold-setting";
+import { DailyReviewBudgetSetting } from "@/components/settings/daily-review-budget-setting";
 import { QuestionGradeSetting } from "@/components/settings/question-grade-setting";
 import { SvgAnimationPreferenceSetting } from "@/components/settings/svg-animation-preference-setting";
 import { QuestionNumberingSetting } from "@/components/settings/question-numbering-setting";
@@ -89,6 +90,7 @@ export function GeneralSettings({ config, setConfig, isAdmin, disabled }: Genera
             <GeogebraPreferenceSetting />
             <DuplicateThresholdSetting />
             <MasteryThresholdSetting />
+            <DailyReviewBudgetSetting />
         </div>
     );
 }

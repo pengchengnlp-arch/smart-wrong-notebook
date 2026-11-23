@@ -170,8 +170,8 @@ describe('/api/user', () => {
             expect(mocks.mockPrismaUser.update).not.toHaveBeenCalled();
         });
 
-        it('应该更新已掌握阈值，并按新阈值同步错题的 masteryLevel', async () => {
-            mocks.mockPrismaUser.update.mockResolvedValue({ id: 'user-1', masteryThreshold: 80 });
+        it('已掌握阈值固定为 85，传入其他值也归一为 85', async () => {
+            mocks.mockPrismaUser.update.mockResolvedValue({ id: 'user-1', masteryThreshold: 85 });
 
             const response = await PATCH(new Request('http://localhost/api/user', {
                 method: 'PATCH',
@@ -180,21 +180,9 @@ describe('/api/user', () => {
             }));
 
             expect(response.status).toBe(200);
-            expect(await response.json()).toEqual({ masteryThreshold: 80 });
-            expect(mocks.mockPrismaUser.update.mock.calls[0][0].data).toEqual({ masteryThreshold: 80 });
-            const syncCalls = mocks.mockPrismaErrorItem.updateMany.mock.calls as unknown as [{ where: unknown; data: unknown }][];
-            expect(syncCalls.map(([args]) => args)).toEqual(expect.arrayContaining([
-                expect.objectContaining({
-                    where: {
-                        AND: expect.arrayContaining([
-                            { userId: 'user-1', masteryLevel: { not: 2 } },
-                            { OR: [{ masteryLevel: 2 }, expect.objectContaining({ masteryProbability: { gte: 0.8 } })] },
-                        ]),
-                    },
-                    data: { masteryLevel: 2 },
-                }),
-                expect.objectContaining({ data: { masteryLevel: 1 } }),
-            ]));
+            expect(await response.json()).toEqual({ masteryThreshold: 85 });
+            expect(mocks.mockPrismaUser.update.mock.calls[0][0].data).toEqual({ masteryThreshold: 85 });
+            expect(mocks.mockPrismaErrorItem.updateMany).not.toHaveBeenCalled();
         });
 
         it('未修改已掌握阈值时不同步 masteryLevel', async () => {

@@ -57,7 +57,7 @@ beforeAll(async () => {
     for (let start = 0; start < ids.length; start += 400) {
         const slice = ids.slice(start, start + 400);
         await database.errorItem.createMany({
-            data: slice.map((id) => ({ id, shortId: id, userId: 'scale-user', subjectId: 'math', originalImageUrl: '', questionText: id, createdAt })),
+            data: slice.map((id) => ({ id, shortId: id, userId: 'scale-user', subjectId: 'math', originalImageUrl: '', questionText: id, createdAt, masteryLevel: 1, masteryProbability: 0.15, masteryLockUntil: new Date(now - DAY) })),
         });
         await database.practiceRecord.createMany({
             data: slice.map((id) => ({ userId: 'scale-user', errorItemId: id, result: 'wrong', source: 'practice', createdAt: new Date(now - 3 * DAY) })),
@@ -90,8 +90,8 @@ describe('错题超过 SQLite 参数上限时', () => {
         const data = await response.json();
         expect(data.total).toBe(ITEM_COUNT);
         expect(data.items).toHaveLength(18);
-        // 每道题都做错过一次，仍停留在第一轮
-        expect(data.items[0]).toMatchObject({ reviewStage: 0, masteryStatus: 'reviewing' });
+        // 每道题都做错过一次，处于 15% 复习中
+        expect(data.items[0]).toMatchObject({ reviewStage: 1, masteryStatus: 'reviewing' });
     });
 
     it('今日复习翻页与按错题本筛选正常', async () => {

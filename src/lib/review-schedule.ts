@@ -1,45 +1,71 @@
 import { getDayRange, shiftCalendarDate } from "@/lib/date-time";
 
-/** 艾宾浩斯复习间隔（天）：连续做对一次进入下一档，做错回到第一档 */
-export const REVIEW_INTERVALS = [1, 2, 4, 7, 15, 30] as const;
-
-export interface ReviewRecord {
-    result: string | null;
+/**
+ * 复习计划：由错题当前状态推导，不再使用每题六档艾宾浩斯。
+ * - 待复习：录入后次日进入待复习池；
+ * - 复习中 15%：做错后 72 小时进入待复习池；
+ * - 复习中 85%：有效做对后 72 小时进入待复习池，30 个自然日升级为到期回访；
+ * - 已掌握：不再进入待复习池。
+ */
+export interface ReviewPlanItem {
     createdAt: Date;
+    masteryLevel: number;
+    masteryProbability: number | null;
+    masteryLockUntil: Date | null;
+    retestAvailableAt: Date | null;
+    retestDueAt: Date | null;
 }
 
 export interface ReviewPlan {
-    /** 当前所在档位，等于末尾连续做对的次数 */
+    /** 最早可复习时间；为空表示不再安排复习 */
+    availableAt: Date | null;
+    /** 30 天回访到期时间；为空表示没有回访提醒 */
+    dueAt: Date | null;
+    /** 优先级：1 到期回访，2 做错 72h 到期，3 新错题，4 85% 待复测未到期，99 已掌握 */
+    priority: number;
+    /** 兼容旧接口：0 待复习，1 做错复习中，2 做对待复测，3 已掌握 */
     stage: number;
-    /** 下次复习时间；已完成全部间隔时为 null */
+    /** 兼容旧接口：到期时间或最早可复习时间 */
     nextReviewAt: Date | null;
 }
 
-/**
- * 根据作答历史推算复习计划：以最近一次作答（没有作答时以录入时间）为起点，
- * 加上当前档位的间隔。未作答（not_attempted）的记录不影响计划。
- */
-export function getReviewPlan(itemCreatedAt: Date, records: ReviewRecord[], timeZone: string): ReviewPlan {
-    const answered = records
-        .filter((record) => record.result === "correct" || record.result === "wrong")
-        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
-
-    let stage = 0;
-    for (let i = answered.length - 1; i >= 0 && answered[i].result === "correct"; i--) {
-        stage++;
+/** 根据错题状态计算复习计划；timeZone 用于 30 个自然日的边界 */
+export function getReviewPlan(item: ReviewPlanItem, timeZone: string, now = new Date()): ReviewPlan {
+    if (item.masteryLevel === 2) {
+        return { availableAt: null, dueAt: null, priority: 99, stage: 3, nextReviewAt: null };
     }
 
-    if (stage >= REVIEW_INTERVALS.length) {
-        return { stage, nextReviewAt: null };
+    if (item.masteryLevel === 0) {
+        const availableAt = getDayRange(shiftCalendarDate(item.createdAt, timeZone, 1), timeZone).start;
+        return { availableAt, dueAt: availableAt, priority: 3, stage: 0, nextReviewAt: availableAt };
     }
 
-    const last = answered.at(-1)?.createdAt ?? itemCreatedAt;
-    // 按日历日安排：到期当天的零点起即可复习
-    const nextReviewAt = getDayRange(shiftCalendarDate(last, timeZone, REVIEW_INTERVALS[stage]), timeZone).start;
-    return { stage, nextReviewAt };
+    if (item.masteryProbability !== null && item.masteryProbability >= 0.85) {
+        const availableAt = item.retestAvailableAt ?? item.createdAt;
+        const dueAt = item.retestDueAt;
+        const isRetestDue = dueAt !== null && dueAt.getTime() <= now.getTime();
+        return {
+            availableAt,
+            dueAt,
+            priority: isRetestDue ? 1 : 4,
+            stage: 2,
+            nextReviewAt: dueAt ?? availableAt,
+        };
+    }
+
+    const availableAt = item.masteryLockUntil ?? item.createdAt;
+    return { availableAt, dueAt: availableAt, priority: 2, stage: 1, nextReviewAt: availableAt };
 }
 
-/** 下次复习时间不晚于今天（应用时区）即为到期 */
-export function isReviewDue(plan: ReviewPlan, timeZone: string, now = new Date()): boolean {
-    return plan.nextReviewAt !== null && plan.nextReviewAt < getDayRange(now, timeZone).end;
+/** 最早可复习时间已到即进入待复习池 */
+export function isReviewDue(plan: ReviewPlan, now = new Date()): boolean {
+    return plan.availableAt !== null && plan.availableAt.getTime() <= now.getTime();
+}
+
+/** 待复习池排序：优先级升序，再按到期/可复习时间升序 */
+export function compareReviewPlans(a: ReviewPlan, b: ReviewPlan): number {
+    if (a.priority !== b.priority) return a.priority - b.priority;
+    const aTime = a.dueAt?.getTime() ?? a.availableAt?.getTime() ?? Number.MAX_SAFE_INTEGER;
+    const bTime = b.dueAt?.getTime() ?? b.availableAt?.getTime() ?? Number.MAX_SAFE_INTEGER;
+    return aTime - bTime;
 }

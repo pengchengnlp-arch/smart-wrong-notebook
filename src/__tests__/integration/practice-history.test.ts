@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
     user: { findUnique: vi.fn() },
-    errorItem: { findUnique: vi.fn(), findMany: vi.fn() },
+    errorItem: { findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn() },
     practiceRecord: { create: vi.fn() },
     scheduleMasteryEvaluation: vi.fn(),
     session: { user: { id: 'user-1', email: 'user@example.com' }, expires: '2099-01-01' },

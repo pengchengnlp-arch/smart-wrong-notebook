@@ -3,7 +3,7 @@ import { withAdmin } from "@/lib/api-handler"
 import { prisma } from "@/lib/prisma"
 import { notFound, internalError } from "@/lib/api-errors"
 import { countByMasteryStatus } from "@/lib/mastery"
-import { PRACTICE_RECORD_COUNT, masteryStatusOf } from "@/lib/mastery-status"
+import { PRACTICE_RECORD_COUNT, masteryStatusFromLevel } from "@/lib/mastery-status"
 import { createLogger } from "@/lib/logger"
 
 const logger = createLogger('api:admin:users:id:detail')
@@ -99,6 +99,7 @@ export const GET = withAdmin(async (_req: Request, { params }: RouteContext) => 
                 questionText: true,
                 ocrText: true,
                 masteryProbability: true,
+                masteryLevel: true,
                 createdAt: true,
                 _count: PRACTICE_RECORD_COUNT,
                 subject: {
@@ -126,7 +127,7 @@ export const GET = withAdmin(async (_req: Request, { params }: RouteContext) => 
                 id: item.id,
                 questionText: item.questionText,
                 ocrText: item.ocrText,
-                masteryStatus: masteryStatusOf(item._count.practiceRecords, item.masteryProbability, user.masteryThreshold),
+                masteryStatus: masteryStatusFromLevel(item.masteryLevel),
                 createdAt: item.createdAt,
                 subject: item.subject,
             })),
