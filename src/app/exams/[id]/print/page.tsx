@@ -113,7 +113,7 @@ export default function ExamPrintPage() {
         } : prev));
     };
 
-    const downloadHtml = async () => {
+    const downloadHtml = () => {
         if (!sheetRef.current) return;
         const clone = sheetRef.current.cloneNode(true) as HTMLElement;
         clone.querySelectorAll(".figure-scale-editor-controls, .answer-space-controls, .print\\:hidden").forEach((element) => element.remove());
@@ -159,7 +159,7 @@ export default function ExamPrintPage() {
                         )}
                     </div>
                     <div className="flex flex-wrap gap-2 sm:ml-auto">
-                        <Button variant="outline" size="sm" onClick={() => void downloadHtml()}>
+                        <Button variant="outline" size="sm" onClick={downloadHtml}>
                             <Download className="mr-2 h-4 w-4" />
                             {t.exam.downloadHtml}
                         </Button>
