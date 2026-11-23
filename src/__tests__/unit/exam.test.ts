@@ -7,7 +7,7 @@ vi.mock('@/lib/prisma', () => ({ prisma: {} }));
 vi.mock('@/lib/ai', () => ({ getAIService: vi.fn() }));
 
 import { buildSourceWhere, pickLeastPracticed, sampleItems, snapshotOriginalQuestion, summarizePaperStatus, EXAM_MODES } from '@/lib/exam/exam';
-import { buildExamHtmlDocument, examFileName, KATEX_CSS_URL } from '@/lib/exam/exam-print';
+import { buildExamHtmlDocument, examFileName, KATEX_CSS_URL, extractKaTeXCssFromDocument } from '@/lib/exam/exam-print';
 import { regionFromPoints } from '@/lib/image-crop';
 
 describe('buildSourceWhere', () => {
@@ -188,12 +188,50 @@ describe('snapshotOriginalQuestion', () => {
 });
 
 describe('exam-print', () => {
-    it('导出文档包含 KaTeX 样式并转义标题', () => {
+    it('未提供内联样式时导出文档回退 KaTeX 外链并转义标题', () => {
         const html = buildExamHtmlDocument('<数学> & 物理', '<div class="exam-sheet">内容</div>');
         expect(html.startsWith('<!doctype html>')).toBe(true);
-        expect(html).toContain(KATEX_CSS_URL);
+        expect(html).toContain(`<link rel="stylesheet" href="${KATEX_CSS_URL}">`);
         expect(html).toContain('<title>&lt;数学&gt; &amp; 物理</title>');
         expect(html).toContain('<div class="exam-sheet">内容</div>');
+    });
+
+    it('提供内联样式时导出文档内联 KaTeX 样式，不再依赖 CDN', () => {
+        const css = '.katex { font-size: 1.21em; }';
+        const html = buildExamHtmlDocument('期中卷', '<div class="exam-sheet">内容</div>', 'zh-CN', css);
+        expect(html).toContain(`<style>${css}</style>`);
+        expect(html).not.toContain(KATEX_CSS_URL);
+    });
+
+    it('内联样式中的相对字体地址改写为与 CSS 版本一致的 CDN 绝对地址', () => {
+        const css = '@font-face { font-family: KaTeX_Main; src: url(fonts/KaTeX_Main-Regular.woff2) format("woff2"); }';
+        const html = buildExamHtmlDocument('期中卷', '<div></div>', 'zh-CN', css);
+        const fontBase = KATEX_CSS_URL.replace(/katex\.min\.css$/, '');
+        expect(html).toContain(`url(${fontBase}fonts/KaTeX_Main-Regular.woff2)`);
+        expect(html).not.toContain('url(fonts/');
+    });
+
+    it('内联样式包含 </style 时放弃内联并回退 CDN 外链', () => {
+        const html = buildExamHtmlDocument('期中卷', '<div></div>', 'zh-CN', '.katex::after { content: "</style>"; }');
+        expect(html).toContain(`<link rel="stylesheet" href="${KATEX_CSS_URL}">`);
+        expect(html).not.toContain('.katex::after');
+    });
+
+    it('页面样式表中没有 KaTeX 样式时提取函数返回 null', () => {
+        expect(extractKaTeXCssFromDocument()).toBeNull();
+    });
+
+    it('从已加载的同源样式表中提取 KaTeX 公式样式', () => {
+        const style = document.createElement('style');
+        style.textContent = '.katex { font-size: 1.21em; } .other { color: red; }';
+        document.head.appendChild(style);
+        try {
+            const css = extractKaTeXCssFromDocument();
+            expect(css).toContain('.katex');
+            expect(css).toContain('1.21em');
+        } finally {
+            style.remove();
+        }
     });
 
     it('KaTeX 样式版本与安装的 katex 一致，避免类名前缀不匹配', async () => {

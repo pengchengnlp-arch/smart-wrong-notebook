@@ -11,7 +11,7 @@ import { ExamFigureScaleBar } from "@/components/exam/exam-figure-scale-bar";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { usePageTitle } from "@/lib/page-title";
 import { apiClient } from "@/lib/api-client";
-import { EXAM_PRINT_CSS, buildExamHtmlDocument, examFileName } from "@/lib/exam/exam-print";
+import { EXAM_PRINT_CSS, buildExamHtmlDocument, examFileName, extractKaTeXCssFromDocument } from "@/lib/exam/exam-print";
 import {
     ANSWER_SPACE_STORAGE_KEY,
     EXAM_PRINT_INCLUDE_ANSWERS_STORAGE_KEY,
@@ -113,11 +113,12 @@ export default function ExamPrintPage() {
         } : prev));
     };
 
-    const downloadHtml = () => {
+    const downloadHtml = async () => {
         if (!sheetRef.current) return;
         const clone = sheetRef.current.cloneNode(true) as HTMLElement;
         clone.querySelectorAll(".figure-scale-editor-controls, .answer-space-controls, .print\\:hidden").forEach((element) => element.remove());
-        const html = buildExamHtmlDocument(paper.title, clone.outerHTML, language === "en" ? "en" : "zh-CN");
+        // 内联页面已加载的 KaTeX 样式，导出的独立 HTML 离线打开也能渲染公式；取不到时内部回退 CDN 外链
+        const html = buildExamHtmlDocument(paper.title, clone.outerHTML, language === "en" ? "en" : "zh-CN", extractKaTeXCssFromDocument());
         const url = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
         const link = document.createElement("a");
         link.href = url;
@@ -158,7 +159,7 @@ export default function ExamPrintPage() {
                         )}
                     </div>
                     <div className="flex flex-wrap gap-2 sm:ml-auto">
-                        <Button variant="outline" size="sm" onClick={downloadHtml}>
+                        <Button variant="outline" size="sm" onClick={() => void downloadHtml()}>
                             <Download className="mr-2 h-4 w-4" />
                             {t.exam.downloadHtml}
                         </Button>
