@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { signOut } from "next-auth/react";
 import { Loader2, UserX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -12,6 +11,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { apiClient, ApiError } from "@/lib/api-client";
 import { toast } from "@/lib/feedback";
 import { frontendLogger } from "@/lib/frontend-logger";
+import { logoutToLogin } from "@/lib/logout";
 
 interface DeleteAccountSettingsProps {
     isAdmin: boolean;
@@ -38,7 +38,7 @@ export function DeleteAccountSettings({ isAdmin }: DeleteAccountSettingsProps) {
         try {
             await apiClient.delete("/api/user", { body: JSON.stringify({ password }) });
             toast.success(text.success);
-            await signOut({ callbackUrl: "/login" });
+            await logoutToLogin();
         } catch (error) {
             const wrongPassword = error instanceof ApiError && error.status === 400;
             if (!wrongPassword) frontendLogger.error("[DeleteAccountSettings]", "delete account failed", { error });

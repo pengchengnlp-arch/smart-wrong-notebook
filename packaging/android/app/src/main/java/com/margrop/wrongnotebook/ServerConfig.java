@@ -46,13 +46,20 @@ final class ServerConfig {
         return result;
     }
 
-    /** 判断链接是否与服务器同源（协议、主机、端口一致） */
+    /** 判断链接是否与服务器同源（主机、端口一致；http 与 https 之间视为同源，兼容 http→https 升级） */
     static boolean isSameOrigin(Uri url, String serverUrl) {
         if (url == null || serverUrl == null) return false;
         Uri server = Uri.parse(serverUrl);
-        return equalsIgnoreCase(url.getScheme(), server.getScheme())
+        boolean sameScheme = equalsIgnoreCase(url.getScheme(), server.getScheme());
+        boolean webSchemes = isWebScheme(url) && isWebScheme(server);
+        return (sameScheme || webSchemes)
                 && equalsIgnoreCase(url.getHost(), server.getHost())
                 && port(url) == port(server);
+    }
+
+    /** 是否为 http/https 链接 */
+    private static boolean isWebScheme(Uri uri) {
+        return "http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme());
     }
 
     private static boolean equalsIgnoreCase(String a, String b) {

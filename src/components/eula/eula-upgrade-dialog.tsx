@@ -1,13 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { signOut } from "next-auth/react";
 import { Loader2 } from "lucide-react";
 import { EulaSummary } from "@/components/eula/eula-summary";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { toast } from "@/lib/feedback";
 import { frontendLogger } from "@/lib/frontend-logger";
+import { logoutToLogin } from "@/lib/logout";
 import type { EulaStatus } from "@/lib/eula/types";
 
 interface EulaUpgradeDialogProps {
@@ -50,7 +50,7 @@ export function EulaUpgradeDialog({ status, onAccept }: EulaUpgradeDialogProps) 
                 )}
                 <EulaSummary />
                 <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                    <Button variant="outline" onClick={() => signOut({ callbackUrl: "/login" })} disabled={busy}>
+                    <Button variant="outline" onClick={() => void logoutToLogin()} disabled={busy}>
                         {t.eula.logout}
                     </Button>
                     <Button onClick={handleAccept} disabled={busy}>

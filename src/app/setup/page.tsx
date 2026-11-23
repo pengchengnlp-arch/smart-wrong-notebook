@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { signOut, useSession } from "next-auth/react";
+import { useSession } from "next-auth/react";
 import { Loader2 } from "lucide-react";
 import { AuthShell } from "@/components/auth-shell";
 import { SetupWizard } from "@/components/setup/setup-wizard";
@@ -10,6 +10,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { apiClient } from "@/lib/api-client";
 import { frontendLogger } from "@/lib/frontend-logger";
+import { logoutToLogin } from "@/lib/logout";
 import { usePageTitle } from "@/lib/page-title";
 
 interface SetupStatus {
@@ -53,7 +54,7 @@ export default function SetupPage() {
                     )}
                     <button
                         type="button"
-                        onClick={() => signOut({ callbackUrl: "/login" })}
+                        onClick={() => void logoutToLogin()}
                         className="w-full text-center text-sm text-muted-foreground hover:text-foreground"
                     >
                         {t.setup.logout}

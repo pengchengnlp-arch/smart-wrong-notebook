@@ -2,13 +2,13 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { signOut } from 'next-auth/react';
 import { DeleteAccountSettings } from '@/components/settings/delete-account-settings';
 import { LanguageProvider } from '@/contexts/LanguageContext';
 import { apiClient, ApiError } from '@/lib/api-client';
 import { toast } from '@/lib/feedback';
+import { logoutToLogin } from '@/lib/logout';
 
-vi.mock('next-auth/react', () => ({ signOut: vi.fn() }));
+vi.mock('@/lib/logout', () => ({ logoutToLogin: vi.fn() }));
 vi.mock('@/lib/api-client', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@/lib/api-client')>();
     return { ...actual, apiClient: { delete: vi.fn() } };
@@ -66,7 +66,7 @@ describe('注销账号设置', () => {
         await submitWithPassword('secret1');
 
         expect(apiClient.delete).toHaveBeenCalledWith('/api/user', { body: JSON.stringify({ password: 'secret1' }) });
-        expect(signOut).toHaveBeenCalledWith({ callbackUrl: '/login' });
+        expect(logoutToLogin).toHaveBeenCalled();
     });
 
     it('密码错误时提示并保持登录', async () => {
@@ -76,6 +76,6 @@ describe('注销账号设置', () => {
         await submitWithPassword('wrong');
 
         expect(toast.error).toHaveBeenCalledWith('密码错误');
-        expect(signOut).not.toHaveBeenCalled();
+        expect(logoutToLogin).not.toHaveBeenCalled();
     });
 });
