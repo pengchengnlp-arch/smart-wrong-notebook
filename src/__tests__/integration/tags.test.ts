@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
     },
     mockPrismaKnowledgeTag: {
         findMany: vi.fn(),
+        findFirst: vi.fn(),
+        create: vi.fn(),
     },
     mockPrismaUser: {
         findUnique: vi.fn(),
@@ -350,6 +352,9 @@ describe('/api/tags', () => {
         beforeEach(() => {
             mocks.mockGetServerSession.mockResolvedValue({ user: { email: 'user@example.com' }, expires: '2099-01-01' });
             mocks.mockPrismaUser.findUnique.mockResolvedValue({ id: 'user-1', email: 'user@example.com' });
+            // 默认无重名、创建成功；各用例按需覆盖
+            mocks.mockPrismaKnowledgeTag.findFirst.mockResolvedValue(null);
+            mocks.mockPrismaKnowledgeTag.create.mockResolvedValue({ id: 'tag-1', name: '标签', subject: 'math', parentId: null, tagSet: 'default', isSystem: false, userId: 'user-1' });
         });
 
         it('缺少 name 或 subject 时返回 400', async () => {
@@ -364,14 +369,48 @@ describe('/api/tags', () => {
             }
         });
 
-        it('parentId 为 null、tagSet 为空串时按缺省处理，不返回 400', async () => {
+        it('parentId 为 null、tagSet 为空白串时按缺省体系创建并返回 201', async () => {
             const { POST } = await import('@/app/api/tags/route');
             const response = await POST(new Request('http://localhost/api/tags', {
                 method: 'POST',
                 body: JSON.stringify({ name: '标签', subject: 'math', parentId: null, tagSet: '  ' }),
                 headers: { 'Content-Type': 'application/json' },
             }));
-            expect(response.status).not.toBe(400);
+            const data = await response.json();
+
+            expect(response.status).toBe(201);
+            expect(data.tag).toMatchObject({ name: '标签', subject: 'math', parentId: null, tagSet: 'default' });
+            expect(mocks.mockPrismaKnowledgeTag.create).toHaveBeenCalledWith({
+                data: { name: '标签', subject: 'math', parentId: null, isSystem: false, userId: 'user-1', tagSet: 'default' },
+            });
+        });
+
+        it('同一父节点下已存在同名标签时返回 409，不重复创建', async () => {
+            const { POST } = await import('@/app/api/tags/route');
+            mocks.mockPrismaKnowledgeTag.findFirst.mockResolvedValue({ id: 'existing' });
+
+            const response = await POST(new Request('http://localhost/api/tags', {
+                method: 'POST',
+                body: JSON.stringify({ name: '标签', subject: 'math' }),
+                headers: { 'Content-Type': 'application/json' },
+            }));
+
+            expect(response.status).toBe(409);
+            expect(mocks.mockPrismaKnowledgeTag.create).not.toHaveBeenCalled();
+        });
+
+        it('父节点不在同学科同体系下时返回 400', async () => {
+            const { POST } = await import('@/app/api/tags/route');
+            mocks.mockPrismaKnowledgeTag.findFirst.mockResolvedValue(null);
+
+            const response = await POST(new Request('http://localhost/api/tags', {
+                method: 'POST',
+                body: JSON.stringify({ name: '子标签', subject: 'math', parentId: 'other-subject-tag' }),
+                headers: { 'Content-Type': 'application/json' },
+            }));
+
+            expect(response.status).toBe(400);
+            expect(mocks.mockPrismaKnowledgeTag.create).not.toHaveBeenCalled();
         });
 
         it('parentId 为非法类型时返回 400', async () => {
