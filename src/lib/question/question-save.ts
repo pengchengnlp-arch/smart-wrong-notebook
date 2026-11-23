@@ -137,10 +137,12 @@ async function saveQuestionInner(user: User, body: ImportQuestionInput, options:
     const hasFigure = !!body.hasFigure || figureSvg !== null || figureImage !== null;
 
     // 校验传入的 paperLevel 是否有效（不创建分组，分组在事务内按需创建）
+    // 空字符串/空白视同未指定：校对页在没有卷别分组时会提交空串，此时应等事务内创建默认分组
+    const requestedPaperLevel = typeof paperLevel === 'string' ? paperLevel.trim() : null;
     let resolvedPaperLevel: string | null = null;
-    if (paperLevel !== null && paperLevel !== undefined) {
+    if (requestedPaperLevel) {
         const group = await prisma.paperGroup.findFirst({
-            where: { id: paperLevel, userId: user.id, isActive: true },
+            where: { id: requestedPaperLevel, userId: user.id, isActive: true },
             select: { id: true },
         });
         if (!group) {

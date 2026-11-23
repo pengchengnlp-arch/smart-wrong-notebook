@@ -342,6 +342,17 @@ describe('/api/error-items', () => {
             expect(mocks.mockPrismaErrorItem.create.mock.calls[0][0].data.paperLevel).toBe(paperLevel);
         });
 
+        it('空字符串卷别按未指定处理，使用默认分组而不是报错', async () => {
+            mocks.mockPrismaErrorItem.create.mockResolvedValue({ id: 'new-item', userId: 'user-123' });
+            const response = await POST(new Request('http://localhost/api/error-items', {
+                method: 'POST', body: JSON.stringify({ questionText: '新题', difficultyStars: 2, paperLevel: '' }),
+            }));
+            expect(response.status).toBe(201);
+            expect(mocks.mockPrismaErrorItem.create.mock.calls[0][0].data.paperLevel).toBe('group-a');
+            // 空串不应按分组 id 查询校验
+            expect(mocks.mockPrismaPaperGroup.findFirst.mock.calls.some(([args]) => args?.where?.id === '')).toBe(false);
+        });
+
         it('接受迁移生成的 32 位卷别分组 id', async () => {
             mocks.mockPrismaErrorItem.create.mockResolvedValue({ id: 'new-item', userId: 'user-123' });
             const legacyGroupId = '98af77b108b49481cd45b59bba221813';

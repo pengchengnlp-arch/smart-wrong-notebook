@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CorrectionEditor } from '@/components/correction-editor';
 import { LanguageProvider } from '@/contexts/LanguageContext';
 import { apiClient } from '@/lib/api-client';
+import { invalidatePaperGroupsCache } from '@/lib/hooks/use-paper-groups';
 import { translations } from '@/lib/translations';
 
 vi.mock('@/lib/api-client', () => ({ apiClient: { get: vi.fn(async (url: string) => {
@@ -165,4 +166,17 @@ describe('校对页的默认卷别与手工覆盖', () => {
         await clickButton(translations.zh.editor.save);
         expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ hasFigure: false, figureSvg: null }));
     });
+    it('没有卷别分组时保存不提交空字符串，交给服务端创建默认分组', async () => {
+        invalidatePaperGroupsCache();
+        onSave.mockClear();
+        vi.mocked(apiClient.get).mockImplementation(async (url) => url === '/api/notebooks' ? [] : url === '/api/paper-groups' ? [] : {});
+        await renderEditor();
+
+        // 没有分组时下拉框会显示第一个选项，但内部 paperLevel 为空字符串，保存时应转为未指定
+        await clickButton(translations.zh.editor.save);
+
+        expect(onSave).toHaveBeenCalled();
+        expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ paperLevel: undefined }));
+    });
+
 });

@@ -147,7 +147,7 @@ export function CorrectionEditor({ initialData, onSave, onCancel, imagePreview, 
         if (isSaving) return; // 防止重复点击
         setIsSaving(true);
         try {
-            await onSave({ ...data, paperLevel, mistakeStatus: normalizeMistakeStatusForSave(data.mistakeStatus, data.wrongAnswerText) });
+            await onSave({ ...data, paperLevel: paperLevel || undefined, mistakeStatus: normalizeMistakeStatusForSave(data.mistakeStatus, data.wrongAnswerText) });
         } finally {
             setIsSaving(false);
         }
