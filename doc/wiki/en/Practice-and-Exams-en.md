@@ -17,7 +17,7 @@ Answers are checked when you submit. If your answer matches the reference answer
 
 Each question keeps the most recently generated variant and its solution. Reopening practice shows that question and when it was generated without calling the AI again; click "Regenerate" for a new one, which replaces the saved variant.
 
-Every generated variant is saved as an independent practice-history question. The **Practice** page (a separate navigation entry) lists all generated variants and filters them by notebook, knowledge point, difficulty and attempt status. Opening one lets you answer it directly and repeat the same question without calling AI again. Answer records reference that history question, making accuracy and attempt counts measurable; history questions survive deletion of the original mistake. If generation succeeds but saving fails, the page shows a warning; refresh or generate again. On phones the bottom navigation keeps only four buttons (Add, Notebooks, Practice, Stats), and the top of the **Practice** page offers quick entries for Review, Exams and Question Bank; the desktop top navigation still shows all seven entries.
+Every generated variant is saved as an independent practice-history question. The **Practice** tab under the **Drills** navigation entry lists all generated variants and filters them by notebook, knowledge point, difficulty and attempt status. Opening one lets you answer it directly and repeat the same question without calling AI again. Answer records reference that history question, making accuracy and attempt counts measurable; history questions survive deletion of the original mistake. If generation succeeds but saving fails, the page shows a warning; refresh or generate again. The **Drills** navigation entry groups Practice, Exams and Question Bank together; phones and desktops share the same five-entry navigation, and the segmented switcher at the top of the page moves between the three sections. Review remains its own navigation entry.
 
 ## Mastery
 
@@ -43,7 +43,7 @@ Mastery states help plan reviews. They do not guarantee understanding and are no
 
 ## Review and review history
 
-The **Review** page in the navigation lists questions due today, and the home page shows how many are due. On phones, reach it from the **Review** quick entry at the top of the Practice page or the "due today" tile on the home page; the bottom **Practice** button stays highlighted while reviewing.
+The **Review** page in the navigation lists questions due today, and the home page shows how many are due. Review is its own navigation entry on both phones and desktops, and the "due today" tile on the home page also links straight to it.
 
 - Reviews follow intervals of 1, 2, 4, 7, 15 and 30 days: the first review is the day after adding a question; each correct answer moves it to the next interval, and a wrong answer starts over.
 - Intervals count from the most recent answer, whether from similar-question practice, drawn review questions, manual entry, exams or duplicate imports; "not attempted" records do not change the schedule.

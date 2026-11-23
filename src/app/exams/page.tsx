@@ -12,6 +12,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { PageLoading } from "@/components/ui/page-loading";
 import { ExamCreateDrawer } from "@/components/exam/exam-create-drawer";
 import { ExamStatusBadge } from "@/components/exam/exam-status-badge";
+import { DrillTabs } from "@/components/drill/drill-tabs";
 import { Badge } from "@/components/ui/badge";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { usePageTitle } from "@/lib/page-title";
@@ -39,6 +40,7 @@ export default function ExamsPage() {
     return (
         <main className="mx-auto min-h-screen max-w-6xl px-4 py-6 md:px-8 md:py-8">
             <div className="space-y-6">
+                <DrillTabs />
                 <PageHeader
                     title={t.exam.title}
                     description={t.exam.subtitle}

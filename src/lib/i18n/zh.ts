@@ -309,6 +309,7 @@ export const zh = {
             notebooks: "错题本",
             practice: "练习",
             review: "复习",
+            drill: "刷题",
             stats: "统计",
             exams: "试卷",
             banks: "真题库",

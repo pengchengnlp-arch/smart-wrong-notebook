@@ -32,13 +32,16 @@ describe("app-navigation", () => {
         expect(findActiveNavKey("/notebooks")).toBe("notebooks");
         expect(findActiveNavKey("/notebooks/abc")).toBe("notebooks");
         expect(findActiveNavKey("/error-items/x")).toBe("notebooks");
-        expect(findActiveNavKey("/practice/y")).toBe("practice");
         expect(findActiveNavKey("/review")).toBe("review");
         expect(findActiveNavKey("/review/today")).toBe("review");
+        // 刷题聚合练习/试卷/真题库，三个板块都高亮「刷题」
+        expect(findActiveNavKey("/practice")).toBe("drill");
+        expect(findActiveNavKey("/practice/y")).toBe("drill");
+        expect(findActiveNavKey("/exams")).toBe("drill");
+        expect(findActiveNavKey("/exams/1")).toBe("drill");
+        expect(findActiveNavKey("/banks")).toBe("drill");
         expect(findActiveNavKey("/stats")).toBe("stats");
         expect(findActiveNavKey("/tags")).toBe("stats");
-        expect(findActiveNavKey("/exams")).toBe("exams");
-        expect(findActiveNavKey("/exams/1")).toBe("exams");
         expect(findActiveNavKey("/unknown")).toBeNull();
     });
 
@@ -58,30 +61,21 @@ describe("app-navigation", () => {
         }
     });
 
-    it("手机底部导航只有 4 个主入口，复习/试卷/真题库不在底部", () => {
-        expect(MOBILE_NAV_ITEMS.map((item) => item.key)).toEqual(["home", "notebooks", "practice", "stats"]);
-        // 底部各项均来自完整导航列表（href、图标一致），仅练习项扩展了高亮规则
-        for (const item of MOBILE_NAV_ITEMS) {
-            const source = NAV_ITEMS.find((nav) => nav.key === item.key);
-            expect(source).toBeDefined();
-            expect(item.href).toBe(source!.href);
-            expect(item.icon).toBe(source!.icon);
-        }
+    it("手机与桌面导航一致，均为 5 项：录入/错题本/复习/刷题/统计", () => {
+        const keys = NAV_ITEMS.map((item) => item.key);
+        expect(keys).toEqual(["home", "notebooks", "review", "drill", "stats"]);
+        expect(MOBILE_NAV_ITEMS).toEqual(NAV_ITEMS);
     });
 
-    it("手机上复习页与练习页共用底部「练习」按钮高亮", () => {
-        const practice = MOBILE_NAV_ITEMS.find((item) => item.key === "practice")!;
-        expect(practice.match("/review")).toBe(true);
-        expect(practice.match("/review/today")).toBe(true);
-        expect(practice.match("/practice")).toBe(true);
-        expect(practice.match("/practice/x")).toBe(true);
-        // 试卷/真题库是练习页内的子入口，不占用底部按钮
-        expect(practice.match("/exams")).toBe(false);
-        expect(practice.match("/banks")).toBe(false);
-        // 桌面顶部导航仍为 7 项，高亮规则不变
-        expect(NAV_ITEMS).toHaveLength(7);
-        expect(findActiveNavKey("/review")).toBe("review");
-        expect(findActiveNavKey("/exams")).toBe("exams");
+    it("「刷题」聚合练习/试卷/真题库，复习独立直达", () => {
+        const drill = NAV_ITEMS.find((item) => item.key === "drill")!;
+        expect(drill.href).toBe("/practice");
+        expect(drill.match("/practice")).toBe(true);
+        expect(drill.match("/practice/x")).toBe(true);
+        expect(drill.match("/exams")).toBe(true);
+        expect(drill.match("/banks")).toBe(true);
+        expect(drill.match("/review")).toBe(false);
+        expect(drill.match("/notebooks")).toBe(false);
     });
 
     it("APP_BRAND 默认图标路径", () => {

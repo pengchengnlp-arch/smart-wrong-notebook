@@ -6,6 +6,7 @@ import { LibraryBig, Loader2 } from "lucide-react";
 import { BankDetail } from "@/components/banks/bank-detail";
 import { BankImportPanel } from "@/components/banks/bank-import-panel";
 import { SharedBankPicker } from "@/components/banks/shared-bank-picker";
+import { DrillTabs } from "@/components/drill/drill-tabs";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -57,6 +58,7 @@ export default function BanksPage() {
     return (
         <main className="mx-auto min-h-screen max-w-6xl px-4 py-6 md:px-8 md:py-8">
             <div className="space-y-6">
+                <DrillTabs />
                 <PageHeader title={t.banks.title} description={t.banks.subtitle} />
 
                 {isAdmin ? (

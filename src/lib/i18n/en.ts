@@ -309,6 +309,7 @@ export const en = {
             notebooks: "Notebooks",
             practice: "Practice",
             review: "Review",
+            drill: "Drills",
             stats: "Stats",
             exams: "Exams",
             banks: "Question Bank",
