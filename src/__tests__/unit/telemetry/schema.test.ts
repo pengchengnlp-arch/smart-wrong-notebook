@@ -87,6 +87,7 @@ describe('页面与分桶', () => {
         expect(normalizePage('/notebooks/abc/add')).toBe('notebooks');
         expect(normalizePage('/error-items/clx123?tab=1')).toBe('error_detail');
         expect(normalizePage('/exams/1/print')).toBe('exams');
+        expect(normalizePage('/banks')).toBe('banks');
         expect(normalizePage('/admin/user/1')).toBe('admin');
         expect(normalizePage('/setup')).toBe('settings');
         expect(normalizePage('/import-tasks')).toBe('imports');

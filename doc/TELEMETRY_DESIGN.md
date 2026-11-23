@@ -243,7 +243,7 @@ export const DEFAULT_TELEMETRY_ENDPOINT = "https://wrong-notebook-telemetry.marg
 | `eula_accepted` | server | 同意协议 | version, trigger: `install` \| `upgrade` |
 | `instance_alive` | server | 每天第一次 flush 时 | platform: `docker` \| `npm` \| `desktop` \| `fnos` \| `android` \| `other`；aiConfigured: bool |
 | `app_opened` | client | 每个浏览器会话一次 | client: `browser` \| `pwa` \| `desktop` \| `android` |
-| `page_viewed` | client | pathname 变化，且页面枚举与上一次不同 | page: home \| notebooks \| error_detail \| practice \| review \| stats \| tags \| exams \| settings \| admin \| other |
+| `page_viewed` | client | pathname 变化，且页面枚举与上一次不同 | page: home \| notebooks \| error_detail \| practice \| review \| stats \| tags \| exams \| banks \| settings \| admin \| other |
 | `ai_analyze_started` | client | 提交题目分析 | provider |
 | `ai_analyze_result` | client | 分析成功或失败 | ok, provider, duration: `<3s` \| `3-10s` \| `10-30s` \| `>30s` |
 | `ai_reanswer` | client | 重新解答成功或失败 | ok, provider |
