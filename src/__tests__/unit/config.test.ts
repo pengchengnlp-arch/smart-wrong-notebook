@@ -256,6 +256,27 @@ describe('config module', () => {
             expect(config.aiProvider).toBe(id);
             expect(config[id]).toMatchObject({ apiKey: 'env-key', model: 'file-model' });
         });
+
+        it('旧版 OpenAI 配置迁移写盘失败时仍返回迁移结果，不回退默认配置', async () => {
+            mockNoConfigFile();
+            vi.mocked(fs.readFileSync).mockReturnValue(JSON.stringify({
+                openai: { apiKey: 'sk-legacy', model: 'gpt-4o' },
+                gemini: { apiKey: 'g-key' },
+            }));
+            // 模拟只读文件系统：临时文件写不进去
+            vi.mocked(fs.writeFileSync).mockImplementation(() => {
+                throw new Error('EROFS: read-only file system');
+            });
+
+            const { getAppConfig } = await import('@/lib/config');
+            const config = getAppConfig();
+
+            // 写盘失败时使用内存中的迁移结果，而不是回退默认配置丢失用户字段
+            expect(config.openai?.instances).toHaveLength(1);
+            expect(config.openai?.instances?.[0]?.apiKey).toBe('sk-legacy');
+            expect(config.openai?.activeInstanceId).toBe(config.openai?.instances?.[0]?.id);
+            expect(config.gemini?.apiKey).toBe('g-key');
+        });
     });
 
     describe('updateAppConfig', () => {

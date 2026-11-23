@@ -53,13 +53,18 @@ export function getAppConfig(): AppConfig {
             if (isLegacyOpenAIConfig(userConfig.openai)) {
                 logger.info('Detected legacy OpenAI config, migrating to multi-instance format...');
                 openaiConfig = migrateOpenAIConfig(userConfig.openai);
-                // 持久化迁移结果
+                // 持久化迁移结果：写盘失败（如只读文件系统）时保留原文件，仅本次使用内存中的迁移结果。
+                // 不能让异常落入外层 catch 而回退默认配置——那会丢掉用户已配置的全部字段
                 const migratedConfig = {
                     ...userConfig,
                     openai: openaiConfig,
                 };
-                writeConfigFile(migratedConfig);
-                logger.info('Legacy OpenAI config migrated successfully');
+                try {
+                    writeConfigFile(migratedConfig);
+                    logger.info('Legacy OpenAI config migrated successfully');
+                } catch (error) {
+                    logger.error({ error }, 'Failed to persist migrated OpenAI config, using in-memory result');
+                }
             }
 
             // Merge with default to ensure all fields exist
