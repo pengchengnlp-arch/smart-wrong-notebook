@@ -1,7 +1,9 @@
+// @vitest-environment node
 /**
  * 应用配置模块单元测试
  * 测试 getAppConfig 和 updateAppConfig 函数
- * 注意：这些测试 mock 了文件系统操作
+ * 注意：这些测试 mock 了文件系统操作；文件不依赖 DOM，改用 node 环境
+ *      以省去 jsdom 环境创建开销，修复高负载下首个用例偶发超时
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'fs';
