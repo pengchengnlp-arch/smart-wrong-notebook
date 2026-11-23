@@ -257,37 +257,29 @@ export async function refreshErrorItemMastery(errorItemId: string): Promise<void
         masteryLockUntil: state.masteryLockUntil,
     };
 
+    // 事务同时更新错题掌握状态与练习记录的 masteryEffective 标记，避免读到中间状态
     const effectiveIdsList = state.effectiveRecordIds;
-    const operations: Promise<unknown>[] = [
+    const operations: Prisma.PrismaPromise<unknown>[] = [
         prisma.errorItem.update({ where: { id: item.id }, data: updates }),
     ];
-    // 测试里的轻量 mock 可能没有 updateMany；生产环境始终存在
-    const canUpdateRecords = typeof (prisma.practiceRecord as { updateMany?: unknown }).updateMany === 'function';
-    if (canUpdateRecords) {
-        if (effectiveIdsList.length > 0) {
-            operations.push(
-                prisma.practiceRecord.updateMany({
-                    where: { errorItemId: item.id, id: { in: effectiveIdsList } },
-                    data: { masteryEffective: true },
-                }),
-                prisma.practiceRecord.updateMany({
-                    where: { errorItemId: item.id, id: { notIn: effectiveIdsList } },
-                    data: { masteryEffective: false },
-                }),
-            );
-        } else {
-            operations.push(prisma.practiceRecord.updateMany({
-                where: { errorItemId: item.id },
+    if (effectiveIdsList.length > 0) {
+        operations.push(
+            prisma.practiceRecord.updateMany({
+                where: { errorItemId: item.id, id: { in: effectiveIdsList } },
+                data: { masteryEffective: true },
+            }),
+            prisma.practiceRecord.updateMany({
+                where: { errorItemId: item.id, id: { notIn: effectiveIdsList } },
                 data: { masteryEffective: false },
-            }));
-        }
-    }
-    const runTransaction = (prisma as unknown as { $transaction?: (ops: Promise<unknown>[]) => Promise<unknown> }).$transaction;
-    if (typeof runTransaction === 'function') {
-        await runTransaction.call(prisma, operations);
+            }),
+        );
     } else {
-        for (const operation of operations) await operation;
+        operations.push(prisma.practiceRecord.updateMany({
+            where: { errorItemId: item.id },
+            data: { masteryEffective: false },
+        }));
     }
+    await prisma.$transaction(operations);
     logger.info({ errorItemId, level: state.level, probability: state.probability }, 'Mastery refreshed');
 }
 
