@@ -2459,6 +2459,7 @@ export const zh = {
             navTitle: "家长帮助",
             pageTitle: "家长帮助：看懂错题颜色",
             pageDescription: "用一页话说明黄、蓝、绿分别代表什么，以及家长每天可以怎么配合。",
+            printButton: "打印这一页",
             oneLine: "黄 = 还没做，蓝 = 在巩固，绿 = 可以放一放。绿色不是永久，做错会回到蓝色。",
             colorsTitle: "三种颜色",
             colorsHint: "卡片上的 85% 不是最终掌握，只是一次做对的记录；绿色才是最终确认。",

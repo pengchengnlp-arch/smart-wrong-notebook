@@ -9,10 +9,12 @@ import {
     ListChecks,
     MessageCircleHeart,
     Palette,
+    Printer,
     Route,
     ShieldCheck,
     XCircle,
 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -101,10 +103,19 @@ export default function ParentGuidePage() {
 
     return (
         <main className="mx-auto max-w-4xl space-y-6 px-4 py-6 md:px-8 md:py-8">
-            <PageHeader title={g.pageTitle} description={g.pageDescription} />
+            <PageHeader
+                title={g.pageTitle}
+                description={g.pageDescription}
+                actions={(
+                    <Button variant="outline" size="sm" className="print:hidden" onClick={() => window.print()}>
+                        <Printer className="mr-1.5 h-3.5 w-3.5" />
+                        {g.printButton}
+                    </Button>
+                )}
+            />
 
             {/* 一句话记住 */}
-            <Card className="border-primary/30 bg-gradient-to-br from-primary/10 via-card to-card">
+            <Card className="border-primary/30 bg-gradient-to-br from-primary/10 via-card to-card print:break-inside-avoid">
                 <CardContent className="flex gap-3 p-5">
                     <BookHeart className="mt-0.5 h-6 w-6 shrink-0 text-primary" />
                     <p className="text-base font-medium leading-7">{g.oneLine}</p>
@@ -112,7 +123,7 @@ export default function ParentGuidePage() {
             </Card>
 
             {/* 三色表 */}
-            <Card>
+            <Card className="print:break-inside-avoid">
                 <CardHeader>
                     <CardTitle className="flex items-center gap-2 text-base">
                         <Palette className="h-4 w-4 text-primary" />
@@ -145,7 +156,7 @@ export default function ParentGuidePage() {
             </Card>
 
             {/* 一道题的旅程 */}
-            <Card>
+            <Card className="print:break-inside-avoid">
                 <CardHeader>
                     <CardTitle className="flex items-center gap-2 text-base">
                         <Route className="h-4 w-4 text-primary" />
@@ -160,7 +171,7 @@ export default function ParentGuidePage() {
             </Card>
 
             {/* 四个时间 */}
-            <Card>
+            <Card className="print:break-inside-avoid">
                 <CardHeader>
                     <CardTitle className="flex items-center gap-2 text-base">
                         <CalendarClock className="h-4 w-4 text-primary" />
@@ -180,7 +191,7 @@ export default function ParentGuidePage() {
             </Card>
 
             {/* 家长确认 */}
-            <Card>
+            <Card className="print:break-inside-avoid">
                 <CardHeader>
                     <CardTitle className="flex items-center gap-2 text-base">
                         <ShieldCheck className="h-4 w-4 text-success" />
@@ -226,7 +237,7 @@ export default function ParentGuidePage() {
             </div>
 
             {/* 每日 5 步 */}
-            <Card>
+            <Card className="print:break-inside-avoid">
                 <CardHeader>
                     <CardTitle className="flex items-center gap-2 text-base">
                         <ListChecks className="h-4 w-4 text-primary" />
@@ -248,31 +259,25 @@ export default function ParentGuidePage() {
             </Card>
 
             {/* 常见问题 */}
-            <Card>
+            <Card className="print:break-inside-avoid">
                 <CardHeader>
                     <CardTitle className="flex items-center gap-2 text-base">
                         <HelpCircle className="h-4 w-4 text-primary" />
                         {g.faqTitle}
                     </CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-2">
+                <CardContent className="space-y-3">
                     {faqItems.map((item) => (
-                        <details key={item.q} className="group rounded-lg border bg-muted/20 p-3">
-                            <summary className="cursor-pointer list-none text-sm font-medium marker:hidden">
-                                <span className="flex items-start gap-2">
-                                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" aria-hidden="true" />
-                                    <span className="flex-1">{item.q}</span>
-                                    <span className="text-muted-foreground transition-transform group-open:rotate-45" aria-hidden="true">+</span>
-                                </span>
-                            </summary>
-                            <p className="mt-2 pl-3.5 text-sm leading-6 text-muted-foreground">{item.a}</p>
-                        </details>
+                        <div key={item.q} className="rounded-lg border bg-muted/20 p-3">
+                            <p className="text-sm font-medium">{item.q}</p>
+                            <p className="mt-1.5 text-sm leading-6 text-muted-foreground">{item.a}</p>
+                        </div>
                     ))}
                 </CardContent>
             </Card>
 
             {/* 三句话 */}
-            <Card className="border-primary/30 bg-gradient-to-br from-primary/5 via-card to-card">
+            <Card className="border-primary/30 bg-gradient-to-br from-primary/5 via-card to-card print:break-inside-avoid">
                 <CardHeader>
                     <CardTitle className="flex items-center gap-2 text-base">
                         <MessageCircleHeart className="h-4 w-4 text-primary" />

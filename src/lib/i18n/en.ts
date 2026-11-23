@@ -2460,6 +2460,7 @@ export const en = {
             navTitle: "Parent Guide",
             pageTitle: "Parent guide: understanding question colors",
             pageDescription: "One page for parents: what yellow, blue and green mean, and how to help each day.",
+            printButton: "Print this page",
             oneLine: "Yellow = not started, blue = consolidating, green = can set aside for now. Green is not permanent; a wrong answer moves it back to blue.",
             colorsTitle: "Three colors",
             colorsHint: "The 85% on the card is not final mastery; it only records one correct answer. Green is the final confirmation.",
