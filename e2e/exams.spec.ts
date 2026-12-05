@@ -2,6 +2,7 @@ import { test, expect } from './support/fixtures';
 import { viewports } from './support/flows';
 import { createExam, questionCard } from './support/exam-flows';
 import { FIGURE } from './support/mock-ai.mjs';
+import { MASTERY_PROBABILITY_CORRECT, MASTERY_PROBABILITY_WRONG } from '../src/lib/mastery-status';
 
 for (const profile of viewports) {
     test.describe(profile.name, () => {
@@ -44,6 +45,9 @@ for (const profile of viewports) {
             await page.getByRole('button', { name: '录入结果', exact: true }).click();
             await questionCard(page, a.shortId!).getByRole('radio', { name: '做对', exact: true }).click();
             await questionCard(page, b.shortId!).getByRole('radio', { name: '做错', exact: true }).click();
+            await questionCard(page, b.shortId!).getByRole('combobox').click();
+            await page.getByRole('button', { name: '运算错误', exact: true }).click();
+            await page.getByRole('button', { name: '完成', exact: true }).click();
             await page.getByRole('button', { name: '保存结果', exact: true }).click();
             await expect.poll(async () => (await scenario.records()).length).toBe(2);
             const records = await scenario.records();
@@ -59,7 +63,8 @@ for (const profile of viewports) {
             expect(deleteBox!.width).toBeGreaterThanOrEqual(24);
             expect(deleteBox!.height).toBeGreaterThanOrEqual(24);
             expect(await scenario.records()).toHaveLength(2);
-            await expect.poll(() => scenario.db.errorItem.count({ where: { id: { in: [a.id, b.id] }, masteryProbability: 0.7 } })).toBe(2);
+            await expect.poll(async () => (await scenario.db.errorItem.findUniqueOrThrow({ where: { id: a.id } })).masteryProbability).toBe(MASTERY_PROBABILITY_CORRECT);
+            await expect.poll(async () => (await scenario.db.errorItem.findUniqueOrThrow({ where: { id: b.id } })).masteryProbability).toBe(MASTERY_PROBABILITY_WRONG);
         });
     });
 }

@@ -2,6 +2,8 @@ import "server-only";
 
 import { prisma } from "@/lib/prisma";
 import { normalizeFigureSource } from "@/lib/figure-scale";
+import { parseMistakeReasonText, serializeMistakeReasonKeys } from "@/lib/practice/mistake-reasons";
+import type { MistakeReasonKey } from "@/lib/practice/mistake-reasons";
 import { parseSubQuestions, splitSubQuestions } from "@/lib/question/sub-questions";
 import { deriveSubResultOutcome, missingSubQuestionIndexes, normalizeSubResults, serializeSubResults } from "@/lib/question/sub-results";
 
@@ -13,6 +15,8 @@ export interface ExamResultInput {
     result?: 'correct' | 'wrong' | 'not_attempted' | null;
     /** 判错时选择的错因文本（本 fork 试卷录入沿用本地错因多选） */
     mistakeAnalysis?: string;
+    /** 固定错因键；旧客户端只有文本时从文本推导 */
+    mistakeReasonKeys?: MistakeReasonKey[];
     /** 逐小问结果：index/result/score/wrongAnswerText/mistakeAnalysis */
     subResults?: unknown[];
     /** 本次作答的整题得分；有小问结果时以各小问得分之和为准 */
@@ -34,6 +38,8 @@ export async function recordExamResults(paperId: string, userId: string, takenAt
                 select: {
                     id: true,
                     errorItemId: true,
+                    bankQuestionId: true,
+                    status: true,
                     questionText: true,
                     answerText: true,
                     analysis: true,
@@ -54,18 +60,19 @@ export async function recordExamResults(paperId: string, userId: string, takenAt
     const affected = new Set<string>();
 
     await prisma.$transaction(async (tx) => {
-        for (const { questionId, result, subResults: rawSubResults, score, mistakeAnalysis } of results) {
+        let recorded = 0;
+        for (const { questionId, result, subResults: rawSubResults, score, mistakeAnalysis, mistakeReasonKeys } of results) {
             const question = questionMap.get(questionId);
-            // 原题已删除的题目无法计入举一反三记录
-            if (!question?.errorItemId) continue;
+            // 题库题独立记录在试卷中；缺失来源、未生成或生成失败的题目不能录分。
+            if (!question || question.status !== 'ready' || (!question.errorItemId && !question.bankQuestionId)) continue;
 
             let effectiveResult = result ?? null;
             let effectiveScore = score ?? null;
             let serializedSubResults: string | null = null;
             if (rawSubResults && rawSubResults.length > 0) {
                 // 原题直出模式沿用错题已保存的小问（含人工修正的边界），举一反三题按题目文字拆分
-                const subQuestions = paper.mode === 'original'
-                    ? parseSubQuestions(question.errorItem?.subQuestions)
+                const subQuestions = paper.mode === 'original' && question.errorItem
+                    ? parseSubQuestions(question.errorItem.subQuestions)
                     : splitSubQuestions(question.questionText, question.answerText);
                 if (subQuestions.length === 0) throw new Error('SUB_RESULTS_INVALID');
                 const normalized = normalizeSubResults(rawSubResults, subQuestions);
@@ -93,14 +100,16 @@ export async function recordExamResults(paperId: string, userId: string, takenAt
                     answerText: question.answerText,
                     analysis: question.analysis,
                     figureSvg: question.figureSvg,
-                    ...(mistakeAnalysis ? { mistakeAnalysis } : {}),
+                    ...(mistakeAnalysis?.trim() ? { mistakeAnalysis: mistakeAnalysis.trim() } : {}),
+                    mistakeReasonKeys: serializeMistakeReasonKeys(mistakeReasonKeys ?? parseMistakeReasonText(mistakeAnalysis)),
                     ...(serializedSubResults ? { subResults: serializedSubResults } : {}),
                     ...(effectiveScore !== null ? { score: effectiveScore } : {}),
                 },
             });
-            affected.add(question.errorItemId);
+            recorded++;
+            if (question.errorItemId) affected.add(question.errorItemId);
         }
-        if (affected.size > 0) {
+        if (recorded > 0) {
             await tx.examPaper.update({ where: { id: paperId }, data: { resultsRecordedAt: new Date() } });
         }
     });

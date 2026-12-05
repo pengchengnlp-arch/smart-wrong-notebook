@@ -6,7 +6,7 @@ import type { DifficultyLevel } from "@/lib/ai/types";
 import { createLogger } from "@/lib/logger";
 import { startBackgroundTask } from "@/lib/background-tasks";
 import { normalizeFigureSource } from "@/lib/figure-scale";
-import { bankQuestionGradeSemester, composeBankQuestionText } from "@/lib/question-bank/import";
+import { getBankExamQuestionSource } from "@/lib/exam/exam-question-source";
 import { parseTagNames } from "@/lib/exam/exam-selection";
 import { summarizePaperStatus } from "@/lib/exam/exam-status";
 import type { BackgroundTaskHandle } from "@/lib/background-tasks";
@@ -53,25 +53,14 @@ async function generateQuestion(userId: string, questionId: string, difficulty: 
         figureUploadImage = question.errorItem.figureUploadImage;
         figureSource = question.errorItem.figureSource;
     } else if (question?.bankQuestionId) {
-        const bankQuestion = await prisma.bankQuestion.findUnique({
-            where: { id: question.bankQuestionId },
-            select: {
-                text: true,
-                material: true,
-                optionsJson: true,
-                knowledgePoints: true,
-                grade: true,
-                semester: true,
-                figureSvg: true,
-            },
-        });
+        const bankQuestion = await getBankExamQuestionSource(question.bankQuestionId);
         if (!bankQuestion) {
             await prisma.examQuestion.update({ where: { id: questionId }, data: { status: 'failed', error: 'SOURCE_DELETED' } });
             return;
         }
-        sourceText = composeBankQuestionText(bankQuestion);
-        tagNames = parseTagNames({ tags: [], knowledgePoints: bankQuestion.knowledgePoints });
-        gradeSemester = bankQuestionGradeSemester(bankQuestion);
+        sourceText = bankQuestion.questionText;
+        tagNames = parseTagNames(bankQuestion);
+        gradeSemester = bankQuestion.gradeSemester;
         sourceFigureSvg = bankQuestion.figureSvg;
     } else {
         await prisma.examQuestion.update({ where: { id: questionId }, data: { status: 'failed', error: 'SOURCE_DELETED' } });

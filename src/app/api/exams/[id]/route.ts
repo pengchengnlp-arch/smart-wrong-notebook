@@ -120,8 +120,8 @@ export const GET = withUser(async (
             questions: questions.map(({ errorItem, practiceRecords, answerCrops, ...question }) => ({
                 ...question,
                 // 原题直出沿用错题已保存的小问边界；举一反三按生成题文字拆分
-                subQuestions: paper.mode === 'original'
-                    ? parseSubQuestions(errorItem?.subQuestions)
+                subQuestions: paper.mode === 'original' && errorItem
+                    ? parseSubQuestions(errorItem.subQuestions)
                     : splitSubQuestions(question.questionText, question.answerText),
                 figureScale: normalizeFigureScale(question.figureScale),
                 figureAlign: normalizeFigureAlign(question.figureAlign),

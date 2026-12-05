@@ -27,7 +27,7 @@ export async function importPracticeRecords(ctx: ImportContext): Promise<void> {
                 isCorrect: raw.isCorrect,
                 ...(errorItemId ? { errorItemId } : {}),
                 ...(practiceQuestionId ? { practiceQuestionId } : {}),
-                ...((errorItemId || practiceQuestionId) ? {
+                ...((errorItemId || practiceQuestionId || examQuestionId) ? {
                     result: record.result,
                     questionText: raw.questionText,
                     answerText: raw.answerText,

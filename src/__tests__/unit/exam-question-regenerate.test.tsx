@@ -11,6 +11,7 @@ import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ExamQuestionRegenerate } from '@/components/exam/exam-question-regenerate';
 import { LanguageProvider } from '@/contexts/LanguageContext';
+import type { ExamQuestionDetail } from '@/types/api';
 
 vi.mock('@/lib/api-client', () => ({
     apiClient: { post: vi.fn() },
@@ -68,10 +69,10 @@ const question = {
     notebookName: '数学',
 };
 
-async function renderRegenerate() {
+async function renderRegenerate(targetQuestion: ExamQuestionDetail = question) {
     await act(async () => root.render(
         <LanguageProvider>
-            <ExamQuestionRegenerate paperId="p1" paperMode="generate" question={question} onDone={vi.fn()} />
+            <ExamQuestionRegenerate paperId="p1" paperMode="generate" question={targetQuestion} onDone={vi.fn()} />
         </LanguageProvider>,
     ));
 }
@@ -89,6 +90,15 @@ describe('ExamQuestionRegenerate 防重复', () => {
     it('没有 running 任务时按钮可用', async () => {
         await renderRegenerate();
         expect(buttons().some((btn) => btn.disabled)).toBe(false);
+    });
+
+    it('题库来源显示换一道题，已有作答时隐藏', async () => {
+        const bankQuestion = { ...question, errorItemId: null, bankQuestionId: 'bq1' };
+        await renderRegenerate(bankQuestion);
+        expect(buttons()).toHaveLength(2);
+
+        await renderRegenerate({ ...bankQuestion, attempts: [{ id: 'a1', result: 'correct', createdAt: '2026-12-01T00:00:00Z' }] });
+        expect(buttons()).toHaveLength(1);
     });
 
     it('running 时按钮禁用（刷新后仍在执行时不可重复触发）', async () => {

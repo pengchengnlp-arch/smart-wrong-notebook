@@ -912,6 +912,30 @@ describe('数据导出后再导入（真实 SQLite）', () => {
         expect(examRecords.map((record) => record.examQuestionId)).toEqual([paper.questions[0].id, paper.questions[0].id]);
     });
 
+    it('没有错题关联的题库试卷作答在备份恢复后保留结果、错因、小问与得分', async () => {
+        await database.examPaper.create({ data: {
+            id: 'bank-paper', userId: 'user-1', title: '题库练习卷', status: 'ready', scope: 'all', difficulty: 'medium',
+            requestedCount: 1, subjectIds: '[]',
+            questions: { create: [{ id: 'bank-exam-question', order: 0, bankQuestionId: 'bank-q-1', sourceShortId: 'B1001', status: 'ready', questionText: '题库变式题', answerText: '答案', analysis: '解析' }] },
+        } });
+        const subResults = JSON.stringify([{ index: 1, result: 'wrong', score: 1, wrongAnswerText: '2', mistakeAnalysis: '运算错误' }]);
+        await database.practiceRecord.create({ data: {
+            userId: 'user-1', examQuestionId: 'bank-exam-question', source: 'exam', result: 'wrong', isCorrect: false,
+            questionText: '题库变式题', answerText: '答案', analysis: '解析', wrongAnswerText: '2', mistakeAnalysis: '运算错误',
+            mistakeReasonKeys: '["calculation"]', subResults, score: 1,
+        } });
+        const backup = await exportBackup();
+        await clearUserData();
+        await importBackup(backup);
+        const paper = await database.examPaper.findFirstOrThrow({ where: { title: '题库练习卷' }, include: { questions: true } });
+        const record = await database.practiceRecord.findFirstOrThrow({ where: { examQuestionId: paper.questions[0].id } });
+        expect(record).toMatchObject({
+            errorItemId: null, source: 'exam', result: 'wrong', isCorrect: false, questionText: '题库变式题', answerText: '答案', analysis: '解析',
+            wrongAnswerText: '2', mistakeAnalysis: '运算错误', mistakeReasonKeys: '["calculation"]', score: 1,
+        });
+        expect(JSON.parse(record.subResults ?? 'null')).toMatchObject([{ index: 1, result: 'wrong', score: 1 }]);
+    });
+
     it('作答照片导入使用规范化日期并拦截非位图 Data URI', async () => {
         await database.examPaper.create({
             data: {

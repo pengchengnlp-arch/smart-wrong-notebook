@@ -68,6 +68,15 @@ describe('selectBankExamSourceItems', () => {
         });
     });
 
+    it('自定义题型作为真实筛选条件传入题库查询', async () => {
+        mocks.subjectFindMany.mockResolvedValue([{ stage: 'junior_high', subjectKey: 'math' }]);
+        mocks.bankFindMany.mockResolvedValue([]);
+        await selectBankExamSourceItems('user-1', { ...selection, questionTypes: ['custom_2', 'none', 'unknown_type'] });
+        expect(mocks.bankFindMany.mock.calls[0][0].where.AND).toEqual([
+            { OR: [{ questionType: { in: ['custom_2'] } }, { questionType: null }] },
+        ]);
+    });
+
     it('错题本不存在或知识点全不匹配时返回空数组', async () => {
         mocks.subjectFindMany.mockResolvedValue([]);
         expect(await selectBankExamSourceItems('user-1', selection)).toEqual([]);

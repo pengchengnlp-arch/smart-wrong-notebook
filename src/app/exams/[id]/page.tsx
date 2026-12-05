@@ -90,7 +90,7 @@ export default function ExamDetailPage() {
     // 批改进度只计已生成的题；失败题无法录入结果，不算在分母里
     const gradedCount = paper.questions.filter((question) => question.status === "ready" && question.attempts.length > 0).length;
     const hasFailed = paper.questions.some((question) => question.status === "failed");
-    const recordable = paper.questions.filter((question) => question.status === "ready" && question.errorItemId);
+    const recordable = paper.questions.filter((question) => question.status === "ready" && (question.errorItemId || question.bankQuestionId));
     const figureQuestions = paper.questions.filter((question) => question.status === "ready" && Boolean(question.figureSvg || question.figureImage));
     // 可批量 AI 批改的题：已生成、已有作答切图且尚未录入任何结果
     const gradeableCount = paper.questions.filter((question) =>
@@ -422,7 +422,8 @@ export default function ExamDetailPage() {
                 />
 
                 {draft && (
-                    <div className="fixed inset-x-0 bottom-16 z-30 border-t bg-background/95 p-3 backdrop-blur md:bottom-0">
+                    <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 border-t bg-background/95 p-3 pr-20 backdrop-blur md:bottom-0 md:pr-24">
+                        {/* 给右下角后台任务浮钮留出空间，手机上也能完整点击保存。 */}
                         <div className="max-w-4xl mx-auto flex items-center justify-end gap-2">
                             {selectedCount === 0 && <span className="mr-auto text-xs text-muted-foreground">{t.exam.noResultSelected}</span>}
                             <Button variant="outline" onClick={() => setDraft(null)} disabled={saving}>{t.exam.cancel}</Button>

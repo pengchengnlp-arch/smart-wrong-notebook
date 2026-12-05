@@ -8,7 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { pickBalancedByTag, pickLeastPracticed, sampleItems } from "@/lib/exam/exam-selection";
 import { DEFAULT_EXAM_PICK_RULE } from "@/lib/exam/exam-types";
 import type { ExamSelection } from "@/lib/exam/exam-types";
-import { QUESTION_TYPES } from "@/lib/question/question-type";
+import { isQuestionTypeKey } from "@/lib/question/question-type";
 import { composeBankQuestionText } from "@/lib/question-bank/import";
 
 /** 单次选题最多读取的题库题目数；题库单包上限 5000 题 */
@@ -97,7 +97,7 @@ export async function selectBankExamSourceItems(userId: string, selection: ExamS
     }
 
     const concreteTypes = (selection.questionTypes ?? []).filter(
-        (value) => value !== 'none' && (QUESTION_TYPES as readonly string[]).includes(value)
+        (value) => value !== 'none' && isQuestionTypeKey(value)
     );
     if (concreteTypes.length > 0 || selection.questionTypes?.includes('none')) {
         const typeConditions: Prisma.BankQuestionWhereInput[] = [];

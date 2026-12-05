@@ -140,6 +140,10 @@ export function ExamQuestionCard({
                         <Link href={`/error-items/${question.errorItemId}`} className="font-mono text-xs text-primary hover:underline">
                             {t.exam.source} {sourceNo}
                         </Link>
+                    ) : question.bankQuestionId ? (
+                        <span className="font-mono text-xs text-muted-foreground">
+                            {t.exam.sources["question-bank"]} · {sourceNo}
+                        </span>
                     ) : (
                         <span className="font-mono text-xs text-muted-foreground">
                             {sourceNo} · {t.exam.sourceDeleted}
@@ -263,7 +267,7 @@ export function ExamQuestionCard({
                     <ExamQuestionRegenerate paperId={paperId} paperMode={paperMode} question={question} onDone={onRegenerated} />
                 )}
 
-                {isEditing && question.status === "ready" && question.errorItemId && (question.subQuestions?.length ?? 0) === 0 && editingResult?.result === "wrong" && onMistakeChange && (
+                {isEditing && question.status === "ready" && (question.errorItemId || question.bankQuestionId) && (question.subQuestions?.length ?? 0) === 0 && editingResult?.result === "wrong" && onMistakeChange && (
                     <MistakeReasonPicker
                         keys={mistakeKeys ?? []}
                         otherText={mistakeOtherText ?? ""}
@@ -272,14 +276,14 @@ export function ExamQuestionCard({
                         className="max-w-xs"
                     />
                 )}
-                {isEditing && question.status === "ready" && question.errorItemId && (
+                {isEditing && question.status === "ready" && (question.errorItemId || question.bankQuestionId) && (
                     (question.subQuestions?.length ?? 0) > 0 ? (
                         <SubQuestionResultEditor
                             questions={question.subQuestions ?? []}
                             value={editingResult?.subResults ?? createSubQuestionResultDraft(question.subQuestions ?? [])}
                             onChange={onSubResultChange ?? (() => undefined)}
                             showScore={question.score !== null && question.score !== undefined}
-                            onGradeSub={paperMode === "original" ? async (subQuestionIndex, userAnswer) => {
+                            onGradeSub={paperMode === "original" && question.errorItemId ? async (subQuestionIndex, userAnswer) => {
                                 const graded = await apiClient.post<{ correct: boolean; reason: string }>("/api/practice/grade", {
                                     errorItemId: question.errorItemId,
                                     subQuestionIndex,

@@ -56,6 +56,11 @@ describe('buildSourceWhere', () => {
         expect(where.AND).toEqual([{ OR: [{ questionType: { in: ['fill_blank'] } }, { questionType: null }] }]);
     });
 
+    it('自定义题型筛选不会退化为不限题型', () => {
+        const where = buildSourceWhere('u1', { subjectIds: ['s1'], scope: 'all', count: 5, questionTypes: ['custom_1', 'unknown_type'] });
+        expect(where.AND).toEqual([{ OR: [{ questionType: { in: ['custom_1'] } }] }]);
+    });
+
     it('题型筛选与掌握范围条件共存', () => {
         const where = buildSourceWhere('u1', { subjectIds: ['s1'], scope: 'mastered', count: 5, questionTypes: ['solution'] });
         expect(where.AND).toEqual([

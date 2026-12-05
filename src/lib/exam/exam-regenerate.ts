@@ -9,6 +9,7 @@ import { resolveNotebookScope, SUBJECT_DISPLAY_NAMES } from "@/lib/notebook-scop
 import { getActiveCustomQuestionTypes } from "@/lib/question/custom-question-type-store";
 import { normalizeFigureSource } from "@/lib/figure-scale";
 import { parseTagNames } from "@/lib/exam/exam-selection";
+import { getBankExamQuestionSource } from "@/lib/exam/exam-question-source";
 import { refreshPaperStatus } from "@/lib/exam/exam-status";
 import type { BackgroundTaskHandle } from "@/lib/background-tasks";
 
@@ -52,6 +53,7 @@ export async function validateExamRegenerateTarget(
         where: { id: questionId },
         select: {
             paperId: true,
+            bankQuestionId: true,
             status: true,
             questionText: true,
             paper: { select: { userId: true, mode: true } },
@@ -68,7 +70,11 @@ export async function validateExamRegenerateTarget(
     if (mode === 'question') {
         if (question.paper.mode === 'original') return 'ORIGINAL_MODE';
         if (question._count.practiceRecords > 0) return 'HAS_RESULTS';
-        if (!question.errorItem) return 'SOURCE_DELETED';
+        if (!question.errorItem) {
+            if (!question.bankQuestionId) return 'SOURCE_DELETED';
+            const source = await prisma.bankQuestion.findUnique({ where: { id: question.bankQuestionId }, select: { id: true } });
+            if (!source) return 'SOURCE_DELETED';
+        }
     } else if (question.status !== 'ready' || !question.questionText?.trim()) {
         return 'NO_QUESTION_TEXT';
     }
@@ -98,6 +104,7 @@ export async function regenerateExamQuestion(
             status: true,
             questionText: true,
             questionType: true,
+            bankQuestionId: true,
             paper: { select: { userId: true, title: true, difficulty: true, mode: true } },
             errorItem: {
                 select: {
@@ -140,7 +147,7 @@ export async function regenerateExamQuestion(
             taskHandle?.cancel();
             throw new Error('HAS_RESULTS');
         }
-        const source = question.errorItem;
+        const source = question.errorItem ?? (question.bankQuestionId ? await getBankExamQuestionSource(question.bankQuestionId) : null);
         if (!source) {
             taskHandle?.cancel();
             throw new Error('SOURCE_DELETED');

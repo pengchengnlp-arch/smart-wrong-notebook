@@ -5,6 +5,7 @@ import { createLogger } from "@/lib/logger";
 import { recordExamResults } from "@/lib/exam/exam";
 import { PRACTICE_RESULTS, scheduleMasteryEvaluation } from "@/lib/mastery";
 import { getWritableErrorItemIds } from "@/lib/notebook-access";
+import { MISTAKE_REASON_KEYS } from "@/lib/practice/mistake-reasons";
 import { withUser } from "@/lib/api-handler";
 import type { AuthenticatedContext } from "@/lib/api-handler";
 
@@ -21,7 +22,7 @@ const resultsSchema = z.object({
         // 本次作答的整题得分；有小问结果时以各小问得分之和为准
         score: z.number().min(0).max(1000).optional(),
         mistakeAnalysis: z.string().max(50000).optional(),
-        mistakeReasonKeys: z.array(z.enum(["concept", "misread", "approach", "calculation", "careless", "other"])).max(6).optional(),
+        mistakeReasonKeys: z.array(z.enum(MISTAKE_REASON_KEYS)).max(MISTAKE_REASON_KEYS.length).optional(),
     })).min(1).max(100),
 });
 
@@ -41,7 +42,7 @@ export const POST = withUser(async (
             return validationError("Invalid exam results", parsed.error.issues);
         }
 
-        if (parsed.data.results.some((item) => item.result === 'wrong' && !item.mistakeAnalysis && (item.mistakeReasonKeys?.length ?? 0) === 0)) {
+        if (parsed.data.results.some((item) => item.result === 'wrong' && !item.mistakeAnalysis?.trim() && (item.mistakeReasonKeys?.length ?? 0) === 0)) {
             return validationError("Wrong answers need a mistake reason", [
                 { code: 'missing_reason', path: ['results'], message: 'Missing mistake reason' },
             ]);

@@ -43,7 +43,7 @@ export function ExamQuestionRegenerate({ paperId, paperMode, question, onDone }:
         }
     }, [bgRunning, onDone]);
 
-    const canRegenerateQuestion = paperMode !== 'original' && question.attempts.length === 0 && !!question.errorItemId && question.status !== "pending";
+    const canRegenerateQuestion = paperMode !== 'original' && question.attempts.length === 0 && !!(question.errorItemId || question.bankQuestionId) && question.status !== "pending";
     const canRegenerateAnswer = question.status === "ready" && !!question.questionText?.trim();
     if (!canRegenerateQuestion && !canRegenerateAnswer) return null;
 

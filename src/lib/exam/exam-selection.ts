@@ -4,7 +4,8 @@ import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
 import { getMasteryThreshold } from "@/lib/mastery";
 import { DEFAULT_MASTERY_THRESHOLD, masteryStatusWhere } from "@/lib/mastery-status";
-import { QUESTION_TYPES } from "@/lib/question/question-type";
+import { isQuestionTypeKey } from "@/lib/question/question-type";
+import { accessibleErrorItemOwnerOrShareWhere } from "@/lib/notebook-access";
 import { orderByQuestionIds, parseQuestionIdEntries, questionIdQueryParts } from "@/lib/exam/exam-question-ids";
 import { DEFAULT_EXAM_PICK_RULE } from "@/lib/exam/exam-types";
 import type { ExamPickRule, ExamSelection } from "@/lib/exam/exam-types";
@@ -42,7 +43,7 @@ export function buildSourceWhere(userId: string, selection: ExamSelection, maste
     if (selection.questionTypes && selection.questionTypes.length > 0) {
         const typeConditions: Prisma.ErrorItemWhereInput[] = [];
         const concreteTypes = selection.questionTypes.filter(
-            (value) => value !== 'none' && (QUESTION_TYPES as readonly string[]).includes(value)
+            (value) => value !== 'none' && isQuestionTypeKey(value)
         );
         if (concreteTypes.length > 0) {
             typeConditions.push({ questionType: { in: concreteTypes } });
@@ -127,9 +128,8 @@ async function selectExplicitQuestionIds(userId: string, selection: ExamSelectio
     if (or.length === 0) return [];
 
     const rows = await prisma.errorItem.findMany({
-        where: selection.accessibleSubjectIds?.length
-            ? { AND: [{ OR: [{ userId }, { subjectId: { in: selection.accessibleSubjectIds } }] }, { OR: or }] }
-            : { userId, OR: or },
+        // 指定题号会跨错题本查找，必须按当前归属和有效共享关系校验；创建者被移除后不能凭旧 ID 取题。
+        where: { AND: [accessibleErrorItemOwnerOrShareWhere(userId), { OR: or }] },
         select: {
             id: true,
             shortId: true,
