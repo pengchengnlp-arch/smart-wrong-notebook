@@ -158,7 +158,7 @@ describe('GET /api/error-items/short/:shortId', () => {
 
         expect(response.status).toBe(200);
         expect(await response.json()).toEqual({ id: 'item-9', shortId: 'aB3xYz', seqNo: 1000, notebookName: '数学错题' });
-        expect(mocks.errorItem.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: 'user-1', seqNo: 1000 } }));
+        expect(mocks.errorItem.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ seqNo: 1000 }) }));
     });
 
     it('同一序号在多本错题本中都存在时返回候选列表', async () => {

@@ -9,7 +9,6 @@ import type { ExamLastResult } from "@/lib/exam/exam";
 import { getMasteryThreshold } from "@/lib/mastery";
 import { PRACTICE_RECORD_COUNT, masteryStatusOf, masteryStatusWhere } from "@/lib/mastery-status";
 import { getReviewPlan, isReviewDue } from "@/lib/review-schedule";
-import type { ReviewRecord } from "@/lib/review-schedule";
 import { resolveStatsSubjectId } from "@/lib/stats/stats-filter";
 import { getRangeStart, parseStatsRange } from "@/lib/stats/stats-range";
 import type { StatsRange } from "@/lib/stats/stats-range";
@@ -89,7 +88,7 @@ export interface ListDueReviewsInput {
 }
 
 /** 上次作答是否命中筛选：未作答的题在 correct/wrong 下都不算 */
-function matchesLastResult(records: ReviewRecord[] | undefined, wanted: ExamLastResult): boolean {
+function matchesLastResult(records: { result: string | null; createdAt: Date }[] | undefined, wanted: ExamLastResult): boolean {
     if (wanted === 'any') return true;
     const last = records?.[records.length - 1];
     if (!last) return false;
@@ -110,7 +109,7 @@ export async function listDueReviews(userId: string, input: ListDueReviewsInput)
                 ...(input.notebookId ? { subjectId: input.notebookId } : {}),
                 ...(input.tag ? { tags: { some: { name: input.tag } } } : {}),
             },
-            select: { id: true, createdAt: true },
+            select: { id: true, createdAt: true, masteryLevel: true, masteryProbability: true, masteryLockUntil: true, retestAvailableAt: true, retestDueAt: true },
         }),
         prisma.practiceRecord.findMany({
             where: { userId, errorItemId: { not: null }, result: { in: ["correct", "wrong"] } },
@@ -119,7 +118,7 @@ export async function listDueReviews(userId: string, input: ListDueReviewsInput)
         }),
     ]);
 
-    const recordsByItem = new Map<string, ReviewRecord[]>();
+    const recordsByItem = new Map<string, { result: string | null; createdAt: Date }[]>();
     for (const { errorItemId, result, createdAt } of answeredRecords) {
         if (!errorItemId) continue;
         const records = recordsByItem.get(errorItemId);
@@ -131,11 +130,11 @@ export async function listDueReviews(userId: string, input: ListDueReviewsInput)
     const due = candidates
         .map((item) => ({
             id: item.id,
-            plan: getReviewPlan(item.createdAt, recordsByItem.get(item.id) ?? [], timeZone),
+            plan: getReviewPlan(item, timeZone, now),
         }))
-        .filter(({ plan }) => isReviewDue(plan, timeZone, now))
+        .filter(({ plan }) => isReviewDue(plan, now))
         .filter(({ id }) => matchesLastResult(recordsByItem.get(id), input.lastResult ?? 'any'))
-        .sort((a, b) => a.plan.nextReviewAt!.getTime() - b.plan.nextReviewAt!.getTime());
+        .sort((a, b) => (a.plan.nextReviewAt?.getTime() ?? Infinity) - (b.plan.nextReviewAt?.getTime() ?? Infinity));
 
     const pageEntries = due.slice((page - 1) * pageSize, page * pageSize);
     const items = await prisma.errorItem.findMany({

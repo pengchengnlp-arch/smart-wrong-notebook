@@ -156,7 +156,7 @@ async function saveQuestionInner(user: User, body: ImportQuestionInput, options:
     const paperLevel = body.paperLevel?.trim();
     if (paperLevel) {
         const group = await prisma.paperGroup.findFirst({
-            where: { id: requestedPaperLevel, userId: user.id, isActive: true },
+            where: { id: paperLevel, userId: user.id, isActive: true },
             select: { id: true },
         });
         if (!group) {

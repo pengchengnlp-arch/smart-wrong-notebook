@@ -212,7 +212,7 @@ describe('/api/error-items', () => {
 
         it('指定错题本时按错题本自己的计数器编号，不影响其他科目', async () => {
             mocks.mockPrismaErrorItem.findUnique.mockResolvedValue(null);
-            mocks.mockPrismaSubject.findUnique.mockResolvedValue({ id: 'nb-math', name: '数学错题', subjectKey: 'math', tagSet: 'default' });
+            mocks.mockPrismaSubject.findUnique.mockResolvedValue({ id: 'nb-math', name: '数学错题', subjectKey: 'math', tagSet: 'default', userId: 'user-123', shares: [] });
             mocks.mockPrismaSubject.update.mockResolvedValue({ errorItemSeq: 42 });
             mocks.mockPrismaErrorItem.create.mockImplementation(async (args: { data: Record<string, unknown> }) => ({ id: 'e1', ...args.data }));
 
@@ -717,7 +717,7 @@ describe('/api/error-items', () => {
                 knowledgePoints: '["一元一次方程", "移项"]',
                 originalImageUrl: 'data:image/png;base64,QUJD',
                 masteryLevel: 0,
-                subject: { id: 'math', name: '数学' },
+                subject: { id: 'math', name: '数学', userId: 'user-123', shares: [] },
             };
             mocks.mockPrismaErrorItem.findUnique.mockResolvedValue(errorItem);
             // notebookPage 计算：该题在错题本中按序号升序排在 36 道之前
@@ -816,8 +816,8 @@ describe('/api/error-items', () => {
         });
 
         it('移动到其他错题本时按目标错题本重新编号', async () => {
-            mocks.mockPrismaErrorItem.findUnique.mockResolvedValue({ id: 'e1', userId: 'user-123', subjectId: 'old-notebook', subject: null });
-            mocks.mockPrismaSubject.findUnique.mockResolvedValue({ id: 'new-notebook', userId: 'user-123' });
+            mocks.mockPrismaErrorItem.findUnique.mockResolvedValue({ id: 'e1', userId: 'user-123', subjectId: 'old-notebook', subject: { userId: 'user-123', shares: [] } });
+            mocks.mockPrismaSubject.findUnique.mockResolvedValue({ id: 'new-notebook', userId: 'user-123', shares: [] });
             mocks.mockPrismaSubject.update.mockResolvedValue({ errorItemSeq: 7 });
             mocks.mockPrismaErrorItem.update.mockResolvedValue({ id: 'e1', subjectId: 'new-notebook', seqNo: 7 });
 

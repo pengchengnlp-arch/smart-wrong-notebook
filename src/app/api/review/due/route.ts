@@ -69,7 +69,15 @@ async function handleGet(req: Request, { user }: AuthenticatedContext) {
         // 主键游标替代 skip：SQLite 的 OFFSET 需要重扫前 N 行，分批越多退化越明显。
         let cursorId: string | null = null;
         for (;;) {
-            const candidates = await prisma.errorItem.findMany({
+            const candidates: {
+                id: string;
+                createdAt: Date;
+                masteryLevel: number;
+                masteryProbability: number | null;
+                masteryLockUntil: Date | null;
+                retestAvailableAt: Date | null;
+                retestDueAt: Date | null;
+            }[] = await prisma.errorItem.findMany({
                 where: { ...accessibleErrorItemOwnerOrShareWhere(user.id), ...(subjectId ? { subjectId } : {}) },
                 orderBy: { id: 'asc' },
                 take: REVIEW_ITEM_BATCH_SIZE,

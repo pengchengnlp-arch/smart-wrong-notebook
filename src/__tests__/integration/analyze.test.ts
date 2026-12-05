@@ -31,6 +31,12 @@ vi.mock('@/lib/prisma', () => ({
         subject: mocks.mockPrismaSubject,
         // 路由走真实 consumeAiQuota：补齐用量记录与当日统计；遥测事件与错误回报也会写库
         aiUsage: { create: vi.fn(), count: vi.fn(async () => 0) },
+        aiDailyUsage: { findUnique: vi.fn(async () => null), upsert: vi.fn(), create: vi.fn(), update: vi.fn() },
+        customQuestionType: { findMany: vi.fn(async () => []) },
+        $transaction: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => callback({
+            aiDailyUsage: { findUnique: vi.fn(async () => null), upsert: vi.fn(), create: vi.fn(), update: vi.fn() },
+            aiUsage: { create: vi.fn() },
+        })),
         telemetryEvent: { create: vi.fn() },
         telemetryError: { create: vi.fn() },
     },

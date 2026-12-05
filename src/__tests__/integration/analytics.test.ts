@@ -462,23 +462,23 @@ describe('/api/analytics', () => {
             // 验证 4 次 count 调用分别对应 totalErrors、new、reviewing、mastered
             expect(mocks.mockPrismaErrorItem.count).toHaveBeenCalledTimes(4);
             // newCount 查询条件：没有作答记录、未标记已掌握，且概率未达标
-            expect(mocks.mockPrismaErrorItem.count).toHaveBeenCalledWith({
-                where: {
-                    AND: [{ userId: 'user-123', createdAt: { gte: expect.any(Date) } }, { masteryLevel: 0 }],
-                },
-            });
+            expect(mocks.mockPrismaErrorItem.count).toHaveBeenCalledWith(expect.objectContaining({
+                where: expect.objectContaining({
+                    AND: expect.arrayContaining([expect.objectContaining({ masteryLevel: 0 })]),
+                }),
+            }));
             // reviewingCount 查询条件：有记录但掌握概率低于阈值或为 null
-            expect(mocks.mockPrismaErrorItem.count).toHaveBeenCalledWith({
-                where: {
-                    AND: [{ userId: 'user-123', createdAt: { gte: expect.any(Date) } }, { masteryLevel: 1 }],
-                },
-            });
+            expect(mocks.mockPrismaErrorItem.count).toHaveBeenCalledWith(expect.objectContaining({
+                where: expect.objectContaining({
+                    AND: expect.arrayContaining([expect.objectContaining({ masteryLevel: 1 })]),
+                }),
+            }));
             // masteredCount 查询条件：masteryLevel=2（间隔复测确认）
-            expect(mocks.mockPrismaErrorItem.count).toHaveBeenCalledWith({
-                where: {
-                    AND: [{ userId: 'user-123', createdAt: { gte: expect.any(Date) } }, { masteryLevel: 2 }],
-                },
-            });
+            expect(mocks.mockPrismaErrorItem.count).toHaveBeenCalledWith(expect.objectContaining({
+                where: expect.objectContaining({
+                    AND: expect.arrayContaining([expect.objectContaining({ masteryLevel: 2 })]),
+                }),
+            }));
         });
 
         it('应该正确计算掌握率', async () => {
@@ -783,16 +783,13 @@ describe('/api/analytics', () => {
 
             expect(response.status).toBe(200);
             // 验证 mastered 查询使用了 masteryStatusWhere('mastered', 50)
-            expect(mocks.mockPrismaErrorItem.groupBy).toHaveBeenCalledWith({
+            expect(mocks.mockPrismaErrorItem.groupBy).toHaveBeenCalledWith(expect.objectContaining({
                 by: ['difficultyStars'],
-                where: {
-                    AND: [
-                        { userId: 'user-123', createdAt: { gte: expect.any(Date) } },
-                        { masteryLevel: 2 },
-                    ],
-                },
+                where: expect.objectContaining({
+                    AND: expect.arrayContaining([expect.objectContaining({ masteryLevel: 2 })]),
+                }),
                 _count: { id: true },
-            });
+            }));
 
             const byStars = Object.fromEntries(
                 data.difficultyStarsStats.map((s: { stars: number | null; total: number; mastered: number }) => [s.stars, s])

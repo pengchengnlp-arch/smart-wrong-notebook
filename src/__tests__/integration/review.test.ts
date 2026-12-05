@@ -69,7 +69,7 @@ describe('GET /api/review/due', () => {
         expect(data.items.map((item: { id: string }) => item.id)).toEqual(['old', 'new']);
         expect(data.items[0]).toMatchObject({ reviewStage: 1, masteryStatus: 'reviewing', nextReviewAt: '2026-09-13T02:00:00.000Z' });
         expect(data.items[1]).toMatchObject({ reviewStage: 0, masteryStatus: 'new' });
-        expect(mocks.errorItem.findMany).toHaveBeenNthCalledWith(1, expect.objectContaining({ where: { userId: 'user-1' } }));
+        expect(mocks.errorItem.findMany).toHaveBeenNthCalledWith(1, expect.objectContaining({ where: expect.objectContaining({ OR: expect.arrayContaining([expect.objectContaining({ userId: 'user-1' })]) }) }));
         // 新版只按错题状态字段推导计划，不再平铺查询作答记录
         expect(mocks.practiceRecord.findMany).not.toHaveBeenCalled();
     });

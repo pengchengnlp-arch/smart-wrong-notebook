@@ -28,6 +28,12 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/lib/prisma', () => ({
     prisma: {
+        $transaction: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => callback({
+            aiDailyUsage: { findUnique: vi.fn(async () => null), upsert: vi.fn(), create: vi.fn(), update: vi.fn() },
+            aiUsage: mocks.mockPrismaAiUsage,
+        })),
+        aiDailyUsage: { findUnique: vi.fn(async () => null), upsert: vi.fn(), create: vi.fn(), update: vi.fn() },
+        customQuestionType: { findMany: vi.fn(async () => []) },
         user: mocks.mockPrismaUser,
         aiUsage: mocks.mockPrismaAiUsage,
     },

@@ -5,56 +5,44 @@ import type { FormEvent } from "react";
 import { Loader2, UserX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/components/ui/password-input";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { apiClient, ApiError } from "@/lib/api-client";
-import { getApiErrorMessage } from "@/lib/error-message";
 import { toast } from "@/lib/feedback";
 import { frontendLogger } from "@/lib/frontend-logger";
 import { logoutToLogin } from "@/lib/logout";
 
 interface DeleteAccountSettingsProps {
     isAdmin: boolean;
-    /** 当前账号邮箱，用于展示二次确认要求 */
-    email: string;
 }
 
-/** 注销账号：管理员输入密码后永久删除账号及数据；学生账号不能自助注销 */
-export function DeleteAccountSettings({ isAdmin, email }: DeleteAccountSettingsProps) {
+/** 注销账号：普通用户输入密码后永久删除账号及数据；管理员只显示不可注销的说明 */
+export function DeleteAccountSettings({ isAdmin }: DeleteAccountSettingsProps) {
     const { t } = useLanguage();
     const text = t.settings.deleteAccount;
     const [open, setOpen] = useState(false);
     const [password, setPassword] = useState("");
-    const [confirmEmail, setConfirmEmail] = useState("");
     const [deleting, setDeleting] = useState(false);
 
     const handleOpenChange = (next: boolean) => {
         if (deleting) return;
         setOpen(next);
-        if (!next) {
-            setPassword("");
-            setConfirmEmail("");
-        }
+        if (!next) setPassword("");
     };
 
     const handleSubmit = async (event: FormEvent) => {
         event.preventDefault();
-        if (!password || !confirmEmail) return;
+        if (!password) return;
         setDeleting(true);
         try {
-            await apiClient.delete("/api/user", { body: JSON.stringify({ password, confirmEmail }) });
+            await apiClient.delete("/api/user", { body: JSON.stringify({ password }) });
             toast.success(text.success);
             await logoutToLogin();
         } catch (error) {
-            const message = getApiErrorMessage(error);
-            const wrongConfirm = message === "Account confirmation does not match";
-            const wrongPassword = !wrongConfirm && error instanceof ApiError && error.status === 400;
-            if (!wrongConfirm && !wrongPassword) {
-                frontendLogger.error("[DeleteAccountSettings]", "delete account failed", { error });
-            }
-            toast.error(wrongConfirm ? text.wrongConfirm : wrongPassword ? text.wrongPassword : text.failed);
+            const wrongPassword = error instanceof ApiError && error.status === 400;
+            if (!wrongPassword) frontendLogger.error("[DeleteAccountSettings]", "delete account failed", { error });
+            toast.error(wrongPassword ? text.wrongPassword : text.failed);
             setDeleting(false);
         }
     };
@@ -70,7 +58,7 @@ export function DeleteAccountSettings({ isAdmin, email }: DeleteAccountSettingsP
                     variant="destructive"
                     size="sm"
                     className="bg-red-700 hover:bg-red-800"
-                    disabled={!isAdmin}
+                    disabled={isAdmin}
                     onClick={() => setOpen(true)}
                     aria-label={text.title}
                 >
@@ -78,7 +66,7 @@ export function DeleteAccountSettings({ isAdmin, email }: DeleteAccountSettingsP
                 </Button>
             </div>
             <p className="text-xs mt-2 text-red-800 dark:text-red-200 font-medium">
-                {isAdmin ? text.desc : text.studentDisabled}
+                {isAdmin ? text.adminDisabled : text.desc}
             </p>
 
             <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -88,18 +76,6 @@ export function DeleteAccountSettings({ isAdmin, email }: DeleteAccountSettingsP
                             <DialogTitle>{text.confirmTitle}</DialogTitle>
                             <DialogDescription>{text.confirmDesc}</DialogDescription>
                         </DialogHeader>
-                        <div className="space-y-2">
-                            <Label htmlFor="delete-account-confirm">{text.confirmEmailLabel}</Label>
-                            <Input
-                                id="delete-account-confirm"
-                                autoComplete="email"
-                                placeholder={email}
-                                value={confirmEmail}
-                                onChange={(event) => setConfirmEmail(event.target.value)}
-                                disabled={deleting}
-                            />
-                            <p className="text-xs text-muted-foreground">{text.confirmEmailHint}</p>
-                        </div>
                         <div className="space-y-2">
                             <Label htmlFor="delete-account-password">{text.passwordLabel}</Label>
                             <PasswordInput
@@ -114,7 +90,7 @@ export function DeleteAccountSettings({ isAdmin, email }: DeleteAccountSettingsP
                             <Button type="button" variant="outline" onClick={() => handleOpenChange(false)} disabled={deleting}>
                                 {text.cancel}
                             </Button>
-                            <Button type="submit" variant="destructive" disabled={!password || !confirmEmail || deleting}>
+                            <Button type="submit" variant="destructive" disabled={!password || deleting}>
                                 {deleting && <Loader2 className="h-4 w-4 animate-spin" />}
                                 {text.confirm}
                             </Button>

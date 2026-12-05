@@ -8,32 +8,27 @@ import type { ExamSection, ExamSectionItem } from "@/lib/exam/exam-sections";
 import { useLanguage } from "@/contexts/LanguageContext";
 import type { MistakeReasonKey } from "@/lib/practice/mistake-reasons";
 import type { ExamMode, ExamQuestionDetail, PracticeResult } from "@/types/api";
-import type { FigureAlign, FigureSource } from "@/lib/figure-scale";
+import type { FigureAlign } from "@/lib/figure-scale";
 
 interface ExamDetailQuestionsProps {
     paperId: string;
     paperMode: ExamMode;
     /** 是否按题型分大题显示 */
     groupByType: boolean;
-    /** 分组设置保存中，禁用开关避免连点 */
-    groupByTypeSaving: boolean;
     questions: ExamQuestionDetail[];
     /** 录入模式下的待保存结果；null 表示非录入模式 */
-    draft: Record<string, ExamResultDraft> | null;
+    draft: Record<string, PracticeResult | null> | null;
     onResultChange: (questionId: string, result: PracticeResult) => void;
     mistakeDrafts: Record<string, { keys: MistakeReasonKey[]; otherText: string }>;
     onMistakeChange: (questionId: string, keys: MistakeReasonKey[], otherText: string) => void;
     onDeleteAttempt: (attemptId: string) => void;
-    onUpdateAttempt: (attemptId: string, patch: ExamAttemptPatch) => Promise<void>;
     onRegenerated: () => void;
     uniformPreview: { scale: number | null; align: FigureAlign | null };
     onSaveFigureScale: (questionId: string, figureScale: number, figureAlign: FigureAlign) => Promise<void>;
-    onSaveFigureSource: (questionId: string, source: FigureSource) => Promise<void>;
+    onSaveFigureSource: (questionId: string, source: 'svg' | 'image' | 'upload') => Promise<void>;
     onSaveScore: (questionId: string, score: number | null) => Promise<void>;
     onSaveUniformScore: (score: number | null) => Promise<void>;
     onSaveGroupByType: (groupByType: boolean) => Promise<void>;
-    /** 答案与解析初始展开（管理员视角不受限） */
-    defaultShowAnswer?: boolean;
 }
 
 /** 大题标题行：题型名 + 题数与分值小计（未全部设分值时注明未设分值题数） */
@@ -50,7 +45,7 @@ function SectionHeader({ section }: { section: ExamSection<ExamQuestionDetail> }
             <span className="text-sm text-muted-foreground">
                 {summary}
                 {section.scoreTotal !== null && section.unscored > 0 && (
-                    <span>{t.exam.parenthesizedUnscored.replace("{count}", String(section.unscored))}</span>
+                    <span>（{t.exam.sectionSummaryUnscored.replace("{count}", String(section.unscored))}）</span>
                 )}
             </span>
         </div>
@@ -67,14 +62,12 @@ function GroupedQuestions({
     mistakeDrafts,
     onMistakeChange,
     onDeleteAttempt,
-    onUpdateAttempt,
     onRegenerated,
     uniformPreview,
     onSaveFigureScale,
     onSaveFigureSource,
     onSaveScore,
-    defaultShowAnswer,
-}: Omit<ExamDetailQuestionsProps, "groupByType" | "groupByTypeSaving" | "questions" | "onSaveUniformScore" | "onSaveGroupByType"> & {
+}: Omit<ExamDetailQuestionsProps, "groupByType" | "questions" | "onSaveUniformScore" | "onSaveGroupByType"> & {
     sections: ExamSection<ExamQuestionDetail>[];
 }) {
     const renderQuestion = (item: ExamSectionItem<ExamQuestionDetail>) => (
@@ -90,14 +83,12 @@ function GroupedQuestions({
             mistakeOtherText={mistakeDrafts[item.question.id]?.otherText}
             onMistakeChange={(keys, otherText) => onMistakeChange(item.question.id, keys, otherText)}
             onDeleteAttempt={onDeleteAttempt}
-            onUpdateAttempt={onUpdateAttempt}
             onRegenerated={onRegenerated}
             previewFigureScale={uniformPreview.scale}
             previewFigureAlign={uniformPreview.align}
             onSaveFigureScale={onSaveFigureScale}
             onSaveFigureSource={onSaveFigureSource}
             onSaveScore={onSaveScore}
-            defaultShowAnswer={defaultShowAnswer}
         />
     );
     return (
@@ -117,14 +108,12 @@ export function ExamDetailQuestions({
     paperId,
     paperMode,
     groupByType,
-    groupByTypeSaving,
     questions,
     draft,
     onResultChange,
     mistakeDrafts,
     onMistakeChange,
     onDeleteAttempt,
-    onUpdateAttempt,
     onRegenerated,
     uniformPreview,
     onSaveFigureScale,
@@ -132,12 +121,10 @@ export function ExamDetailQuestions({
     onSaveScore,
     onSaveUniformScore,
     onSaveGroupByType,
-    defaultShowAnswer,
 }: ExamDetailQuestionsProps) {
     const { t, language } = useLanguage();
-    const { types: customTypes } = useQuestionTypes();
     const sections = groupByType
-        ? groupExamQuestions(questions, language, customTypes)
+        ? groupExamQuestions(questions, language)
         : null;
 
     return (
@@ -151,7 +138,7 @@ export function ExamDetailQuestions({
                 <label className="flex items-center gap-2 text-sm" title={t.exam.groupByTypeHint}>
                     <Checkbox
                         checked={groupByType}
-                        disabled={Boolean(draft) || groupByTypeSaving}
+                        disabled={Boolean(draft)}
                         onCheckedChange={(value) => void onSaveGroupByType(value === true)}
                     />
                     {t.exam.groupByType}
@@ -167,13 +154,11 @@ export function ExamDetailQuestions({
                     mistakeDrafts={mistakeDrafts}
                     onMistakeChange={onMistakeChange}
                     onDeleteAttempt={onDeleteAttempt}
-                    onUpdateAttempt={onUpdateAttempt}
                     onRegenerated={onRegenerated}
                     uniformPreview={uniformPreview}
                     onSaveFigureScale={onSaveFigureScale}
                     onSaveFigureSource={onSaveFigureSource}
                     onSaveScore={onSaveScore}
-                    defaultShowAnswer={defaultShowAnswer}
                 />
             ) : (
                 questions.map((question) => (
@@ -187,16 +172,13 @@ export function ExamDetailQuestions({
                         question={question}
                         editingResult={draft ? draft[question.id] ?? null : undefined}
                         onResultChange={(result) => onResultChange(question.id, result)}
-                        onSubResultChange={(value) => onSubResultChange(question.id, value)}
                         onDeleteAttempt={onDeleteAttempt}
-                        onUpdateAttempt={onUpdateAttempt}
                         onRegenerated={onRegenerated}
                         previewFigureScale={uniformPreview.scale}
                         previewFigureAlign={uniformPreview.align}
                         onSaveFigureScale={onSaveFigureScale}
                         onSaveFigureSource={onSaveFigureSource}
                         onSaveScore={onSaveScore}
-                        defaultShowAnswer={defaultShowAnswer}
                     />
                 ))
             )}

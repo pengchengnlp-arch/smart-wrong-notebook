@@ -631,9 +631,9 @@ describe('MCP 服务', () => {
         const detailData = toolJson(detail.result!) as {
             status: string; result: { answerText: string } | null; errorItemId: string | null; error: string | null;
         };
-        expect(detailData.status, JSON.stringify(detailData)).toBe('saved');
+        expect(detailData.status, JSON.stringify(detailData)).toBe('review');
         expect(detailData.result?.answerText).toBe('x = 3');
-        expect(detailData.errorItemId).toBeTruthy();
+        expect(detailData.errorItemId).toBeNull();
 
         await database.importTask.update({
             where: { id: createdData.task.id },
@@ -643,7 +643,7 @@ describe('MCP 服务', () => {
         const retriedData = toolJson(retried.result!) as { task: { id: string; status: string } };
         expect(retriedData.task.id).toBe(createdData.task.id);
         await waitForImportTaskForTest(createdData.task.id);
-        expect((await database.importTask.findUnique({ where: { id: createdData.task.id } }))?.status).toBe('saved');
+        expect((await database.importTask.findUnique({ where: { id: createdData.task.id } }))?.status).toBe('review');
     });
 
     it('list_questions 与 get_question 读取已保存的错题', async () => {
@@ -1126,6 +1126,10 @@ describe('MCP 服务', () => {
     it('list_review_candidates 按上次作答结果筛选到期错题', async () => {
         const wrongItem = await addErrorItem('到期错题');
         const correctItem = await addErrorItem('到期对题');
+        // 三色复习规则：错题录入次日进入待复习池；这里把创建时间提前到 4 天前
+        const fourDaysAgo = new Date(Date.now() - 4 * 24 * 60 * 60 * 1000);
+        await database.errorItem.update({ where: { id: wrongItem }, data: { createdAt: fourDaysAgo } });
+        await database.errorItem.update({ where: { id: correctItem }, data: { createdAt: fourDaysAgo } });
         const threeDaysAgo = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
         await callTool('record_practice_result', {
             errorItemId: wrongItem,

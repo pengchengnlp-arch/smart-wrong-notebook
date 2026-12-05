@@ -1,22 +1,38 @@
-import "server-only";
+import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@prisma/client";
+import { getAIService } from "@/lib/ai";
+import type { DifficultyLevel } from "@/lib/ai/types";
+import { createLogger } from "@/lib/logger";
+import { getMasteryThreshold } from "@/lib/mastery";
+import { DEFAULT_MASTERY_THRESHOLD, masteryStatusWhere } from "@/lib/mastery-status";
+import { runReservedTask, startBackgroundTask } from "@/lib/background-tasks";
+import { resolveNotebookScope, SUBJECT_DISPLAY_NAMES } from "@/lib/notebook-scope";
+import { QUESTION_TYPES } from "@/lib/question/question-type";
+import type { BackgroundTaskHandle } from "@/lib/background-tasks";
 
-/** 组卷服务兼容入口：按选题、生成、状态、重生成、作答与建卷拆分到同目录子模块。 */
+const logger = createLogger('exam');
 
-export * from "@/lib/exam/exam-types";
+export const EXAM_SCOPES = ['unmastered', 'mastered', 'all'] as const;
+export type ExamScope = typeof EXAM_SCOPES[number];
+export const EXAM_DIFFICULTIES = ['easy', 'medium', 'hard', 'harder'] as const;
+/** 组卷模式：generate 举一反三新题（默认）/ original 原题直出 */
+export const EXAM_MODES = ['generate', 'original'] as const;
+export type ExamMode = typeof EXAM_MODES[number];
+/** 抽题规则：优先练习较少的题目（默认）/ 完全随机 */
+export const EXAM_PICK_RULES = ['least_practiced', 'random'] as const;
+export type ExamPickRule = typeof EXAM_PICK_RULES[number];
+/** 按上次作答结果筛选：any 不限 / correct 上次答对 / wrong 上次答错（未作答不算任一） */
+export const EXAM_LAST_RESULTS = ['any', 'correct', 'wrong'] as const;
+export type ExamLastResult = typeof EXAM_LAST_RESULTS[number];
+export const DEFAULT_EXAM_PICK_RULE: ExamPickRule = 'least_practiced';
+export const MAX_EXAM_QUESTIONS = 50;
 
-export {
-    buildSourceWhere,
-    sampleItems,
-    pickLeastPracticed,
-    pickBalancedByTag,
-    parseTagNames,
-    selectSourceItems,
-} from "@/lib/exam/exam-selection";
+// 同时生成的题目数
+const GENERATION_CONCURRENCY = 3;
 
-export {
-    generateExamPaper,
-    isPaperGenerating,
-} from "@/lib/exam/exam-generation";
+// SQLite 单条查询的参数上限通常为 999；关联查询按 500 个错题分批，避免
+// Prisma 为 1000+ 道错题展开 relation 查询时触发参数溢出或查询引擎崩溃。
+const EXAM_SELECTION_RELATION_BATCH_SIZE = 500;
 
 export interface ExamSelection {
     subjectIds: string[];
@@ -39,6 +55,10 @@ export interface ExamSelection {
     source?: string;
     /** 排除已选的原题 ID（A/B 卷平行组卷时避免两卷题目重复） */
     excludeIds?: string[];
+    /** 上游「按指定题号出题」：按输入顺序选题；本 fork 暂未接入该入口，字段保留供接口兼容 */
+    questionIds?: string[];
+    /** 选题来源 key（上游真题库来源）；本 fork 暂未接入 */
+    sourceKey?: string;
 }
 
 /** 构造抽题条件：限定错题本、掌握范围（按用户的已掌握阈值），可选按知识点标签和卷别分组 */
@@ -86,23 +106,53 @@ export function buildSourceWhere(userId: string, selection: ExamSelection, maste
     return where;
 }
 
-export type {
-    ExamRegenerateMode,
-    RegeneratedExamQuestion,
-    ExamRegenerateErrorCode,
-} from "@/lib/exam/exam-regenerate";
+/** Fisher-Yates 洗牌后取前 count 个 */
+export function sampleItems<T>(items: T[], count: number, random: () => number = Math.random): T[] {
+    const copy = [...items];
+    for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy.slice(0, count);
+}
 
-export {
-    recordExamResults,
-    snapshotOriginalQuestion,
-    ORIGINAL_SNAPSHOT_SELECT,
-} from "@/lib/exam/exam-results";
+/** 是否已出现在已有试卷中 */
+function isInExam(item: { inExam?: boolean; examCount?: number }): number {
+    if (typeof item.inExam === 'boolean') return item.inExam ? 1 : 0;
+    return (item.examCount ?? 0) > 0 ? 1 : 0;
+}
 
-export type { ExamResultInput } from "@/lib/exam/exam-results";
+/** 优先抽练习次数少的题；同次数时优先从未进过试卷的题，仍相同时随机（先洗牌再稳定排序） */
+export function pickLeastPracticed<T extends { practiceCount: number; inExam?: boolean; examCount?: number }>(items: T[], count: number, random: () => number = Math.random): T[] {
+    return sampleItems(items, items.length, random)
+        .sort((a, b) => a.practiceCount - b.practiceCount || isInExam(a) - isInExam(b))
+        .slice(0, count);
+}
 
-export {
-    createExamPaperFromSources,
-} from "@/lib/exam/exam-create";
+/** 按所选知识点轮流分配题数；某一知识点题量不足时用其他候选题补齐 */
+export function pickBalancedByTag<T extends { id: string; tags: { name: string }[]; knowledgePoints: string | null; practiceCount: number; inExam?: boolean }>(items: T[], tagNames: string[], count: number, pickRule: ExamPickRule = DEFAULT_EXAM_PICK_RULE): T[] {
+    const picked: T[] = [];
+    const pickedIds = new Set<string>();
+    const base = Math.floor(count / tagNames.length);
+    const extra = count % tagNames.length;
+    tagNames.forEach((tag, index) => {
+        const limit = base + (index < extra ? 1 : 0);
+        const bucket = items.filter((item) => !pickedIds.has(item.id) && parseTagNames(item).includes(tag));
+        const chosen = pickRule === 'random' ? sampleItems(bucket, limit) : pickLeastPracticed(bucket, limit);
+        for (const item of chosen) {
+            picked.push(item);
+            pickedIds.add(item.id);
+        }
+    });
+    if (picked.length < count) {
+        const remaining = items.filter((item) => !pickedIds.has(item.id));
+        const fill = pickRule === 'random'
+            ? sampleItems(remaining, count - picked.length)
+            : pickLeastPracticed(remaining, count - picked.length);
+        picked.push(...fill);
+    }
+    return picked;
+}
 
 /** 最近一次作答是否符合结果筛选（未作答的题不算答对或答错） */
 export function lastAttemptMatches(lastAttempt: { result: string | null; isCorrect: boolean | null } | null, lastResult: ExamLastResult): boolean {
@@ -329,6 +379,51 @@ export function isPaperGenerating(paperId: string): boolean {
 export const EXAM_REGENERATE_MODES = ['question', 'answer'] as const;
 export type ExamRegenerateMode = typeof EXAM_REGENERATE_MODES[number];
 
+export type ExamRegenerateErrorCode =
+    | 'EXAM_QUESTION_NOT_FOUND'
+    | 'QUESTION_GENERATING'
+    | 'ORIGINAL_MODE'
+    | 'HAS_RESULTS'
+    | 'SOURCE_DELETED'
+    | 'NO_QUESTION_TEXT';
+
+/**
+ * 在扣减 AI 额度前预检重新生成目标：题目归属、状态与模式。
+ * regenerateExamQuestion 内部仍会再次校验（AI 期间可能录入结果）。
+ */
+export async function validateExamRegenerateTarget(
+    paperId: string,
+    questionId: string,
+    userId: string,
+    mode: ExamRegenerateMode,
+): Promise<ExamRegenerateErrorCode | null> {
+    const question = await prisma.examQuestion.findUnique({
+        where: { id: questionId },
+        select: {
+            paperId: true,
+            status: true,
+            questionText: true,
+            paper: { select: { userId: true, mode: true } },
+            errorItem: { select: { id: true } },
+            _count: { select: { practiceRecords: true } },
+        },
+    });
+    if (!question || question.paperId !== paperId || question.paper.userId !== userId) {
+        return 'EXAM_QUESTION_NOT_FOUND';
+    }
+    if (question.status === 'pending') {
+        return 'QUESTION_GENERATING';
+    }
+    if (mode === 'question') {
+        if (question.paper.mode === 'original') return 'ORIGINAL_MODE';
+        if (question._count.practiceRecords > 0) return 'HAS_RESULTS';
+        if (!question.errorItem) return 'SOURCE_DELETED';
+    } else if (question.status !== 'ready' || !question.questionText?.trim()) {
+        return 'NO_QUESTION_TEXT';
+    }
+    return null;
+}
+
 export interface RegeneratedExamQuestion {
     status: string;
     questionText: string | null;
@@ -466,11 +561,15 @@ async function refreshPaperStatus(paperId: string): Promise<void> {
 
 export interface ExamResultInput {
     questionId: string;
-    result: 'correct' | 'wrong' | 'not_attempted' | null;
+    result?: 'correct' | 'wrong' | 'not_attempted' | null;
     /** 判错时选择的错因（mistakeReason 多选合成的文本） */
     mistakeAnalysis?: string;
     /** 结构化错因 key */
     mistakeReasonKeys?: string[];
+    /** 上游逐小问结果；本 fork 暂未写入 */
+    subResults?: unknown[];
+    /** 本次作答的整题得分；本 fork 暂未写入 */
+    score?: number;
 }
 
 /**
@@ -598,6 +697,8 @@ export interface CreateExamPaperFromSourcesArgs {
     /** 选出的源题（original 模式要求题干非空已在选题时过滤） */
     sources: { id: string; shortId: string | null; questionType: string | null }[];
     language?: 'zh' | 'en';
+    /** 选题来源 key（上游真题库来源）；本 fork 暂未接入 */
+    sourceKey?: string;
     /** 后台触发的生成函数；测试可注入避免副作用。缺省 generateExamPaper */
     startGeneration?: (paperId: string, language: 'zh' | 'en') => void;
     /** 日志标签（缺省 'Exam paper created'） */

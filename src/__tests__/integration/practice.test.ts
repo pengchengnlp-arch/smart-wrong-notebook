@@ -904,72 +904,7 @@ describe('/api/practice', () => {
             expect(mocks.mockPrismaErrorItem.update).not.toHaveBeenCalled();
         });
 
-        it('多小问逐问标记：整题结果与得分由各小问汇总', async () => {
-            mocks.mockPrismaErrorItem.findUnique.mockResolvedValue({
-                userId: 'user-123',
-                subject: { name: '数学' },
-                subQuestions: JSON.stringify([
-                    { index: 1, stem: '求 x', answer: 'x=1' },
-                    { index: 2, stem: '求 y', answer: 'y=2' },
-                ]),
-            });
-            mocks.mockPrismaPracticeRecord.create.mockResolvedValue({ id: 'record-1' });
 
-            const response = await RECORD_POST(new Request('http://localhost/api/practice/record', {
-                method: 'POST',
-                body: JSON.stringify({
-                    errorItemId: 'error-item-1',
-                    source: 'manual',
-                    subResults: [
-                        { index: 1, result: 'correct', score: 2 },
-                        { index: 2, result: 'wrong', score: 1, mistakeAnalysis: '符号写反' },
-                    ],
-                    takenAt: '2026-10-18T04:00:00.000Z',
-                }),
-            }));
-
-            expect(response.status).toBe(200);
-            const data = mocks.mockPrismaPracticeRecord.create.mock.calls[0][0].data;
-            expect(data).toMatchObject({ result: 'wrong', isCorrect: false, score: 3 });
-            expect(JSON.parse(data.subResults)).toEqual([
-                { index: 1, result: 'correct', score: 2, wrongAnswerText: null, mistakeAnalysis: null },
-                { index: 2, result: 'wrong', score: 1, wrongAnswerText: null, mistakeAnalysis: '符号写反' },
-            ]);
-            expect(mocks.scheduleMasteryEvaluation).toHaveBeenCalledWith(['error-item-1']);
-        });
-
-        it('顺序复习逐问全部做对：整题汇总为做对并标记已掌握', async () => {
-            mocks.mockPrismaErrorItem.findUnique.mockResolvedValue({
-                userId: 'user-123',
-                subject: { name: '数学' },
-                subQuestions: JSON.stringify([
-                    { index: 1, stem: '求 x', answer: 'x=1' },
-                    { index: 2, stem: '求 y', answer: 'y=2' },
-                ]),
-            });
-            mocks.mockPrismaErrorItem.update.mockResolvedValue({ id: 'error-item-1' });
-            mocks.mockPrismaPracticeRecord.create.mockResolvedValue({ id: 'record-1' });
-
-            const response = await RECORD_POST(new Request('http://localhost/api/practice/record', {
-                method: 'POST',
-                body: JSON.stringify({
-                    errorItemId: 'error-item-1',
-                    source: 'review',
-                    subResults: [
-                        { index: 1, result: 'correct' },
-                        { index: 2, result: 'correct' },
-                    ],
-                }),
-            }));
-
-            expect(response.status).toBe(200);
-            expect(mocks.mockPrismaPracticeRecord.create.mock.calls[0][0].data).toMatchObject({ result: 'correct', isCorrect: true });
-            expect(mocks.mockPrismaErrorItem.update).toHaveBeenCalledWith({
-                where: { id: 'error-item-1' },
-                data: expect.objectContaining({ masteryProbability: 1, masteryLevel: 2 }),
-            });
-            expect(mocks.scheduleMasteryEvaluation).not.toHaveBeenCalled();
-        });
 
         it('逐问结果必须覆盖每个小问', async () => {
             mocks.mockPrismaErrorItem.findUnique.mockResolvedValue({

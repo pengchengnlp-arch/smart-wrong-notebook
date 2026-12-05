@@ -473,10 +473,6 @@ export abstract class BaseAIProvider implements AIService {
             throw error;
         }
     }
-            this.handleError(error);
-            throw error;
-        }
-    }
 
     /** 重绘配图：准备图片（按位置裁剪、统一尺寸）→ 画 SVG → 校验 XML */
     private async drawFigure(imageBase64: string, mimeType: string, questionText: string | null | undefined, options: FigureOptions): Promise<FigureResult> {

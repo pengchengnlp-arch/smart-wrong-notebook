@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { APP_BRAND, BARE_PATHS, DEFAULT_MOBILE_NAV_FOURTH, MOBILE_NAV_ITEMS, NAV_ITEMS, findActiveNavKey, getMobileNavItems, isBarePath } from "@/lib/app-navigation";
+import { APP_BRAND, BARE_PATHS, MOBILE_NAV_ITEMS, NAV_ITEMS, findActiveNavKey, isBarePath } from "@/lib/app-navigation";
 import { translations } from "@/lib/translations";
 
 describe("app-navigation", () => {

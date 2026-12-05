@@ -21,7 +21,7 @@ export interface WeakTagSourceItem {
     subjectId: string | null;
     subjectName: string | null;
     masteryProbability: number | null;
-    masteryLevel: number;
+    masteryLevel?: number;
     tags: { name: string; tagSet: string }[];
     /** result 非空的举一反三记录数 */
     practiceRecordCount: number;
@@ -92,7 +92,7 @@ function accumulateItemTags(
     // 本 fork 的整题口径按三色 level 判定，保留参数以兼容调用方
     void masteryThreshold;
     for (const item of items) {
-        const status = masteryStatusFromLevel(item.masteryLevel);
+        const status = masteryStatusFromLevel(item.masteryLevel ?? 0);
         const isUnmastered = status !== 'mastered';
         let recentAttempted = 0;
         let recentCorrect = 0;
@@ -179,7 +179,7 @@ export function createWeakTagAccumulator(options: BuildWeakTagsOptions): WeakTag
 /** 一次性聚合：等价于创建聚合器、add 全部条目后再 result */
 export function buildWeakTags(
     items: WeakTagSourceItem[],
-    options: BuildWeakTagsOptions,
+    options: BuildWeakTagsOptions = { masteryThreshold: 85 },
     limit = 10,
 ): WeakTagEntry[] {
     const accumulator = createWeakTagAccumulator(options);

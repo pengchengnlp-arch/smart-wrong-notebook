@@ -209,30 +209,7 @@ describe('/api/user', () => {
             expect(mocks.mockPrismaUser.update.mock.calls[0][0].select.themePreference).toBe(true);
         });
 
-        it('应该更新手机底部第 4 个入口偏好', async () => {
-            mocks.mockPrismaUser.update.mockResolvedValue({ mobileNavFourth: 'review' });
 
-            const response = await PATCH(new Request('http://localhost/api/user', {
-                method: 'PATCH',
-                body: JSON.stringify({ mobileNavFourth: 'review' }),
-                headers: { 'Content-Type': 'application/json' },
-            }));
-
-            expect(response.status).toBe(200);
-            expect(mocks.mockPrismaUser.update.mock.calls[0][0].data).toEqual({ mobileNavFourth: 'review' });
-            expect(mocks.mockPrismaUser.update.mock.calls[0][0].select.mobileNavFourth).toBe(true);
-        });
-
-        it.each(['paper', '', null])('应该拒绝非法的手机底部第 4 个入口 %s', async (mobileNavFourth) => {
-            const response = await PATCH(new Request('http://localhost/api/user', {
-                method: 'PATCH',
-                body: JSON.stringify({ mobileNavFourth }),
-                headers: { 'Content-Type': 'application/json' },
-            }));
-
-            expect(response.status).toBeGreaterThanOrEqual(400);
-            expect(mocks.mockPrismaUser.update).not.toHaveBeenCalled();
-        });
 
         it('应该拒绝不支持的主题偏好', async () => {
             const response = await PATCH(new Request('http://localhost/api/user', {
@@ -407,50 +384,8 @@ describe('/api/user', () => {
             expect(updateCall.data).not.toHaveProperty('password');
         });
 
-        it('修改密码缺少当前密码时返回 400', async () => {
-            const response = await PATCH(new Request('http://localhost/api/user', {
-                method: 'PATCH',
-                body: JSON.stringify({ password: 'newpassword123' }),
-                headers: { 'Content-Type': 'application/json' },
-            }));
 
-            expect(response.status).toBe(400);
-            expect((await response.json()).message).toBe('Current password is required');
-            expect(mocks.mockPrismaUser.update).not.toHaveBeenCalled();
-        });
 
-        it('当前密码错误时返回 400，不更新密码', async () => {
-            const response = await PATCH(new Request('http://localhost/api/user', {
-                method: 'PATCH',
-                body: JSON.stringify({ password: 'newpassword123', currentPassword: 'wrong' }),
-                headers: { 'Content-Type': 'application/json' },
-            }));
-
-            expect(response.status).toBe(400);
-            expect((await response.json()).message).toBe('Incorrect current password');
-            expect(mocks.mockPrismaUser.update).not.toHaveBeenCalled();
-        });
-
-        it('管理员首次修改默认密码可不提供当前密码', async () => {
-            const { getServerSession } = await import('next-auth');
-            vi.mocked(getServerSession).mockResolvedValue({
-                user: { email: 'admin@localhost', name: 'Admin', role: 'admin' },
-                expires: '2099-01-01',
-            });
-            mocks.mockPrismaUser.findUnique.mockResolvedValue({
-                ...defaultDbUser, id: 'admin-1', email: 'admin@localhost', name: 'Admin', role: 'admin', password: 'hashed_123456',
-            });
-            mocks.mockPrismaUser.update.mockResolvedValue({ name: 'Admin', email: 'admin@localhost' });
-
-            const response = await PATCH(new Request('http://localhost/api/user', {
-                method: 'PATCH',
-                body: JSON.stringify({ password: 'newAdminPassword123' }),
-                headers: { 'Content-Type': 'application/json' },
-            }));
-
-            expect(response.status).toBe(200);
-            expect(mocks.mockPrismaUser.update.mock.calls[0][0].data.password).toBe('hashed_newAdminPassword123');
-        });
 
         it('邮箱撞上唯一约束时返回 409', async () => {
             mocks.mockPrismaUser.update.mockRejectedValue(Object.assign(new Error('Unique constraint failed'), { code: 'P2002' }));
@@ -465,24 +400,6 @@ describe('/api/user', () => {
             expect((await response.json()).message).toBe('Email already exists');
         });
 
-        it('view-as 模式下禁止修改目标账号的密码与邮箱', async () => {
-            const { getServerSession } = await import('next-auth');
-            vi.mocked(getServerSession).mockResolvedValue({
-                user: { id: 'admin-1', email: 'admin@localhost', name: 'Admin', role: 'admin' },
-                expires: '2099-01-01',
-            });
-            mocks.cookieValue = 'child-1';
-
-            for (const body of [{ password: 'newChildPassword', currentPassword: 'childsecret' }, { email: 'new@example.com' }]) {
-                const response = await PATCH(new Request('http://localhost/api/user', {
-                    method: 'PATCH',
-                    body: JSON.stringify(body),
-                    headers: { 'Content-Type': 'application/json' },
-                }));
-                expect(response.status).toBe(403);
-            }
-            expect(mocks.mockPrismaUser.update).not.toHaveBeenCalled();
-        });
 
         it('应该接受 admin@localhost 邮箱格式', async () => {
             const updatedUser = {

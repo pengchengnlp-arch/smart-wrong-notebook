@@ -51,7 +51,7 @@ export const GET = withUser(async (_req: Request, { user, params }: RouteContext
         }
 
         if (!isShortId(shortId)) return notFound("Item not found");
-        const item = await prisma.errorItem.findUnique({ where: { shortId }, select: { id: true, shortId: true, ...errorItemAccessSelect(user.id) } });
+        const item = await prisma.errorItem.findUnique({ where: { shortId }, select: { id: true, shortId: true, seqNo: true, ...errorItemAccessSelect(user.id) } });
         if (!item || !resolveErrorItemRole(user.id, item)) {
             return notFound("Item not found");
         }

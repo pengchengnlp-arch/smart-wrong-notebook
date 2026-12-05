@@ -25,13 +25,15 @@ export function getExamDisplayStatus(status: ExamStatus, gradedCount: number, to
 interface ExamStatusBadgeProps {
     status: ExamStatus;
     /** 已录入结果的题目数（只计已生成的题） */
-    gradedCount: number;
+    gradedCount?: number;
     /** 可批改的题目总数（已生成的题数） */
-    totalCount: number;
+    totalCount?: number;
+    /** 旧版调用：是否已录入结果 */
+    recorded?: boolean;
 }
 
-export function ExamStatusBadge({ status, gradedCount, totalCount }: ExamStatusBadgeProps) {
+export function ExamStatusBadge({ status, gradedCount = 0, totalCount = 0, recorded = false }: ExamStatusBadgeProps) {
     const { t } = useLanguage();
-    const displayStatus = getExamDisplayStatus(status, gradedCount, totalCount);
+    const displayStatus = getExamDisplayStatus(status, recorded ? totalCount : gradedCount, totalCount);
     return <Badge variant="outline" className={STATUS_CLASS[displayStatus]}>{t.exam.status[displayStatus]}</Badge>;
 }

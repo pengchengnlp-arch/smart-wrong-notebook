@@ -177,9 +177,9 @@ describe('真实 Prisma 数据库迁移', () => {
             // 错题本新增计数器：升级后为本书已分配的最大题目序号
             if (table === 'Subject') return { ...row, tagSet: row.tagSet ?? 'default', errorItemSeq: subjectSeqCounts.get(`subject:${row.id}`) ?? 0 };
             if (table === 'KnowledgeTag') return { ...row, tagSet: row.tagSet ?? 'default' };
-            if (table === 'ExamQuestion') return { ...row, figureImage: null, figureSource: 'svg', figureScale: row.figureScale ?? 100, figureAlign: row.figureAlign ?? 'center', answerSpacePx: null, score: null, questionType: null };
+            if (table === 'ExamQuestion') return { ...row, figureImage: null, figureUploadImage: null, figureSource: 'svg', figureScale: row.figureScale ?? 100, figureAlign: row.figureAlign ?? 'center', answerSpacePx: null, score: null, questionType: null, bankQuestionId: null, printRegions: null, qrMarkers: null };
             if (table === 'ExamPaper') return { ...row, mode: row.mode ?? 'generate', groupByType: row.groupByType ?? 0 };
-            if (table === 'PracticeRecord') return { ...row, practiceQuestionId: null, reviewSessionId: null, mistakeReasonKeys: null, masteryEffective: row.result === 'correct' ? 1 : 0, recordedAt: null };
+            if (table === 'PracticeRecord') return { ...row, practiceQuestionId: null, reviewSessionId: null, mistakeReasonKeys: null, masteryEffective: row.result === 'correct' ? 1 : 0, recordedAt: null, score: null, subResults: null };
             return row;
         }));
         closeDatabase();

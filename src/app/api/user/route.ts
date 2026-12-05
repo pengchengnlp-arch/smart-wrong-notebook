@@ -147,6 +147,7 @@ async function handlePatch(req: Request, { session, user }: AuthenticatedContext
                     dailyReviewBudget: true,
                 }
             });
+            return updated;
         });
 
         const { id: _id, ...profile } = updatedUser;

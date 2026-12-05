@@ -165,7 +165,6 @@ export async function POST(req: Request) {
         if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {
             return conflict("User with this email already exists");
         }
-        }
         return NextResponse.json(
             { user: null, message: "Something went wrong" },
             { status: 500 }

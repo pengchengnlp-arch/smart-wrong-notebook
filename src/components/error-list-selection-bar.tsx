@@ -17,32 +17,32 @@ interface ErrorListSelectionBarProps {
     deleting: boolean;
     onCancel: () => void;
     /** 仅所有者或管理员可批量删除 */
-    canDelete: boolean;
+    canDelete?: boolean;
     onDelete: () => void;
     /** 批量移动成功后由列表退出多选模式并刷新 */
     onMoved: () => void;
     /** 批量编辑成功后由列表刷新卡片，选中状态保留 */
-    onEdited: () => void;
+    onEdited?: () => void;
     /** 全选当前筛选结果（跨页批量操作） */
-    onSelectAll: () => void;
+    onSelectAll?: () => void;
     /** 批量删除的进度与失败重试状态 */
-    batchState: BatchRunnerState;
-    onCancelBatch: () => void;
-    onRetryBatch: () => void;
+    batchState?: BatchRunnerState;
+    onCancelBatch?: () => void;
+    onRetryBatch?: () => void;
 }
 
 export function ErrorListSelectionBar({
     selectedIds,
     deleting,
     onCancel,
-    canDelete,
+    canDelete = true,
     onDelete,
     onMoved,
-    onEdited,
-    onSelectAll,
-    batchState,
-    onCancelBatch,
-    onRetryBatch,
+    onEdited = () => {},
+    onSelectAll = () => {},
+    batchState = { running: false, done: 0, total: 0, failed: [], cancelled: false },
+    onCancelBatch = () => {},
+    onRetryBatch = () => {},
 }: ErrorListSelectionBarProps) {
     const { t } = useLanguage();
     const [exportDialogOpen, setExportDialogOpen] = useState(false);

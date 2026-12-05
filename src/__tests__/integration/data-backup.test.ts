@@ -95,6 +95,8 @@ async function clearUserData() {
     await database.reviewSchedule.deleteMany();
     await database.paperGroup.deleteMany({ where: { userId: 'user-1' } });
     await database.userAiConfig.deleteMany();
+    await database.customQuestionType.deleteMany({ where: { userId: 'user-1' } });
+    await database.aiDailyUsage.deleteMany();
 }
 
 beforeAll(() => {
@@ -262,7 +264,7 @@ describe('数据导出后再导入（真实 SQLite）', () => {
 
     it('导出文件使用第 23 版格式，包含 tagSet、练习生成题、复习会话与空的 extensions', async () => {
         const backup = await exportBackup();
-        expect(backup.version).toBe(23);
+        expect(backup.version).toBe(32);
         expect(backup.extensions).toEqual({});
         expect(backup.errorItems.find((item: { id: string }) => item.id === 'item-1')?.analysisFigureSvg).toBe(figure);
         expect(backup.paperGroups).toContainEqual(expect.objectContaining({ id: 'group-b', key: 'b', name: 'B卷' }));
@@ -766,7 +768,7 @@ describe('数据导出后再导入（真实 SQLite）', () => {
         });
 
         const backup = await exportBackup();
-        expect(backup.version).toBe(23);
+        expect(backup.version).toBe(32);
         expect(backup.reviewSessions).toHaveLength(1);
         expect(backup.reviewSessions[0].items.map((item: { result: string }) => item.result)).toEqual(['correct', 'not_attempted']);
 
@@ -792,7 +794,7 @@ describe('数据导出后再导入（真实 SQLite）', () => {
     it('自查清单勾选状态随备份往返', async () => {
         await database.errorItem.update({ where: { id: 'item-1' }, data: { selfCheck: JSON.stringify({ "审题仔细": true }) } });
         const backup = await exportBackup();
-        expect(backup.version).toBe(23);
+        expect(backup.version).toBe(32);
         expect(backup.errorItems.find((item: { id: string }) => item.id === 'item-1').selfCheck).toBe('{"审题仔细":true}');
 
         await clearUserData();
@@ -1072,7 +1074,7 @@ describe('数据导出后再导入（真实 SQLite）', () => {
 
         await database.user.update({
             where: { id: 'user-1' },
-            data: { confirmBeforeImport: false, questionDuplicateThreshold: 90, masteryThreshold: 50, enableGeogebra: false, enableSvgAnimation: true, themePreference: 'system', mobileNavFourth: 'exams', gradeRecognitionMode: 'fixed', fixedGradeSemester: null },
+            data: { confirmBeforeImport: false, questionDuplicateThreshold: 90, masteryThreshold: 50, enableGeogebra: false, enableSvgAnimation: true, themePreference: 'system', gradeRecognitionMode: 'fixed', fixedGradeSemester: null },
         });
         backup.user.questionDuplicateThreshold = 500;
         const { stats } = await importBackup(backup);
@@ -1243,7 +1245,7 @@ describe('数据导出后再导入（真实 SQLite）', () => {
         expect(response.status).toBe(200);
         const compressed = Buffer.from(await response.arrayBuffer());
         expect([compressed[0], compressed[1]]).toEqual([0x1f, 0x8b]);
-        expect(JSON.parse(gunzipSync(compressed).toString('utf8')).version).toBe(23);
+        expect(JSON.parse(gunzipSync(compressed).toString('utf8')).version).toBe(32);
 
         await clearUserData();
         const imported = await IMPORT(new Request('http://localhost/api/import', {

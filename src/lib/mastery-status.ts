@@ -39,6 +39,18 @@ export function masteryLevelOf(status: MasteryStatus): number {
 }
 
 /** 由持久化的 masteryLevel 反推状态；未知值按待复习处理 */
+/** 按概率与阈值判定状态（上游 MCP 工具兼容；整题页面以三色 level 为准） */
+export function masteryStatusOf(
+    practiceRecordCount: number,
+    masteryProbability: number | null | undefined,
+    threshold = DEFAULT_MASTERY_THRESHOLD,
+): MasteryStatus {
+    if (practiceRecordCount === 0) return 'new';
+    return masteryProbability !== null && masteryProbability !== undefined && masteryProbability * 100 >= threshold
+        ? 'mastered'
+        : 'reviewing';
+}
+
 export function masteryStatusFromLevel(masteryLevel: number | null | undefined): MasteryStatus {
     if (masteryLevel === 2) return 'mastered';
     if (masteryLevel === 1) return 'reviewing';

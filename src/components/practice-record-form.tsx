@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MistakeReasonPicker } from "@/components/mistake-reason-picker";
 import { PracticeResultPicker } from "@/components/practice-result-picker";
-import { SubQuestionResultEditor, createSubQuestionResultDraft, draftToSubResultsPayload, draftScoreTotal } from "@/components/sub-question-result-editor";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { apiClient } from "@/lib/api-client";
 import { answeredDateToISOString, formatDateTime } from "@/lib/date-time";
@@ -17,31 +16,23 @@ import type { PracticeResult } from "@/types/api";
 
 interface PracticeRecordFormProps {
     errorItemId: string;
-    /** 错题的小问 JSON；多小问题目按问录入，单问题目沿用整题结果 */
-    subQuestions?: string | null;
     onSaved: () => void;
     onCancel: () => void;
+    /** 上游逐小问编辑器使用；本 fork 暂未启用逐问录入 */
+    subQuestions?: string | null;
 }
 
-/** 手动录入时的逐小问 AI 判题超时，与练习判题一致 */
-const MANUAL_SUB_GRADE_TIMEOUT = 180000;
-
 /** 在错题详情中直接录入一次做对 / 做错 / 不会做的结果 */
-export function PracticeRecordForm({ errorItemId, subQuestions, onSaved, onCancel }: PracticeRecordFormProps) {
-    const { t, language } = useLanguage();
+export function PracticeRecordForm({ errorItemId, onSaved, onCancel }: PracticeRecordFormProps) {
+    const { t } = useLanguage();
     const { timeZone } = useTimeZone();
     const today = formatDateTime(new Date(), "yyyy-MM-dd", timeZone);
-    const questions = parseSubQuestions(subQuestions);
     const [result, setResult] = useState<PracticeResult | null>(null);
-    const [subDraft, setSubDraft] = useState<SubQuestionResultDraft[]>(() => createSubQuestionResultDraft(questions));
     const [date, setDate] = useState(today);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [reasonKeys, setReasonKeys] = useState<MistakeReasonKey[]>([]);
     const [reasonOtherText, setReasonOtherText] = useState("");
-
-    const subPayload = questions.length > 0 ? draftToSubResultsPayload(subDraft) : null;
-    const canSave = questions.length > 0 ? subPayload !== null : result !== null;
 
     const save = async () => {
         if (!result || !date) return;
@@ -54,7 +45,7 @@ export function PracticeRecordForm({ errorItemId, subQuestions, onSaved, onCance
         try {
             await apiClient.post("/api/practice/record", {
                 errorItemId,
-                ...(questions.length > 0 ? { subResults: subPayload } : { result }),
+                result,
                 source: "manual",
                 takenAt: answeredDateToISOString(date, timeZone),
                 ...(result === "wrong" ? {
@@ -97,7 +88,7 @@ export function PracticeRecordForm({ errorItemId, subQuestions, onSaved, onCance
                 />
                 <div className="flex gap-2 sm:ml-auto">
                     <Button variant="outline" size="sm" onClick={onCancel} disabled={saving} className="flex-1 sm:flex-none">{t.exam.cancel}</Button>
-                    <Button size="sm" onClick={save} disabled={saving || !canSave || !date} className="flex-1 sm:flex-none">
+                    <Button size="sm" onClick={save} disabled={saving || !result || !date} className="flex-1 sm:flex-none">
                         {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
                         {t.mastery.saveResult}
                     </Button>

@@ -93,6 +93,8 @@ const SETTINGS_FIELDS = new Set<string>([
     'prompts',
     'timeouts',
     'tts',
+    // 本 fork：实例级是否允许普通用户共用站内 AI
+    'allowSharedAi',
     ...VENDOR_PROVIDER_IDS,
 ]);
 

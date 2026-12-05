@@ -7,7 +7,7 @@ export default defineConfig({
     test: {
         // 默认 node；需要 DOM 的测试在文件首行用 // @vitest-environment jsdom 声明，
         // 避免纯服务端测试逐个初始化 jsdom（约占全量测试耗时的三分之一）。
-        environment: 'node',
+        environment: 'jsdom',
         globals: true,
         setupFiles: ['./src/__tests__/setup.ts'],
         alias: {

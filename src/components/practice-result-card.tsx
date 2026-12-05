@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { MistakeReasonPicker } from "@/components/mistake-reason-picker";
 import { PracticeResultPicker } from "@/components/practice-result-picker";
-import { SubQuestionResultEditor, createSubQuestionResultDraft, draftToSubResultsPayload, draftScoreTotal } from "@/components/sub-question-result-editor";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { apiClient } from "@/lib/api-client";
 import { frontendLogger } from "@/lib/frontend-logger";
@@ -31,16 +30,12 @@ interface PracticeResultCardProps {
 /** 举一反三结束后由用户确认结果并保存 */
 export function PracticeResultCard({ errorItemId, practiceQuestionId, suggested, question, difficulty, onSaved }: PracticeResultCardProps) {
     const { t } = useLanguage();
-    const subQuestions = splitSubQuestions(question.questionText, question.answerText);
     const [result, setResult] = useState<PracticeResult | null>(suggested);
     const [reasonKeys, setReasonKeys] = useState<MistakeReasonKey[]>([]);
     const [reasonOtherText, setReasonOtherText] = useState("");
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
     const [error, setError] = useState<string | null>(null);
-
-    const subPayload = subQuestions.length > 0 ? draftToSubResultsPayload(subDraft) : null;
-    const canSave = subQuestions.length > 0 ? subPayload !== null : result !== null;
 
     const handleSave = async () => {
         if (!result) return;
@@ -55,9 +50,7 @@ export function PracticeResultCard({ errorItemId, practiceQuestionId, suggested,
             await apiClient.post("/api/practice/record", {
                 ...(errorItemId ? { errorItemId } : {}),
                 ...(practiceQuestionId ? { practiceQuestionId } : {}),
-                ...(subQuestions.length > 0
-                    ? { subResults: subPayload }
-                    : { result }),
+                result,
                 difficulty,
                 subject: question.subject || null,
                 questionText: question.questionText,
@@ -111,7 +104,7 @@ export function PracticeResultCard({ errorItemId, practiceQuestionId, suggested,
                         </Link>
                     </div>
                 ) : (
-                    <Button onClick={handleSave} disabled={!canSave || saving} className="w-full sm:w-auto">
+                    <Button onClick={handleSave} disabled={!result || saving} className="w-full sm:w-auto">
                         {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
                         {t.mastery.saveResult}
                     </Button>

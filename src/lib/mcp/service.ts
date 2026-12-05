@@ -419,7 +419,7 @@ export async function getWeakTags(userId: string, input: GetWeakTagsInput) {
     }));
 
     return {
-        weakTags: buildWeakTags(sourceItems, Math.min(50, Math.max(1, input.limit ?? 10))),
+        weakTags: buildWeakTags(sourceItems, undefined, Math.min(50, Math.max(1, input.limit ?? 10))),
         range,
     };
 }

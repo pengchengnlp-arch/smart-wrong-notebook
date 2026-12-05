@@ -11,7 +11,13 @@ const mocks = vi.hoisted(() => ({
     session: { user: { email: 'user@example.com' }, expires: '2099-01-01' } as { user: { email: string }; expires: string } | null,
 }));
 
-vi.mock('@/lib/prisma', () => ({ prisma: { user: mocks.user, errorItem: mocks.errorItem, aiUsage: mocks.aiUsage } }));
+vi.mock('@/lib/prisma', () => ({ prisma: {
+        $transaction: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => callback({
+            aiDailyUsage: { findUnique: vi.fn(async () => null), upsert: vi.fn(), create: vi.fn(), update: vi.fn() },
+            aiUsage: mocks.aiUsage,
+        })),
+        aiDailyUsage: { findUnique: vi.fn(async () => null), upsert: vi.fn(), create: vi.fn(), update: vi.fn() },
+        customQuestionType: { findMany: vi.fn(async () => []) }, user: mocks.user, errorItem: mocks.errorItem, aiUsage: mocks.aiUsage } }));
 vi.mock('@/lib/ai', () => ({ getAIService: vi.fn(() => ({ generateSvgAnimation: mocks.generateSvgAnimation })) }));
 vi.mock('next-auth', () => ({ getServerSession: vi.fn(() => Promise.resolve(mocks.session)) }));
 vi.mock('@/lib/auth', () => ({ authOptions: {} }));

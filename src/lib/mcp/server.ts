@@ -19,38 +19,30 @@ import { MAX_AI_IMAGE_BASE64_LENGTH } from "@/lib/schemas/ai";
 import {
     addQuestion,
     addQuestionsBatch,
+    deleteQuestionsBatch,
+    getQuestion,
+    listQuestions,
+    moveQuestionsBatch,
+    updateQuestionsBatch,
+} from "@/lib/mcp/tools/questions";
+import { createNotebook, listNotebooks } from "@/lib/mcp/tools/notebooks";
+import { getWeakTags, listDueReviews, listTags } from "@/lib/mcp/tools/stats-tags";
+import {
     analyzeGeogebraForMcp,
     analyzeQuestionForMcp,
     fixLatexForMcp,
     generateSvgAnimationForMcp,
     getBackgroundTaskForMcp,
-    createExam,
-    createImportTaskForUser,
-    createNotebook,
-    deleteQuestionsBatch,
-    generateVariant,
-    getExam,
-    getImportTaskForUser,
-    getMasteryStats,
-    getQuestion,
-    getVariant,
-    getWeakTags,
-    gradeAnswer,
-    listDueReviews,
-    listNotebooks,
-    listQuestions,
-    listTags,
-    McpToolError,
-    moveQuestionsBatch,
     redrawFigureForMcp,
     reanswerQuestionForMcp,
-    recordExamResultsForUser,
-    recordPracticeResult,
     retagQuestionForMcp,
-    retryImportTaskForUser,
     splitQuestionsForMcp,
-    updateQuestionsBatch,
-} from "@/lib/mcp/service";
+} from "@/lib/mcp/tools/ai-tools";
+import { createExam, getExam, recordExamResultsForUser } from "@/lib/mcp/tools/exams";
+import { createImportTaskForUser, getImportTaskForUser, retryImportTaskForUser } from "@/lib/mcp/tools/import-tasks";
+import { generateVariant, getVariant, gradeAnswer, recordPracticeResult } from "@/lib/mcp/tools/practice";
+import { getMasteryStats } from "@/lib/mcp/tools/stats-tags";
+import { McpToolError } from "@/lib/mcp/tools/shared";
 import {
     EXAM_LAST_RESULTS,
     EXAM_MODES,

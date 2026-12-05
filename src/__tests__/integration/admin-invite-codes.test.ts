@@ -139,6 +139,7 @@ describe('/api/admin/invite-codes', () => {
             ...mocks.mockSession,
             user: { ...mocks.mockSession.user, role: 'user' },
         });
+        mocks.mockUser.findUnique.mockResolvedValue({ ...mocks.adminDbUser, role: 'user' });
         const response = await GET();
         expect(response.status).toBe(403);
         expect(mocks.mockInviteCode.findMany).not.toHaveBeenCalled();

@@ -21,6 +21,7 @@ vi.mock('@/lib/prisma', () => ({
         errorItem: mocks.errorItem,
         // 路由记录遥测事件，补齐避免写库失败噪音（ai-quota 已单独 mock）
         telemetryEvent: { create: vi.fn() },
+        customQuestionType: { findMany: vi.fn(async () => []) },
     },
 }));
 vi.mock('@/lib/ai', () => ({ getAIService: vi.fn(() => ({ fixLatex: mocks.fixLatex, reanswerQuestion: mocks.reanswerQuestion })) }));

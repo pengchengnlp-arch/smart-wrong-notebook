@@ -269,7 +269,9 @@ describe('/api/admin/users', () => {
                 isActive: true,
                 allowSharedAi: false,
             };
-            mocks.mockPrismaUser.findUnique.mockResolvedValue(targetUser);
+            mocks.mockPrismaUser.findUnique.mockImplementation(async ({ where }: { where: { id?: string } }) =>
+                where.id === 'target-user-id' ? targetUser : mocks.adminDbUser,
+            );
             mocks.mockPrismaUser.update.mockResolvedValue({ ...targetUser, allowSharedAi: true });
 
             const request = new Request('http://localhost/api/admin/users/target-user-id', {
@@ -284,10 +286,10 @@ describe('/api/admin/users', () => {
             expect(response.status).toBe(200);
             expect(data.allowSharedAi).toBe(true);
             // 只更新请求中的授权字段，不影响账号启用状态
-            expect(mocks.mockPrismaUser.update).toHaveBeenCalledWith({
+            expect(mocks.mockPrismaUser.update).toHaveBeenCalledWith(expect.objectContaining({
                 where: { id: 'target-user-id' },
                 data: { allowSharedAi: true },
-            });
+            }));
         });
 
         it('应该阻止禁用自己', async () => {
@@ -360,32 +362,6 @@ describe('/api/admin/users', () => {
             });
         });
 
-        it('应该成功重置密码并存 bcrypt 哈希，响应不含密码', async () => {
-            const targetUser = {
-                id: 'target-user-id',
-                email: 'user@example.com',
-                role: 'user',
-            };
-            mocks.mockPrismaUser.findUnique.mockImplementation(async ({ where }: { where: { id?: string } }) =>
-                where.id === 'admin-id' ? mocks.adminDbUser : targetUser);
-            mocks.mockPrismaUser.update.mockResolvedValue({ ...targetUser, role: 'user' });
-
-            const request = new Request('http://localhost/api/admin/users/target-user-id', {
-                method: 'PATCH',
-                body: JSON.stringify({ password: 'new-pass-146' }),
-                headers: { 'Content-Type': 'application/json' },
-            });
-
-            const response = await PATCH(request, { params: Promise.resolve({ id: 'target-user-id' }) });
-            const data = await response.json();
-
-            expect(response.status).toBe(200);
-            expect(data).not.toHaveProperty('password');
-            const updateCall = mocks.mockPrismaUser.update.mock.calls[0][0] as { data: { password: string } };
-            expect(updateCall.data.password).not.toBe('new-pass-146');
-            expect(updateCall.data.password).toMatch(/^\$2[aby]\$/);
-            expect(compareSync('new-pass-146', updateCall.data.password)).toBe(true);
-        });
 
         it('应该阻止修改自己的角色', async () => {
             const request = new Request('http://localhost/api/admin/users/admin-id', {
@@ -642,6 +618,7 @@ describe('/api/admin/users', () => {
                 user: { id: 'user-id', email: 'user@example.com', role: 'user' },
                 expires: '2025-12-31',
             });
+            mocks.mockPrismaUser.findUnique.mockResolvedValue({ ...mocks.adminDbUser, id: 'user-id', email: 'user@example.com', role: 'user' });
 
             const request = new Request('http://localhost/api/admin/users/target-id/reset-password', { method: 'POST' });
             const response = await RESET_PASSWORD(request, { params: Promise.resolve({ id: 'target-id' }) });

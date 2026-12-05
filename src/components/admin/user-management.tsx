@@ -197,6 +197,9 @@ export function UserManagement() {
             frontendLogger.error('[UserManagement]', 'Failed to reset user password', { error });
             const text = getApiErrorMessage(error) || t.common.error;
             toast.error(text);
+        }
+    };
+
     // 以目标学生身份查看并切换到学习界面；管理接口仍按管理员会话鉴权
     const handleSwitchUser = async (user: AdminUser) => {
         try {
@@ -359,7 +362,7 @@ export function UserManagement() {
                                 <Button
                                     variant="ghost"
                                     size="sm"
-                                    onClick={() => setResetUser(user)}
+                                    onClick={() => handleResetPassword(user)}
                                     title={t.admin.resetPassword || "Reset password"}
                                 >
                                     <KeyRound className="h-4 w-4 text-blue-500" />
@@ -400,7 +403,6 @@ export function UserManagement() {
                                 </TableCell>
                                 <TableCell>
                                     <div className="flex flex-col items-start gap-1">
-                                    <div className="flex items-center gap-1">
                                         <Select
                                             value={user.role === "admin" ? "admin" : "user"}
                                             onValueChange={(value) => { void handleChangeRole(user, value as "admin" | "user"); }}
@@ -495,7 +497,7 @@ export function UserManagement() {
                                     <Button
                                         variant="ghost"
                                         size="sm"
-                                        onClick={() => setResetUser(user)}
+                                        onClick={() => handleResetPassword(user)}
                                         title={t.admin.resetPassword || "Reset password"}
                                         data-testid="admin-reset-password"
                                     >
