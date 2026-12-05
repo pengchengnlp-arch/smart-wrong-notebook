@@ -68,6 +68,13 @@ describe('从地址参数解析错题列表初始筛选', () => {
         expect(parseErrorListSearchParams(new URLSearchParams('mastery=unknown'))).toEqual({});
     });
 
+    it('复习中的两个子档被解析', () => {
+        expect(parseErrorListSearchParams(new URLSearchParams('mastery=reviewing_incorrect'))).toEqual({ mastery: 'reviewing_incorrect' });
+        expect(parseErrorListSearchParams(new URLSearchParams('mastery=reviewing_correct'))).toEqual({ mastery: 'reviewing_correct' });
+        // 旧值仍兼容（显示全部复习中）
+        expect(parseErrorListSearchParams(new URLSearchParams('mastery=reviewing'))).toEqual({ mastery: 'reviewing' });
+    });
+
     it('tag 参数被解析', () => {
         expect(parseErrorListSearchParams(new URLSearchParams('tag=勾股定理'))).toEqual({ tag: '勾股定理' });
     });

@@ -13,14 +13,14 @@ import {
     removeSavedFilterView,
     writeSavedFilterViews,
 } from "@/lib/error-list/saved-filter-views";
-import type { ErrorListFilters, PaperLevelFilter as PaperLevel, TimeFilter } from "@/lib/error-list/error-list-filters";
+import type { ErrorListFilters, ErrorListMasteryFilter, PaperLevelFilter as PaperLevel, TimeFilter } from "@/lib/error-list/error-list-filters";
 import type { SavedFilterView } from "@/lib/error-list/saved-filter-views";
 import type { MasteryStatus } from "@/lib/mastery-status";
 
 interface UseErrorListFiltersOptions {
     subjectId?: string;
     /** 首次进入时的初始筛选（由外层从 URL 解析后传入），之后改筛选不回写 */
-    initialMastery?: MasteryStatus;
+    initialMastery?: ErrorListMasteryFilter;
     initialTag?: string;
     /** 筛选变化时回到第一页；由调用方的分页状态提供 */
     resetPage: () => void;
@@ -42,7 +42,7 @@ function toUiQuestionTypes(values: ErrorListFilters["questionTypes"]): string[] 
 export function useErrorListFilters({ subjectId, initialMastery, initialTag, resetPage }: UseErrorListFiltersOptions) {
     const { t } = useLanguage();
     const [search, setSearch] = useState("");
-    const [masteryFilter, setMasteryFilter] = useState<"all" | MasteryStatus>(initialMastery ?? "all");
+    const [masteryFilter, setMasteryFilter] = useState<ErrorListMasteryFilter>(initialMastery ?? "all");
     const [timeFilter, setTimeFilter] = useState<TimeFilter>("all");
     const [gradeFilter, setGradeFilter] = useState("");
     const [chapterFilter, setChapterFilter] = useState("");
@@ -158,8 +158,8 @@ export function useErrorListFilters({ subjectId, initialMastery, initialTag, res
 export interface UseErrorListFiltersResult {
     search: string;
     setSearch: (value: string) => void;
-    masteryFilter: "all" | MasteryStatus;
-    setMasteryFilter: (value: "all" | MasteryStatus) => void;
+    masteryFilter: ErrorListMasteryFilter;
+    setMasteryFilter: (value: ErrorListMasteryFilter) => void;
     timeFilter: TimeFilter;
     setTimeFilter: (value: TimeFilter) => void;
     gradeFilter: string;

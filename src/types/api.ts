@@ -424,6 +424,10 @@ export interface AnalyticsData {
     totalErrors: number;
     newCount: number;
     reviewingCount: number;
+    /** 复习中-未做对（概率 <50%，含 null） */
+    reviewingIncorrectCount: number;
+    /** 复习中-已做对（概率 >=50%） */
+    reviewingCorrectCount: number;
     masteredCount: number;
     masteryRate: number;
     subjectStats: { name: string; value: number }[];

@@ -459,8 +459,8 @@ describe('/api/analytics', () => {
 
             await GET(makeRequest('http://localhost/api/analytics'));
 
-            // 验证 4 次 count 调用分别对应 totalErrors、new、reviewing、mastered
-            expect(mocks.mockPrismaErrorItem.count).toHaveBeenCalledTimes(4);
+            // 验证 6 次 count 调用分别对应 totalErrors、new、reviewing、mastered 与复习中的两个子档
+            expect(mocks.mockPrismaErrorItem.count).toHaveBeenCalledTimes(6);
             // newCount 查询条件：没有作答记录、未标记已掌握，且概率未达标
             expect(mocks.mockPrismaErrorItem.count).toHaveBeenCalledWith(expect.objectContaining({
                 where: expect.objectContaining({
@@ -544,7 +544,9 @@ describe('/api/analytics', () => {
                 .mockResolvedValueOnce(50)  // totalErrors
                 .mockResolvedValueOnce(0)   // newCount
                 .mockResolvedValueOnce(0)   // reviewingCount
-                .mockResolvedValueOnce(50);  // masteredCount (all mastered)
+                .mockResolvedValueOnce(50)  // masteredCount (all mastered)
+                .mockResolvedValueOnce(0)   // reviewingIncorrectCount
+                .mockResolvedValueOnce(0);  // reviewingCorrectCount
             mocks.mockPrismaErrorItem.groupBy.mockResolvedValue([]);
             mocks.mockPrismaErrorItem.findMany.mockResolvedValue([]);
             mocks.mockPrismaSubject.findMany.mockResolvedValue([]);
@@ -565,7 +567,9 @@ describe('/api/analytics', () => {
                 .mockResolvedValueOnce(50)  // totalErrors
                 .mockResolvedValueOnce(20)  // newCount
                 .mockResolvedValueOnce(30)  // reviewingCount
-                .mockResolvedValueOnce(0);  // masteredCount (none mastered)
+                .mockResolvedValueOnce(0)   // masteredCount (none mastered)
+                .mockResolvedValueOnce(20)  // reviewingIncorrectCount
+                .mockResolvedValueOnce(10); // reviewingCorrectCount
             mocks.mockPrismaErrorItem.groupBy.mockResolvedValue([]);
             mocks.mockPrismaErrorItem.findMany.mockResolvedValue([]);
             mocks.mockPrismaSubject.findMany.mockResolvedValue([]);

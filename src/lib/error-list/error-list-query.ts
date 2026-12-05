@@ -6,14 +6,14 @@ import { isShortId } from "@/lib/short-id/short-id";
 import { parseSeqNoQuery } from "@/lib/seq-no/seq-no-format";
 import { isMasteryStatus, masteryStatusWhere } from "@/lib/mastery-status";
 import type { MasteryStatus } from "@/lib/mastery-status";
-import type { TimeFilter, QuestionTypeFilterValue } from "@/lib/error-list/error-list-filters";
-import { QUESTION_TYPE_NONE, parseQuestionTypeFilter } from "@/lib/error-list/error-list-filters";
+import type { ErrorListMasteryFilter, TimeFilter, QuestionTypeFilterValue } from "@/lib/error-list/error-list-filters";
+import { QUESTION_TYPE_NONE, REVIEWING_CORRECT_FILTER, REVIEWING_INCORRECT_FILTER, isErrorListMasteryFilter, parseQuestionTypeFilter } from "@/lib/error-list/error-list-filters";
 
 /** 错题列表查询参数（解析自 URL searchParams） */
 export interface ErrorListQueryParams {
     subjectId: string | null;
     query: string | null;
-    mastery: MasteryStatus | null;
+    mastery: Exclude<ErrorListMasteryFilter, "all"> | null;
     timeRange: TimeFilter;
     tag: string | null;
     chapter: string | null;
@@ -57,7 +57,7 @@ export function parseErrorListQueryParams(searchParams: URLSearchParams): ErrorL
     return {
         subjectId: searchParams.get("subjectId"),
         query: searchParams.get("query"),
-        mastery: isMasteryStatus(mastery) ? mastery : null,
+        mastery: isErrorListMasteryFilter(mastery) && mastery !== "all" ? mastery : null,
         timeRange: timeRange === "week" || timeRange === "month" ? timeRange : "all",
         tag: searchParams.get("tag"),
         chapter: searchParams.get("chapter"),
@@ -111,8 +111,16 @@ export async function buildErrorListWhere(
         });
     }
 
-    // 复习状态筛选：new 待复习 / reviewing 复习中 / mastered 已掌握
-    if (params.mastery) {
+    // 复习状态筛选：new 待复习 / reviewing 复习中（全部）/ mastered 已掌握；
+    // 复习中按概率拆成两档：>=50% 已做对，<50%（含 null）未做对
+    if (params.mastery === REVIEWING_INCORRECT_FILTER) {
+        andConditions.push({
+            masteryLevel: 1,
+            OR: [{ masteryProbability: { lt: 0.5 } }, { masteryProbability: null }],
+        });
+    } else if (params.mastery === REVIEWING_CORRECT_FILTER) {
+        andConditions.push({ masteryLevel: 1, masteryProbability: { gte: 0.5 } });
+    } else if (params.mastery) {
         andConditions.push(masteryStatusWhere(params.mastery, masteryThreshold));
     }
 

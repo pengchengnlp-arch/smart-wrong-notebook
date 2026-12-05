@@ -14,14 +14,14 @@ import { writeReviewQueue } from "@/lib/navigation/review-queue";
 import { scheduleReturnScroll, useReturnHighlight, useThrottledScrollSaver } from "@/lib/hooks/use-list-return-position";
 import type { RestoreTarget } from "@/lib/hooks/use-list-return-position";
 import { frontendLogger } from "@/lib/frontend-logger";
-import type { ErrorListFilters } from "@/lib/error-list/error-list-filters";
+import type { ErrorListFilters, ErrorListMasteryFilter } from "@/lib/error-list/error-list-filters";
 import type { MasteryStatus } from "@/lib/mastery-status";
 import type { ErrorItemSummary, PaginatedResponse } from "@/types/api";
 
 interface UseErrorListPositionOptions {
     subjectId?: string;
     /** 首次进入时的初始筛选（由外层从 URL 解析后传入），有值时不再恢复本地位置 */
-    initialMastery?: MasteryStatus;
+    initialMastery?: ErrorListMasteryFilter;
     initialTag?: string;
     /** 当前列表请求筛选 */
     filters: ErrorListFilters;

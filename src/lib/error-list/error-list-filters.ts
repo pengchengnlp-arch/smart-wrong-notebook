@@ -1,5 +1,22 @@
 import { isMasteryStatus } from "@/lib/mastery-status";
 import type { MasteryStatus } from "@/lib/mastery-status";
+
+/** 复习中的两个子档：按概率 50% 为界（>=50% 已做对，<50% 含 null 未做对） */
+export const REVIEWING_INCORRECT_FILTER = "reviewing_incorrect" as const;
+export const REVIEWING_CORRECT_FILTER = "reviewing_correct" as const;
+/** 错题列表掌握状态筛选：基础三态 + 复习中的两个子档；旧 reviewing 保留以兼容历史链接 */
+export type ErrorListMasteryFilter =
+    | "all"
+    | MasteryStatus
+    | typeof REVIEWING_INCORRECT_FILTER
+    | typeof REVIEWING_CORRECT_FILTER;
+
+export function isErrorListMasteryFilter(value: unknown): value is ErrorListMasteryFilter {
+    return value === "all"
+        || isMasteryStatus(value)
+        || value === REVIEWING_INCORRECT_FILTER
+        || value === REVIEWING_CORRECT_FILTER;
+}
 import { isQuestionTypeKey } from "@/lib/question/question-type";
 
 export type PaperLevelFilter = string;
@@ -13,7 +30,7 @@ export type QuestionTypeFilterValue = string;
 export interface ErrorListFilters {
     subjectId?: string;
     search: string;
-    mastery: "all" | MasteryStatus;
+    mastery: ErrorListMasteryFilter;
     timeRange: TimeFilter;
     tag: string | null;
     gradeSemester: string;
@@ -40,14 +57,14 @@ export function buildErrorListParams(filters: ErrorListFilters): URLSearchParams
 
 /** 从地址参数解析错题列表的初始筛选（仅首次进入时作为 useState 初始值，之后改筛选不回写 URL） */
 export interface ErrorListSearchParamsFilters {
-    mastery?: MasteryStatus;
+    mastery?: ErrorListMasteryFilter;
     tag?: string;
 }
 
 export function parseErrorListSearchParams(params: URLSearchParams): ErrorListSearchParamsFilters {
     const filters: ErrorListSearchParamsFilters = {};
     const mastery = params.get("mastery");
-    if (isMasteryStatus(mastery)) {
+    if (mastery && mastery !== "all" && isErrorListMasteryFilter(mastery)) {
         filters.mastery = mastery;
     }
     const tag = params.get("tag");

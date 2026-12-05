@@ -121,7 +121,7 @@ export const GET = withUser(async (req: Request, { user }: AuthenticatedContext)
             ...(rangeInfo.start ? { createdAt: { gte: rangeInfo.start } } : {}),
         };
 
-        const [totalErrors, newCount, reviewingCount, masteredCount, subjectGroups, mistakeStatusGroups, errorTypeGroups, difficultyStarsGroups, difficultyStarsMasteredGroups] = await Promise.all([
+        const [totalErrors, newCount, reviewingCount, masteredCount, reviewingIncorrectCount, reviewingCorrectCount, subjectGroups, mistakeStatusGroups, errorTypeGroups, difficultyStarsGroups, difficultyStarsMasteredGroups] = await Promise.all([
             prisma.errorItem.count({ where: scopedWhere }),
             prisma.errorItem.count({
                 where: { AND: [scopedWhere, masteryStatusWhere('new', masteryThreshold)] }
@@ -131,6 +131,13 @@ export const GET = withUser(async (req: Request, { user }: AuthenticatedContext)
             }),
             prisma.errorItem.count({
                 where: { AND: [scopedWhere, masteryStatusWhere('mastered', masteryThreshold)] }
+            }),
+            // 复习中拆两档：<50%（含 null）未做对；>=50% 已做对
+            prisma.errorItem.count({
+                where: { AND: [scopedWhere, { masteryLevel: 1, OR: [{ masteryProbability: { lt: 0.5 } }, { masteryProbability: null }] }] }
+            }),
+            prisma.errorItem.count({
+                where: { AND: [scopedWhere, { masteryLevel: 1, masteryProbability: { gte: 0.5 } }] }
             }),
             prisma.errorItem.groupBy({
                 by: ['subjectId'],
@@ -261,6 +268,8 @@ export const GET = withUser(async (req: Request, { user }: AuthenticatedContext)
             totalErrors,
             newCount,
             reviewingCount,
+            reviewingIncorrectCount,
+            reviewingCorrectCount,
             masteredCount,
             masteryRate,
             subjectStats,

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { Loader2, CheckCircle, BookOpen, Clock, RefreshCw, Inbox } from "lucide-react";
+import { Loader2, CheckCircle, BookOpen, Clock, RefreshCw, ThumbsUp, Inbox } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { AnalyticsData } from "@/types/api";
 import { useStatsData } from "@/lib/hooks/use-stats-data";
@@ -51,7 +51,7 @@ export function WrongAnswerStats({ url, weakTagsUrl, subjectId }: WrongAnswerSta
         );
     }
 
-    const masteryHref = (status: 'new' | 'reviewing' | 'mastered') =>
+    const masteryHref = (status: 'new' | 'reviewing_incorrect' | 'reviewing_correct' | 'mastered') =>
         subjectId ? `/notebooks/${subjectId}?mastery=${status}` : undefined;
 
     return (
@@ -60,7 +60,7 @@ export function WrongAnswerStats({ url, weakTagsUrl, subjectId }: WrongAnswerSta
                 {t.wrongAnswerStats.title}
             </h2>
 
-            <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+            <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
                 <StatCard
                     title={t.wrongAnswerStats.totalErrors}
                     value={data.totalErrors}
@@ -76,12 +76,20 @@ export function WrongAnswerStats({ url, weakTagsUrl, subjectId }: WrongAnswerSta
                     aria-label={t.wrongAnswerStats.viewNew}
                 />
                 <StatCard
-                    title={t.wrongAnswerStats.reviewing}
-                    value={data.reviewingCount}
-                    description={t.wrongAnswerStats.reviewingDesc}
+                    title={t.wrongAnswerStats.reviewingIncorrect}
+                    value={data.reviewingIncorrectCount}
+                    description={t.wrongAnswerStats.reviewingIncorrectDesc}
                     icon={RefreshCw}
-                    href={masteryHref('reviewing')}
-                    aria-label={t.wrongAnswerStats.viewReviewing}
+                    href={masteryHref('reviewing_incorrect')}
+                    aria-label={t.wrongAnswerStats.viewReviewingIncorrect}
+                />
+                <StatCard
+                    title={t.wrongAnswerStats.reviewingCorrect}
+                    value={data.reviewingCorrectCount}
+                    description={t.wrongAnswerStats.reviewingCorrectDesc}
+                    icon={ThumbsUp}
+                    href={masteryHref('reviewing_correct')}
+                    aria-label={t.wrongAnswerStats.viewReviewingCorrect}
                 />
                 <StatCard
                     title={t.wrongAnswerStats.mastered}

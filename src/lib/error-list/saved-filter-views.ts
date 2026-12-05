@@ -14,7 +14,7 @@ export interface SavedFilterView {
 }
 
 const TIME_FILTERS: TimeFilter[] = ["all", "week", "month"];
-const MASTERY_FILTERS = ["all", "new", "reviewing", "mastered"] as const;
+const MASTERY_FILTERS = ["all", "new", "reviewing", "reviewing_incorrect", "reviewing_correct", "mastered"] as const;
 
 function isStringArray(value: unknown): value is string[] {
     return Array.isArray(value) && value.every((entry) => typeof entry === "string");

@@ -25,7 +25,7 @@ import { confirmDialog, toast } from "@/lib/feedback";
 import { frontendLogger } from "@/lib/frontend-logger";
 import { locateByShortId } from "@/lib/short-id/short-id-client";
 import { isShortId } from "@/lib/short-id/short-id-format";
-import type { ErrorListFilters, PaperLevelFilter as PaperLevel, TimeFilter } from "@/lib/error-list/error-list-filters";
+import type { ErrorListFilters, ErrorListMasteryFilter, PaperLevelFilter as PaperLevel, TimeFilter } from "@/lib/error-list/error-list-filters";
 import type { MasteryStatus } from "@/lib/mastery-status";
 import type { ErrorItemSummary, PaginatedResponse } from "@/types/api";
 
@@ -34,7 +34,7 @@ interface ErrorListContentProps {
     subjectName?: string;
     tagSet?: string;
     /** 首次进入时的初始筛选（由外层从 URL 解析后传入），之后改筛选不回写 */
-    initialMastery?: MasteryStatus;
+    initialMastery?: ErrorListMasteryFilter;
     initialTag?: string;
     /** 首次进入时的页码（由外层从 URL 解析后传入） */
     initialPage?: number;
@@ -54,7 +54,7 @@ export function ErrorListContent({ subjectId, subjectName, tagSet = 'default', i
     const [items, setItems] = useState<ErrorItemSummary[]>([]);
     const [loading, setLoading] = useState(true);
     const [search, setSearch] = useState("");
-    const [masteryFilter, setMasteryFilter] = useState<"all" | MasteryStatus>(initialMastery ?? "all");
+    const [masteryFilter, setMasteryFilter] = useState<ErrorListMasteryFilter>(initialMastery ?? "all");
     const [timeFilter, setTimeFilter] = useState<TimeFilter>("all");
     const [gradeFilter, setGradeFilter] = useState("");
     const [chapterFilter, setChapterFilter] = useState("");

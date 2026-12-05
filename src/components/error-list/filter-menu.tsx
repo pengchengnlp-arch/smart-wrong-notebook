@@ -26,7 +26,8 @@ export function FilterMenu({ mastery, timeRange, onMasteryChange, onTimeRangeCha
     const masteryOptions = [
         { value: "all", label: t.filter.all || "All" },
         { value: "new", label: t.filter.review || "To Review" },
-        { value: "reviewing", label: t.filter.reviewing || "Reviewing" },
+        { value: "reviewing_incorrect", label: t.filter.reviewingIncorrect || "复习中-未做对" },
+        { value: "reviewing_correct", label: t.filter.reviewingCorrect || "复习中-已做对" },
         { value: "mastered", label: t.filter.mastered || "Mastered" },
     ] as const;
     const timeOptions = [
