@@ -3,26 +3,15 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useSession } from "next-auth/react";
 import { ArrowLeft, FileQuestion, RefreshCw, Trash2 } from "lucide-react";
 import { DifficultyStars } from "@/components/difficulty-stars";
-import { GeogebraSection } from "@/components/error-detail/geogebra-section";
+import { ErrorDetailContent } from "@/components/error-detail/error-detail-content";
 import { ImageViewer } from "@/components/error-detail/image-viewer";
-import { MarkdownFieldCard } from "@/components/error-detail/markdown-field-card";
-import { NotesCard } from "@/components/error-detail/notes-card";
-import { SubQuestionsCard } from "@/components/error-detail/sub-questions-card";
-import { GenerateAnalysisFigureButton } from "@/components/generate-analysis-figure-button";
-import { QuestionFigure } from "@/components/question-figure";
-import { QuestionCard } from "@/components/error-detail/question-card";
 import { RotateImageButtons } from "@/components/error-detail/rotate-image-buttons";
-import { ToggleImage } from "@/components/error-detail/toggle-image";
-import { WrongAnswerCard } from "@/components/error-detail/wrong-answer-card";
 import { FixLatexButton } from "@/components/fix-latex-button";
-import { MasteryPanel } from "@/components/mastery-panel";
 import { MasteryStatusBadge } from "@/components/mastery-status-badge";
-import { RegenerateAnswerButton } from "@/components/regenerate-answer-button";
-import { AnalysisContent } from "@/components/self-check-list";
 import { ShortIdBadge } from "@/components/short-id-badge";
-import { SvgAnimationExplainer } from "@/components/svg-animation-explainer";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageLoading } from "@/components/ui/page-loading";
@@ -32,23 +21,23 @@ import { apiClient } from "@/lib/api-client";
 import { confirmDialog, toast } from "@/lib/feedback";
 import { frontendLogger } from "@/lib/frontend-logger";
 import { usePageTitle } from "@/lib/page-title";
-import { parseSelfCheck } from "@/lib/question/self-check";
 import type { ErrorItemDetail } from "@/components/error-detail/types";
 import type { MasteryStatus } from "@/lib/mastery-status";
-import type { UserProfile } from "@/types/api";
+import type { AppConfig, UserProfile } from "@/types/api";
 
 export default function ErrorDetailPage() {
     const params = useParams();
     const router = useRouter();
     const searchParams = useSearchParams();
-    const { t, language } = useLanguage();
+    const { t } = useLanguage();
+    const { data: session } = useSession();
+    const [collapseAnswersForStudents, setCollapseAnswersForStudents] = useState(true);
     const [item, setItem] = useState<ErrorItemDetail | null>(null);
     const questionNoOf = useQuestionNo();
     usePageTitle(t.detail.title, item?.subject?.name, item ? questionNoOf(item) : null);
     const [loading, setLoading] = useState(true);
     // 放大查看的图片地址，为空时不显示查看器
     const [viewerImageUrl, setViewerImageUrl] = useState<string | null>(null);
-    const [showReferenceImage, setShowReferenceImage] = useState(false);
     const [educationStage, setEducationStage] = useState<string | undefined>(undefined);
     // GeoGebra 动态演示默认关闭，用户在设置中开启后才显示
     const [geogebraEnabled, setGeogebraEnabled] = useState(false);
@@ -75,6 +64,9 @@ export default function ErrorDetailPage() {
     }, [router, t]);
 
     useEffect(() => {
+        apiClient.get<Pick<AppConfig, 'collapseAnswersForStudents'>>("/api/settings")
+            .then(config => setCollapseAnswersForStudents(config.collapseAnswersForStudents !== false))
+            .catch(err => frontendLogger.error('[ErrorDetail]', 'Failed to fetch display settings', { error: err }));
         apiClient.get<UserProfile>("/api/user")
             .then(user => {
                 if (user && user.educationStage) {
@@ -162,21 +154,19 @@ export default function ErrorDetailPage() {
                         </Link>
                         <h1 className="text-2xl font-bold tracking-tight">{t.detail.title}</h1>
                         <ShortIdBadge shortId={item.shortId} seqNo={item.seqNo} />
-                        <DifficultyStars size="md" value={item.difficultyStars} onChange={handleDifficultyChange} disabled={savingDifficulty} />
+                        <DifficultyStars size="md" value={item.difficultyStars} onChange={canWrite ? handleDifficultyChange : undefined} disabled={savingDifficulty} />
                     </div>
 
                     <div className="flex flex-wrap gap-2">
                         {canWrite && <FixLatexButton errorItemId={item.id} fields={item} onDone={updateItem} onReload={reload} />}
-                        {canWrite && (
-                            <Link href={`/practice?id=${item.id}`}>
-                                <Button variant="outline" size="sm">
-                                    <RefreshCw className="mr-2 h-4 w-4" />
-                                    {t.detail.practice}
-                                </Button>
-                            </Link>
-                        )}
+                        <Link href={`/practice?id=${item.id}`}>
+                            <Button variant="outline" size="sm">
+                                <RefreshCw className="mr-2 h-4 w-4" />
+                                {t.detail.practice}
+                            </Button>
+                        </Link>
                         {masteryStatus && <MasteryStatusBadge status={masteryStatus} className="h-8 self-center px-3" />}
-                        {canWrite && (
+                        {item.canDelete && (
                             <Button variant="ghost" size="sm" onClick={deleteItem} className="text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/40">
                                 <Trash2 className="mr-2 h-4 w-4" />
                                 {t.detail.delete || "Delete"}
@@ -185,102 +175,21 @@ export default function ErrorDetailPage() {
                     </div>
                 </div>
 
-                <QuestionCard item={item} educationStage={educationStage} saveFields={saveFields} onUpdate={updateItem} reload={reload} onEnlarge={setViewerImageUrl} readOnly={!canWrite} />
-
-                <SubQuestionsCard item={item} saveFields={saveFields} readOnly={!canWrite} />
-
-                <MasteryPanel errorItemId={item.id} subQuestions={item.subQuestions} onMasteryStatusChange={setMasteryStatus} />
-
-                <div className="grid gap-6 lg:grid-cols-2">
-                    <MarkdownFieldCard
-                        title={t.detail.correctAnswer}
-                        value={item.answerText}
-                        onSave={(answerText) => saveFields({ answerText })}
-                        logLabel="answer"
-                        rows={5}
-                        placeholder="Enter answer..."
-                        cardClassName="border-primary/20"
-                        titleClassName="text-primary"
-                        contentClassName="font-semibold"
-                        readOnly={!canWrite}
-                        headerActions={canWrite ? <RegenerateAnswerButton errorItemId={item.id} onDone={(updated) => updateItem({ answerText: updated.answerText ?? "", analysis: updated.analysis ?? "" })} onReload={reload} /> : undefined}
-                    >
-                        {item.referenceImageUrl && (
-                            <div className="pt-3">
-                                <ToggleImage src={item.referenceImageUrl} alt={t.detail.referenceImageAlt} showLabel={t.detail.viewImage} hideLabel={t.detail.hideImage} visible={showReferenceImage} onVisibleChange={setShowReferenceImage} onEnlarge={setViewerImageUrl} />
-                            </div>
-                        )}
-                    </MarkdownFieldCard>
-                    <WrongAnswerCard item={item} saveFields={saveFields} onEnlarge={setViewerImageUrl} readOnly={!canWrite} />
-                </div>
-
-                <div className="grid gap-6 lg:grid-cols-2">
-                    <MarkdownFieldCard
-                        title={t.detail.analysis}
-                        value={item.analysis}
-                        onSave={(analysis) => saveFields({ analysis })}
-                        logLabel="analysis"
-                        rows={12}
-                        placeholder="Enter analysis..."
-                        readOnly={!canWrite}
-                        headerActions={canWrite ? (
-                            <GenerateAnalysisFigureButton
-                                errorItemId={item.id}
-                                onDone={(analysisFigureSvg) => updateItem({ analysisFigureSvg })}
-                                onReload={reload}
-                            />
-                        ) : undefined}
-                        viewRenderer={(analysis) => (
-                            <AnalysisContent
-                                content={analysis}
-                                saved={parseSelfCheck(item.selfCheck)}
-                                onToggle={(line, checked) => {
-                                    const next = { ...parseSelfCheck(item.selfCheck), [line]: checked };
-                                    return apiClient.put(`/api/error-items/${item.id}`, { selfCheck: next })
-                                        .then(() => updateItem({ selfCheck: JSON.stringify(next) }))
-                                        .catch((error) => {
-                                            frontendLogger.error('[ErrorDetail]', 'Failed to save self check', { error });
-                                            toast.error(t.selfCheck.saveFailed);
-                                            throw error;
-                                        });
-                                }}
-                            />
-                        )}
-                    >
-                        {item.analysisFigureSvg && (
-                            <div className="pt-3">
-                                <QuestionFigure svg={item.analysisFigureSvg} />
-                            </div>
-                        )}
-                    </MarkdownFieldCard>
-                    <MarkdownFieldCard
-                        title={t.detail?.mistakeAnalysis || "Mistake Analysis"}
-                        value={item.mistakeAnalysis}
-                        onSave={(mistakeAnalysis) => saveFields({ mistakeAnalysis })}
-                        logLabel="mistake analysis"
-                        rows={8}
-                        editorLabel={t.editor?.mistakeAnalysis || "Mistake Cause Analysis"}
-                        emptyText={t.detail?.noMistakeAnalysis || "No mistake analysis yet."}
-                        readOnly={!canWrite}
-                    />
-                </div>
-
-                <div className="space-y-6">
-                    {svgAnimationEnabled && (
-                        // 切换界面语言时自动显示对应语言的动画；key 让播放器随语言重新加载
-                        <SvgAnimationExplainer
-                            key={language}
-                            errorItemId={item.id}
-                            svgAnimation={language === 'en' ? item.svgAnimationEn : item.svgAnimation}
-                            hasOtherLanguage={!!(language === 'en' ? item.svgAnimation : item.svgAnimationEn)}
-                            onChange={handleSvgAnimationChange}
-                        />
-                    )}
-
-                    {geogebraEnabled && <GeogebraSection errorItemId={item.id} commands={item.geogebraCommands} onUpdate={updateItem} />}
-
-                    <NotesCard item={item} onUpdate={updateItem} readOnly={!canWrite} />
-                </div>
+                <ErrorDetailContent
+                    key={item.id}
+                    item={item}
+                    educationStage={educationStage}
+                    canWrite={canWrite}
+                    collapseAnswers={session?.user?.role !== 'admin' && collapseAnswersForStudents}
+                    geogebraEnabled={geogebraEnabled}
+                    svgAnimationEnabled={svgAnimationEnabled}
+                    saveFields={saveFields}
+                    onUpdate={updateItem}
+                    reload={reload}
+                    onEnlarge={setViewerImageUrl}
+                    onMasteryStatusChange={setMasteryStatus}
+                    onAnimationChange={handleSvgAnimationChange}
+                />
             </div>
 
             <ImageViewer

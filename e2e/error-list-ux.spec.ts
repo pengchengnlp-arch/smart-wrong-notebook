@@ -4,18 +4,19 @@ const BASE58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 const ITEM_COUNT = 91;
 const PAGE_SIZE = 18;
 
-/** 千级列表交互：跳页、返回位置恢复、常用筛选视图与移动端筛选抽屉 */
+/** 列表交互：跳页、返回位置恢复、常用筛选视图与移动端筛选抽屉 */
 test('错题列表跳页、位置恢复与常用筛选视图', async ({ page, scenario }) => {
     test.setTimeout(90000);
     const marker = `UX_${scenario.id}`;
 
-    // 直接写库生成 91 道题，按创建时间倒序分页；题号文案稳定便于定位
+    // 直接写库生成 91 道题，按错题本内序号升序分页；题号文案稳定便于定位
     await scenario.db.errorItem.createMany({
         data: Array.from({ length: ITEM_COUNT }, (_, index) => ({
             id: `item-${scenario.id}-ux-${index}`,
             shortId: scenario.id.slice(0, 4) + BASE58[Math.floor(index / BASE58.length)] + BASE58[index % BASE58.length],
             userId: scenario.user.id,
             subjectId: scenario.book.id,
+            seqNo: index + 1,
             originalImageUrl: '',
             questionText: `${marker} 题目 ${index}`,
             answerText: '35',
@@ -32,7 +33,7 @@ test('错题列表跳页、位置恢复与常用筛选视图', async ({ page, sc
     const jumpInput = page.locator('input[type="number"]').first();
     await expect(jumpInput).toBeVisible();
     await jumpInput.fill('5');
-    await page.getByRole('button', { name: '跳转' }).click();
+    await jumpInput.press('Enter');
     await expect(page.getByText(`显示第 73-90 条，共 ${ITEM_COUNT} 条`)).toBeVisible();
     await expect(page.getByText(`${marker} 题目 72`)).toBeVisible();
 
@@ -40,7 +41,7 @@ test('错题列表跳页、位置恢复与常用筛选视图', async ({ page, sc
     await page.getByText(`${marker} 题目 72`).click();
     await page.waitForURL(/\/error-items\/[^/]+$/);
     await page.goBack();
-    await page.waitForURL(`**/notebooks/${scenario.book.id}`);
+    await page.waitForURL((url) => url.pathname === `/notebooks/${scenario.book.id}` && url.searchParams.get('page') === '5');
     await expect(page.locator('input[type="number"]').first()).toHaveValue('5');
     await expect(page.getByText(`显示第 73-90 条，共 ${ITEM_COUNT} 条`)).toBeVisible();
 
@@ -79,12 +80,12 @@ test('错题列表跳页、位置恢复与常用筛选视图', async ({ page, sc
     await expect(mobileJump).toBeVisible();
     expect(await mobileJump.getAttribute('inputMode')).toBe('numeric');
     await mobileJump.fill('2');
-    await page.getByRole('button', { name: '跳转' }).click();
+    await mobileJump.press('Enter');
     await expect(page.getByText(`显示第 19-36 条，共 ${ITEM_COUNT} 条`)).toBeVisible();
     await expect(page.getByText(`${marker} 题目 18`)).toBeVisible();
-    await expect(page.getByText('2 / 6')).toBeVisible();
+    await expect(page.getByText('2 / 6').first()).toBeVisible();
 
-    // 手机端工具栏只保留搜索、筛选与更多；桌面次要操作隐藏
+    // 手机端保留常用筛选与视图切换；打印等次要操作收进「更多」
     await expect(page.getByRole('button', { name: '常用筛选' })).toBeHidden();
     await expect(page.getByRole('button', { name: /打印/ })).toBeHidden();
 

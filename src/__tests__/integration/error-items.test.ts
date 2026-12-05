@@ -737,6 +737,22 @@ describe('/api/error-items', () => {
             }));
         });
 
+        it.each(['owner', 'edit', 'read'] as const)('返回 %s 的写入与删除权限，并按全本题目计算返回页码', async (role) => {
+            mocks.mockPrismaErrorItem.findUnique.mockResolvedValue({
+                id: 'shared-item', userId: 'creator', subjectId: 'shared-book', seqNo: 40,
+                subject: { userId: role === 'owner' ? mockUser.id : 'owner', shares: role === 'owner' ? [] : [{ role }] },
+            });
+            mocks.mockPrismaErrorItem.count.mockResolvedValue(36);
+            const response = await GET_ITEM(new Request('http://localhost/api/error-items/shared-item'), {
+                params: Promise.resolve({ id: 'shared-item' }),
+            });
+            expect(response.status).toBe(200);
+            expect(await response.json()).toMatchObject({ role, canWrite: role !== 'read', canDelete: role === 'owner', notebookPage: 3 });
+            const where = mocks.mockPrismaErrorItem.count.mock.calls[0][0].where;
+            expect(where.subjectId).toBe('shared-book');
+            expect(where).not.toHaveProperty('userId');
+        });
+
         it('应该返回 404 当错题不存在', async () => {
             mocks.mockPrismaErrorItem.findUnique.mockResolvedValue(null);
 

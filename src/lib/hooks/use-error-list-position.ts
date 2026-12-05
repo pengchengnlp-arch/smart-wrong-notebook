@@ -22,6 +22,8 @@ interface UseErrorListPositionOptions {
     /** 首次进入时的初始筛选（由外层从 URL 解析后传入），有值时不再恢复本地位置 */
     initialMastery?: ErrorListMasteryFilter;
     initialTag?: string;
+    initialPage?: number;
+    onPageChange?: (page: number) => void;
     /** 当前列表请求筛选 */
     filters: ErrorListFilters;
     /** 恢复本地位置时应用保存的筛选；由筛选 Hook 提供 */
@@ -34,15 +36,16 @@ interface UseErrorListPositionOptions {
  * 错题列表的分页与返回位置恢复：列表数据请求、页码/每页条数、本地位置读写、
  * 节流滚动保存、锚点定位与高亮、打开详情前落盘。
  */
-export function useErrorListPosition({ subjectId, initialMastery, initialTag, filters, applyFilters, pathname }: UseErrorListPositionOptions) {
+export function useErrorListPosition({ subjectId, initialMastery, initialTag, initialPage, onPageChange, filters, applyFilters, pathname }: UseErrorListPositionOptions) {
     const [items, setItems] = useState<ErrorItemSummary[]>([]);
     const [loading, setLoading] = useState(true);
     /** 请求失败时展示错误与重试，避免把空列表误当成「暂无错题」 */
     const [loadError, setLoadError] = useState(false);
     const [total, setTotal] = useState(0);
     const [totalPages, setTotalPages] = useState(0);
-    // 分页状态
-    const [page, setPage] = useState(1);
+    // 地址栏初始页码只读取一次，后续回写 URL 不应再次触发位置恢复。
+    const initialPageRef = useRef(initialPage);
+    const [page, setPage] = useState(initialPage && initialPage > 0 ? initialPage : 1);
     const [pageSize, setPageSize] = useState(() => {
         if (typeof window === "undefined") return DEFAULT_PAGE_SIZE;
         try {
@@ -86,12 +89,18 @@ export function useErrorListPosition({ subjectId, initialMastery, initialTag, fi
                 restoringPositionRef.current = true;
                 // 恢复上次浏览位置；数据请求在恢复后的筛选与页码上执行
                 applyFilters(saved.filters);
-                // eslint-disable-next-line react-hooks/set-state-in-effect -- 恢复保存的页码，避免首轮请求第 1 页
-                setPage(saved.page);
+                setPage(initialPageRef.current && initialPageRef.current > 1 ? initialPageRef.current : saved.page);
             }
         }
         setPositionHydrated(true);
     }, [scopeKey, applyFilters, hasInitialUrlFilters]);
+
+    // 地址栏跟随当前页码，刷新和从详情返回时都能定位到同一页。
+    const onPageChangeRef = useRef(onPageChange);
+    useEffect(() => { onPageChangeRef.current = onPageChange; }, [onPageChange]);
+    useEffect(() => {
+        if (positionHydrated) onPageChangeRef.current?.(page);
+    }, [page, positionHydrated]);
 
     // 滚动时节流保存当前位置，不再依赖易被路由重置归零的 unmount cleanup
     useThrottledScrollSaver(positionHydrated && !loading, (scrollY) => {

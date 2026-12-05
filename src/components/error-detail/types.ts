@@ -18,6 +18,8 @@ export interface ErrorItemDetail {
     role?: 'owner' | 'edit' | 'read';
     /** 是否可修改；只读共享成员为 false */
     canWrite?: boolean;
+    /** 仅错题本所有者或管理员可删除 */
+    canDelete?: boolean;
     shortId?: string | null;
     seqNo?: number | null;
     questionText: string;

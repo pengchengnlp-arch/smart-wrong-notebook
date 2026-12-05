@@ -16,6 +16,7 @@ import { normalizeQuestionType } from "@/lib/question/question-type";
 import { questionTextFingerprint } from "@/lib/question/question-fingerprint";
 import { serializeSubQuestions } from "@/lib/question/sub-questions";
 import { canWriteNotebook, getErrorItemRole, getNotebookRole } from "@/lib/notebook-access";
+import { isAdmin } from "@/lib/auth-utils";
 
 const logger = createLogger('api:error-items:id');
 
@@ -50,7 +51,6 @@ export const GET = withUser(async (_req: Request, { user, params }: RouteContext
         if (errorItem.subjectId) {
             const before = await prisma.errorItem.count({
                 where: {
-                    userId: user.id,
                     subjectId: errorItem.subjectId,
                     OR: [
                         { seqNo: { lt: errorItem.seqNo ?? 0 } },
@@ -61,7 +61,7 @@ export const GET = withUser(async (_req: Request, { user, params }: RouteContext
             notebookPage = Math.floor(before / DEFAULT_PAGE_SIZE) + 1;
         }
 
-        return NextResponse.json({ ...errorItem, notebookPage, role, canWrite: canWriteNotebook(role) });
+        return NextResponse.json({ ...errorItem, notebookPage, role, canWrite: canWriteNotebook(role), canDelete: role === 'owner' || isAdmin(user) });
     } catch (error) {
         logger.error({ error }, 'Error fetching item');
         return internalError("Failed to fetch error item");

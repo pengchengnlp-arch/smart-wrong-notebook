@@ -1,6 +1,7 @@
 "use client";
 
 import { Inbox } from "lucide-react";
+import { ErrorListItemRow } from "@/components/error-list/error-item-row";
 import { ErrorItemCard } from "@/components/error-list/error-item-card";
 import { ErrorListFiltersPanel } from "@/components/error-list/error-list-filters-panel";
 import { ErrorListToolbar } from "@/components/error-list/error-list-toolbar";
@@ -26,6 +27,8 @@ interface ErrorListViewProps {
     tagSet: string;
     readOnly: boolean;
     canDelete: boolean;
+    viewMode: 'card' | 'list';
+    onToggleView: () => void;
     /** 输入短 ID/流水号后打开题目 */
     onSearchSubmit: (value: string) => void | Promise<void>;
     /** 用当前筛选参数打开打印预览 */
@@ -33,7 +36,7 @@ interface ErrorListViewProps {
 }
 
 /** 错题列表的渲染层：筛选面板、结果计数、卡片网格、分页与批量操作栏 */
-export function ErrorListView({ filters, position, batch, subjectName, tagSet, readOnly, canDelete, onSearchSubmit, onPrint }: ErrorListViewProps) {
+export function ErrorListView({ filters, position, batch, subjectName, tagSet, readOnly, canDelete, viewMode, onToggleView, onSearchSubmit, onPrint }: ErrorListViewProps) {
     const { t } = useLanguage();
     const {
         search, setSearch, masteryFilter, setMasteryFilter, timeFilter, setTimeFilter,
@@ -67,6 +70,8 @@ export function ErrorListView({ filters, position, batch, subjectName, tagSet, r
                 selectMode={isSelectMode}
                 onToggleSelectMode={toggleSelectMode}
                 readOnly={readOnly}
+                viewMode={viewMode}
+                onToggleView={onToggleView}
                 onOpenMobileFilters={() => setMobileFiltersOpen(true)}
                 savedViews={savedViews}
                 onApplySavedView={applyFilters}
@@ -123,6 +128,11 @@ export function ErrorListView({ filters, position, batch, subjectName, tagSet, r
                 onClearFilters={clearFilters}
             />
 
+            {/* 顶部页码独占一行，放在筛选下方并左对齐。 */}
+            {total > 0 && !isSelectMode && (
+                <Pagination page={page} totalPages={totalPages} onPageChange={setPage} showSummary={false} align="start" />
+            )}
+
             {selectedTag && (
                 <div className="flex items-center gap-2 p-3 bg-muted rounded-lg">
                     <span className="text-sm text-muted-foreground">
@@ -156,10 +166,18 @@ export function ErrorListView({ filters, position, batch, subjectName, tagSet, r
                 </div>
             )}
 
-            <div className={`grid gap-4 md:grid-cols-2 lg:grid-cols-3 transition-opacity ${loading ? "opacity-60" : ""}`}>
+            <div className={`${viewMode === 'card' ? 'grid gap-4 md:grid-cols-2 lg:grid-cols-3' : 'space-y-2'} transition-opacity ${loading ? "opacity-60" : ""}`}>
                 {items.map((item) => (
                     <div key={item.id} data-return-item-id={item.id} className={deferRender ? "error-list-card" : undefined}>
-                        <ErrorItemCard
+                        {viewMode === 'list' ? <ErrorListItemRow
+                            item={item}
+                            page={page}
+                            selectMode={isSelectMode}
+                            selected={selectedIds.has(item.id)}
+                            onToggleSelect={() => toggleSelectItem(item.id)}
+                            onOpenDetail={handleOpenDetail}
+                            readOnly={readOnly}
+                        /> : <ErrorItemCard
                             item={item}
                             selectMode={isSelectMode}
                             selected={selectedIds.has(item.id)}
@@ -168,14 +186,16 @@ export function ErrorListView({ filters, position, batch, subjectName, tagSet, r
                             onTagClick={(tag) => setSelectedTag(selectedTag === tag ? null : tag)}
                             onOpenDetail={handleOpenDetail}
                             highlighted={highlightedId === item.id}
-                        />
+                            page={page}
+                            readOnly={readOnly}
+                        />}
                     </div>
                 ))}
             </div>
 
             <Pagination page={page} totalPages={totalPages} total={total} pageSize={pageSize} onPageChange={setPage} />
 
-            {isSelectMode && (
+            {isSelectMode && !readOnly && (
                 <ErrorListSelectionBar
                     selectedIds={[...selectedIds]}
                     deleting={deleteRunner.state.running}

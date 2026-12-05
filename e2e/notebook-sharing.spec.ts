@@ -9,7 +9,8 @@ import { acceptConfirmDialog } from './helpers';
 test.describe('错题本共享与权限', () => {
     test('[E2E-S01] 邀请只读成员 → 接受 → 只读限制 → 升级可编辑 → 移除成员', async ({ browser, page, scenario }) => {
         const questionText = `共享错题测试题。${scenario.marker}`;
-        const item = await scenario.item('A', { questionText });
+        const item = await scenario.item('A', { questionText, analysis: '面积等于长乘宽。\n\n**⑥ 自查清单**\n\n- □ 检查单位' });
+        await scenario.db.user.update({ where: { id: scenario.otherUser.id }, data: { enableSvgAnimation: true, enableGeogebra: true } });
 
         // 1. 所有者（学生 A）登录并进入错题本详情页，从页头「共享成员」打开弹窗，回车邀请学生 B（默认只读）
         await scenario.login(page, false);
@@ -52,6 +53,10 @@ test.describe('错题本共享与权限', () => {
             await expect(memberDialog).not.toBeVisible();
             await expect(memberPage.getByRole('button', { name: '多选', exact: true })).toHaveCount(0);
             await expect(memberPage.getByRole('button', { name: '添加错题' })).toHaveCount(0);
+            await expect(memberPage.getByRole('button', { name: '标记为已掌握', exact: true })).toHaveCount(0);
+            await memberPage.getByRole('button', { name: '列表视图', exact: true }).click();
+            await expect(memberPage.getByRole('button', { name: '标记为已掌握', exact: true })).toHaveCount(0);
+            await memberPage.getByRole('button', { name: '卡片视图', exact: true }).click();
 
             // 只读成员进入错题详情：可查看原图与练习，但没有删除、编辑、重生成等写入口
             await memberPage.goto(`/error-items/${item.id}`);
@@ -60,6 +65,12 @@ test.describe('错题本共享与权限', () => {
             await expect(memberPage.getByRole('button', { name: /编辑/ })).toHaveCount(0);
             await expect(memberPage.getByRole('button', { name: '重新生成完整解答' })).toHaveCount(0);
             await expect(memberPage.getByRole('button', { name: '举一反三' })).toBeVisible();
+            await expect(memberPage.getByRole('button', { name: /设为.*星/ })).toHaveCount(0);
+            const analysisCard = memberPage.locator('[data-slot="card"]').filter({ has: memberPage.locator('[data-slot="card-title"]').filter({ hasText: /^解析$/ }) });
+            await analysisCard.getByRole('button', { name: '展开', exact: true }).first().click();
+            await expect(memberPage.getByRole('checkbox', { name: '检查单位', exact: true })).toBeDisabled();
+            await expect(memberPage.getByRole('button', { name: '生成动画讲解', exact: true })).toHaveCount(0);
+            await expect(memberPage.getByRole('button', { name: '生成演示', exact: true })).toHaveCount(0);
             await memberPage.goto(`/notebooks/${scenario.book.id}`);
 
             // 4. 所有者刷新后看到成员已生效，将权限升级为「可编辑」
@@ -74,6 +85,9 @@ test.describe('错题本共享与权限', () => {
             await memberPage.reload();
             await expect(memberPage.getByRole('button', { name: '多选', exact: true })).toBeVisible();
             await expect(memberPage.getByRole('button', { name: '添加错题' })).toBeVisible();
+            await memberPage.goto(`/error-items/${item.id}`);
+            await expect(memberPage.getByRole('button', { name: '删除', exact: true })).toHaveCount(0);
+            await expect(memberPage.getByRole('button', { name: '设为 1 星', exact: true })).toBeEnabled();
 
             // 6. 所有者移除成员，成员失去访问权限
             await memberRow.getByRole('button', { name: '移除' }).click();

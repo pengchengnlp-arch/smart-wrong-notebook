@@ -10,7 +10,7 @@ async function login(page: Page) {
     await page.getByLabel(/邮箱|Email/).fill('admin@localhost');
     await page.getByLabel(/^密码$|^Password$/).fill(ADMIN_PASSWORD);
     await page.getByRole('button', { name: /登录|Login/ }).click();
-    await page.waitForURL('**/admin', { timeout: 15000 });
+    await page.waitForURL((url) => url.pathname === '/', { timeout: 15000 });
 }
 
 /** 详情页中标题为 title 的卡片 */
@@ -413,7 +413,7 @@ test('学生查看错题详情时答案与解析默认折叠，管理员视角�
     await page.getByLabel(/邮箱|Email/).fill(studentEmail);
     await page.getByLabel(/^密码$|^Password$/).fill('student-pass-123');
     await page.getByRole('button', { name: /登录|Login/ }).click();
-    // 学生登录后落在根路径，管理员才直达 /admin
+    // 学生和管理员登录后都进入学习首页
     await page.waitForURL((url) => url.pathname === '/', { timeout: 15000 });
     expect((await page.request.post('/api/user/ai-consent', { data: {} })).ok()).toBeTruthy();
 

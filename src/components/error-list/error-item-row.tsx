@@ -23,10 +23,12 @@ interface ErrorListItemRowProps {
     selectMode?: boolean;
     selected?: boolean;
     onToggleSelect?: () => void;
+    onOpenDetail?: (itemId: string) => void;
+    readOnly?: boolean;
 }
 
 /** 错题本列表视图的一行：红旗、编号、题干摘要、状态、星级与日期一行排开 */
-export function ErrorListItemRow({ item, page, selectMode = false, selected = false, onToggleSelect }: ErrorListItemRowProps) {
+export function ErrorListItemRow({ item, page, selectMode = false, selected = false, onToggleSelect, onOpenDetail, readOnly = false }: ErrorListItemRowProps) {
     const { t } = useLanguage();
     const questionNo = useQuestionNo()(item);
     const { timeZone } = useTimeZone();
@@ -61,7 +63,7 @@ export function ErrorListItemRow({ item, page, selectMode = false, selected = fa
                     {selected && <span className="text-xs">✓</span>}
                 </button>
             )}
-            <span
+            {!readOnly && <span
                 role="button"
                 tabIndex={0}
                 aria-label={mastered ? t.mastery.flagUnmark : t.mastery.flagMark}
@@ -80,9 +82,9 @@ export function ErrorListItemRow({ item, page, selectMode = false, selected = fa
                 }}
             >
                 <Flag className={cn("h-4 w-4", mastered ? "fill-red-500 text-red-500" : "text-muted-foreground/50")} />
-            </span>
+            </span>}
             <span className="w-12 shrink-0 font-mono text-xs text-muted-foreground">{questionNo}</span>
-            <Link href={detailHref} className="min-w-0 flex-1">
+            <Link href={detailHref} className="min-w-0 flex-1" onClick={() => onOpenDetail?.(item.id)}>
                 <QuestionSummary text={item.questionText} maxLength={120} className="truncate text-sm" />
             </Link>
             <MasteryStatusBadge status={status} className="hidden shrink-0 sm:inline-flex" />

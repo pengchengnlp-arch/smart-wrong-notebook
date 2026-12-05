@@ -1,6 +1,6 @@
 "use client";
 
-import { GitCompareArrows, ListChecks, MoreHorizontal, Printer, Search, SlidersHorizontal, X } from "lucide-react";
+import { GitCompareArrows, LayoutGrid, List, ListChecks, MoreHorizontal, Printer, Search, SlidersHorizontal, X } from "lucide-react";
 import { FilterMenu } from "@/components/error-list/filter-menu";
 import { SavedFilterViewsMenu } from "@/components/error-list/saved-filter-views-menu";
 import { Button } from "@/components/ui/button";
@@ -26,6 +26,8 @@ interface ErrorListToolbarProps {
     onToggleSelectMode: () => void;
     /** 只读共享错题本：不显示相似度比较与多选 */
     readOnly?: boolean;
+    viewMode: 'card' | 'list';
+    onToggleView: () => void;
     onOpenMobileFilters: () => void;
     savedViews: SavedFilterView[];
     onApplySavedView: (filters: ErrorListFilters) => void;
@@ -49,6 +51,8 @@ export function ErrorListToolbar({
     selectMode,
     onToggleSelectMode,
     readOnly = false,
+    viewMode,
+    onToggleView,
     onOpenMobileFilters,
     savedViews,
     onApplySavedView,
@@ -88,9 +92,14 @@ export function ErrorListToolbar({
                 )}
             </div>
             <div className="flex flex-wrap items-center gap-2">
+                <FilterMenu mastery={mastery} timeRange={timeRange} onMasteryChange={onMasteryChange} onTimeRangeChange={onTimeRangeChange} />
+                <Button variant="outline" size="sm" className="h-10" onClick={onToggleView}
+                    aria-label={viewMode === 'card' ? t.notebook.listView : t.notebook.cardView}>
+                    {viewMode === 'card' ? <List className="mr-2 h-4 w-4" /> : <LayoutGrid className="mr-2 h-4 w-4" />}
+                    {viewMode === 'card' ? t.notebook.listView : t.notebook.cardView}
+                </Button>
                 {/* 桌面内联工具栏；手机收成「筛选」与「更多」两个入口 */}
                 <div className="hidden items-center gap-2 lg:flex">
-                    <FilterMenu mastery={mastery} timeRange={timeRange} onMasteryChange={onMasteryChange} onTimeRangeChange={onTimeRangeChange} />
                     <SavedFilterViewsMenu
                         views={savedViews}
                         filters={filters}
