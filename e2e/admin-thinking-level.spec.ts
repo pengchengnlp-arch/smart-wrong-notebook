@@ -9,7 +9,7 @@ test('Admin can set and persist the OpenAI thinking level', async ({ page }) => 
     await page.locator('input[name="email"]').fill('admin@localhost');
     await page.locator('input[name="password"]').fill(ADMIN_PASSWORD);
     await page.locator('button[type="submit"]').click();
-    await page.waitForURL('**/admin', { timeout: 15000 });
+    await page.waitForURL((url) => url.pathname === '/', { timeout: 15000 });
 
     // 2. 打开设置并切到 AI 提供商
     await page.getByRole('button', { name: '设置' }).click();

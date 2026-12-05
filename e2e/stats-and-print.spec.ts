@@ -6,7 +6,7 @@ async function login(page: Page) {
     await page.getByLabel(/邮箱|Email/).fill('admin@localhost');
     await page.getByLabel(/^密码$|^Password$/).fill(ADMIN_PASSWORD);
     await page.getByRole('button', { name: /登录|Login/ }).click();
-    await page.waitForURL('**/admin', { timeout: 15000 });
+    await page.waitForURL((url) => url.pathname === '/', { timeout: 15000 });
 }
 
 test('知识点页签按标签计数，打印预览显示所选错题本的题目和答案', async ({ page }) => {
@@ -94,9 +94,9 @@ test('知识点页签按标签计数，打印预览显示所选错题本的题�
         await expect(thirdQuestion).toBeChecked();
         const removeButtons = page.getByRole('button', { name: '不打印此题' });
         await expect(removeButtons).toHaveCount(2);
-        await removeButtons.first().click();
+        const thirdPreview = page.locator('div.mb-4.border-b').filter({ hasText: `细胞题 3-${suffix}` });
+        await thirdPreview.getByRole('button', { name: '不打印此题' }).click();
         await expect(removeButtons).toHaveCount(1);
-        // 列表按创建时间倒序，第一题为第 3 题
         await expect(thirdQuestion).not.toBeChecked();
 
         // 深色系统下打印时仍保持白底深色文字，不出现浅白近透明字迹
@@ -147,6 +147,15 @@ test('薄弱知识点可切换按小问口径，只统计该问作答证据', as
         const item = await itemRes.json();
         itemId = item.id;
 
+        // 连续两次证据使第 1 问超过固定 85% 阈值，第 2 问始终做错。
+        const previous = await page.request.post('/api/practice/record', {
+            data: {
+                errorItemId: item.id, difficulty: 'medium', source: 'manual',
+                takenAt: new Date(Date.now() - 4 * 24 * 60 * 60 * 1000).toISOString(),
+                subResults: [{ index: 1, result: 'correct' }, { index: 2, result: 'wrong', mistakeAnalysis: '思路错误' }],
+            },
+        });
+        expect(previous.ok()).toBeTruthy();
         const recordRes = await page.request.post('/api/practice/record', {
             data: {
                 errorItemId: item.id,
@@ -180,7 +189,7 @@ test.describe('手机学习日历', () => {
         await scenario.login(page);
         const item = await scenario.item('A');
         const recordRes = await page.request.post('/api/practice/record', {
-            data: { errorItemId: item.id, difficulty: 'medium', source: 'manual', result: 'wrong' },
+            data: { errorItemId: item.id, difficulty: 'medium', source: 'manual', result: 'wrong', mistakeReasonKeys: ['concept'] },
         });
         expect(recordRes.ok()).toBeTruthy();
 

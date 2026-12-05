@@ -1,6 +1,7 @@
 import { test, expect } from './support/fixtures';
 import { viewports } from './support/flows';
 import { generatePractice, submitProof } from './support/practice-flows';
+import { MASTERY_PROBABILITY_CORRECT, MASTERY_PROBABILITY_WRONG } from '../src/lib/mastery-status';
 
 for (const profile of viewports) {
     test.describe(profile.name, () => {
@@ -17,7 +18,7 @@ for (const profile of viewports) {
             expect(records).toHaveLength(1);
             expect(records[0]).toMatchObject({ errorItemId: item.id, source: 'practice', result: 'correct' });
             expect(records[0].questionText).toContain(`${scenario.marker}变式`);
-            await expect.poll(async () => (await scenario.db.errorItem.findUniqueOrThrow({ where: { id: item.id } })).masteryProbability).toBe(0.7);
+            await expect.poll(async () => (await scenario.db.errorItem.findUniqueOrThrow({ where: { id: item.id } })).masteryProbability).toBe(MASTERY_PROBABILITY_CORRECT);
             await page.locator(`a[href="/error-items/${item.id}"]`).first().click();
             await page.getByRole('button', { name: /做对.*单题练习/ }).click();
             await expect(page.getByText(`${scenario.marker}变式`, { exact: false })).toBeVisible();
@@ -39,11 +40,14 @@ test('[E2E-M06] 判题失败不自动判错，用户手工确认后保存', asyn
     await expect(page.getByText('暂时无法自动判定，请对照下方答案自行选择结果。', { exact: true })).toBeVisible();
     expect(await scenario.records()).toHaveLength(0);
     await page.getByRole('radio', { name: '做错', exact: true }).click();
+    await page.getByRole('combobox').filter({ hasText: '选择错因' }).click();
+    await page.getByRole('button', { name: '运算错误', exact: true }).click();
+    await page.getByRole('button', { name: '完成', exact: true }).click();
     expect(await scenario.records()).toHaveLength(0);
     await page.getByRole('button', { name: '保存结果', exact: true }).click();
     await expect.poll(async () => (await scenario.records()).length).toBe(1);
     expect((await scenario.records())[0]).toMatchObject({ result: 'wrong', source: 'practice', errorItemId: item.id });
-    await expect.poll(async () => (await scenario.db.errorItem.findUniqueOrThrow({ where: { id: item.id } })).masteryProbability).toBe(0.7);
+    await expect.poll(async () => (await scenario.db.errorItem.findUniqueOrThrow({ where: { id: item.id } })).masteryProbability).toBe(MASTERY_PROBABILITY_WRONG);
     await page.goto(`/error-items/${item.id}`);
     await page.reload();
     await page.getByRole('button', { name: /做错.*单题练习/ }).click();

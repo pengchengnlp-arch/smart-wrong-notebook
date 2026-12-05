@@ -1,5 +1,6 @@
 import { test, expect } from './support/fixtures';
 import { directEntry, openSettings } from './support/flows';
+import { MASTERY_PROBABILITY_WRONG } from '../src/lib/mastery-status';
 
 async function saveThreshold(page: import('@playwright/test').Page, threshold: number) {
     const settings = await openSettings(page);
@@ -25,7 +26,7 @@ test('[E2E-M08] 阈值刷新后生效且重复录入与比较保持正确记录�
     expect(await scenario.db.errorItem.count({ where: { userId: scenario.user.id } })).toBe(1);
     expect(await scenario.records()).toHaveLength(1);
     expect((await scenario.records())[0]).toMatchObject({ source: 'duplicate_import', result: 'wrong', errorItemId: first.id });
-    await expect.poll(async () => (await scenario.db.errorItem.findUniqueOrThrow({ where: { id: first.id } })).masteryProbability).toBe(0.7);
+    await expect.poll(async () => (await scenario.db.errorItem.findUniqueOrThrow({ where: { id: first.id } })).masteryProbability).toBe(MASTERY_PROBABILITY_WRONG);
     await saveThreshold(page, 100);
     const separate = await directEntry(page, scenario, question);
     expect(separate.id).not.toBe(first.id);

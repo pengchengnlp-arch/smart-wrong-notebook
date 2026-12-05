@@ -11,7 +11,7 @@ test('Admin can create a child account and switch to it', async ({ page, scenari
     await page.locator('input[name="email"]').fill('admin@localhost');
     await page.locator('input[name="password"]').fill(ADMIN_PASSWORD);
     await page.locator('button[type="submit"]').click();
-    await page.waitForURL('**/admin', { timeout: 15000 });
+    await page.waitForURL((url) => url.pathname === '/', { timeout: 15000 });
 
     await page.getByRole('button', { name: /设置|Settings/ }).click();
     const settingsDialog = page.getByRole('dialog');

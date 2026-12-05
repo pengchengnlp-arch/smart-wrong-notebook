@@ -6,10 +6,10 @@ async function login(page: Page) {
     await page.getByLabel(/邮箱|Email/).fill('admin@localhost');
     await page.getByLabel(/^密码$|^Password$/).fill(ADMIN_PASSWORD);
     await page.getByRole('button', { name: /登录|Login/ }).click();
-    await page.waitForURL('**/admin', { timeout: 15000 });
+    await page.waitForURL((url) => url.pathname === '/', { timeout: 15000 });
 }
 
-test('做错的题计入今日待复习数量，复习页显示历史记录', async ({ page }) => {
+test('做错的题计入今日建议复习数量，复习页显示历史记录', async ({ page }) => {
     test.setTimeout(60000);
     await login(page);
 
@@ -27,16 +27,16 @@ test('做错的题计入今日待复习数量，复习页显示历史记录', as
     expect(itemRes.ok()).toBeTruthy();
     const item = await itemRes.json();
 
-    // 三天前做错：第一轮间隔一天，前天起已到期
+    // 三天前做错：72 小时锁定已到期
     const takenAt = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
     const recordRes = await page.request.post('/api/practice/record', {
-        data: { errorItemId: item.id, result: 'wrong', source: 'manual', takenAt },
+        data: { errorItemId: item.id, result: 'wrong', source: 'manual', takenAt, mistakeReasonKeys: ['concept'] },
     });
     expect(recordRes.ok()).toBeTruthy();
 
     try {
         await page.goto('/');
-        const dueTile = page.getByRole('link', { name: /今日待复习/ });
+        const dueTile = page.getByRole('link', { name: /今日建议复习/ });
         await expect(dueTile).toBeVisible({ timeout: 15000 });
         await expect(dueTile).not.toContainText('–');
 
@@ -44,7 +44,7 @@ test('做错的题计入今日待复习数量，复习页显示历史记录', as
         await page.waitForURL('**/review');
         await expect(page.getByRole('heading', { name: '复习记录' })).toBeVisible();
         // 到期错题不再在复习页列出，只在顶部显示数量
-        await expect(page.getByText(/今日待复习 \d+ 道/)).toBeVisible();
+        await expect(page.getByText(/今日建议 \d+ 道/)).toBeVisible();
         await expect(page.getByText(questionText)).toHaveCount(0);
     } finally {
         expect((await page.request.delete(`/api/error-items/${item.id}/delete`)).ok()).toBeTruthy();
@@ -83,7 +83,7 @@ test('复习抽题：按条件抽题并在会话中逐题作答', async ({ page 
             }
             if (spec.result) {
                 expect((await page.request.post('/api/practice/record', {
-                    data: { errorItemId: item.id, result: spec.result, source: 'manual' },
+                    data: { errorItemId: item.id, result: spec.result, source: 'manual', ...(spec.result === 'wrong' ? { mistakeReasonKeys: ['concept'] } : {}) },
                 })).ok()).toBeTruthy();
             }
         }
