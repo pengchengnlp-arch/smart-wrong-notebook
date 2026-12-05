@@ -7,39 +7,51 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { MistakeReasonPicker } from "@/components/mistake-reason-picker";
 import { PracticeResultPicker } from "@/components/practice-result-picker";
+import { SubQuestionResultEditor, createSubQuestionResultDraft, draftToSubResultsPayload, draftScoreTotal } from "@/components/sub-question-result-editor";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { apiClient } from "@/lib/api-client";
 import { frontendLogger } from "@/lib/frontend-logger";
 import { isMistakeReasonsValid, joinMistakeReasons } from "@/lib/practice/mistake-reasons";
 import type { MistakeReasonKey } from "@/lib/practice/mistake-reasons";
+import { splitSubQuestions } from "@/lib/question/sub-questions";
+import type { SubQuestionResultDraft } from "@/components/sub-question-result-editor";
 import type { PracticeResult } from "@/types/api";
 
 interface PracticeResultCardProps {
-    /** 原错题；历史题的原题已删除时为空 */
     errorItemId?: string;
-    /** 独立生成题 ID；历史题重复作答时带上，作答记录引用该题 */
     practiceQuestionId?: string;
-    /** 根据用户答案自动判题得到的建议结果 */
     suggested: PracticeResult | null;
-    question: { questionText: string; answerText: string; analysis: string; subject?: string; figureSvg?: string | null };
+    question: {
+        questionText: string;
+        answerText: string;
+        analysis: string;
+        difficulty?: string;
+        subject?: string | null;
+        figureSvg?: string | null;
+    };
     difficulty: string;
-    /** 保存成功后刷新历史题的作答记录 */
     onSaved?: () => void;
 }
 
 /** 举一反三结束后由用户确认结果并保存 */
 export function PracticeResultCard({ errorItemId, practiceQuestionId, suggested, question, difficulty, onSaved }: PracticeResultCardProps) {
     const { t } = useLanguage();
+    const subQuestions = splitSubQuestions(question.questionText, question.answerText);
     const [result, setResult] = useState<PracticeResult | null>(suggested);
-    const [reasonKeys, setReasonKeys] = useState<MistakeReasonKey[]>([]);
-    const [reasonOtherText, setReasonOtherText] = useState("");
+    const [subDraft, setSubDraft] = useState<SubQuestionResultDraft[]>(() => createSubQuestionResultDraft(subQuestions));
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    // 本 fork：整题做错时必须选择错因
+    const [reasonKeys, setReasonKeys] = useState<MistakeReasonKey[]>([]);
+    const [reasonOtherText, setReasonOtherText] = useState("");
+
+    const subPayload = subQuestions.length > 0 ? draftToSubResultsPayload(subDraft) : null;
+    const canSave = subQuestions.length > 0 ? subPayload !== null : result !== null;
 
     const handleSave = async () => {
-        if (!result) return;
-        if (result === "wrong" && !isMistakeReasonsValid(reasonKeys, reasonOtherText)) {
+        if (!canSave) return;
+        if (subQuestions.length === 0 && result === "wrong" && !isMistakeReasonsValid(reasonKeys, reasonOtherText)) {
             setError(reasonKeys.length === 0 ? t.mistakeReason.required
                 : t.mistakeReason.otherRequired);
             return;
@@ -50,21 +62,26 @@ export function PracticeResultCard({ errorItemId, practiceQuestionId, suggested,
             await apiClient.post("/api/practice/record", {
                 ...(errorItemId ? { errorItemId } : {}),
                 ...(practiceQuestionId ? { practiceQuestionId } : {}),
-                result,
+                ...(subQuestions.length > 0
+                    ? { subResults: subPayload }
+                    : {
+                        result,
+                        ...(result === "wrong" ? {
+                            mistakeAnalysis: joinMistakeReasons(reasonKeys, reasonOtherText.trim()),
+                            mistakeReasonKeys: reasonKeys,
+                        } : {}),
+                    }),
                 difficulty,
                 subject: question.subject || null,
                 questionText: question.questionText,
                 answerText: question.answerText,
                 analysis: question.analysis,
                 figureSvg: question.figureSvg ?? null,
-                ...(result === "wrong" ? { mistakeAnalysis: joinMistakeReasons(reasonKeys, reasonOtherText.trim()), mistakeReasonKeys: reasonKeys } : {}),
             });
             setSaved(true);
             onSaved?.();
         } catch (err) {
-            frontendLogger.error('[Practice]', 'Failed to save practice result', {
-                error: err instanceof Error ? err.message : String(err),
-            });
+            frontendLogger.error('[PracticeResultCard]', 'Failed to save result', { error: err });
             setError(t.mastery.resultSaveFailed);
         } finally {
             setSaving(false);
@@ -72,39 +89,64 @@ export function PracticeResultCard({ errorItemId, practiceQuestionId, suggested,
     };
 
     return (
-        <Card className={saved ? "border-green-500" : "border-primary/40"}>
+        <Card>
             <CardHeader>
                 <CardTitle className="text-base">{t.mastery.markResult}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-                <PracticeResultPicker value={result} onChange={setResult} disabled={saved || saving} />
-                {result === "wrong" && !saved && (
-                    <div className="space-y-2">
-                        <label className="text-sm font-medium">{t.mistakeReason.label}</label>
-                        <MistakeReasonPicker
-                            keys={reasonKeys}
-                            otherText={reasonOtherText}
-                            onKeysChange={setReasonKeys}
-                            onOtherTextChange={setReasonOtherText}
-                            disabled={saving}
+                {subQuestions.length > 0 ? (
+                    <>
+                        <SubQuestionResultEditor
+                            questions={subQuestions}
+                            value={subDraft}
+                            onChange={setSubDraft}
+                            disabled={saved || saving}
+                            showAnswer
                         />
-                    </div>
+                        {draftScoreTotal(subDraft) !== null && (
+                            <p className="text-xs text-muted-foreground">
+                                {t.subQuestionResults.totalScore.replace("{score}", String(draftScoreTotal(subDraft)))}
+                            </p>
+                        )}
+                        {!saved && !subPayload && (
+                            <p className="text-xs text-muted-foreground">{t.subQuestionResults.needAll}</p>
+                        )}
+                    </>
+                ) : (
+                    <>
+                        <PracticeResultPicker value={result} onChange={setResult} disabled={saved || saving} />
+                        {result === "wrong" && !saved && (
+                            <div className="space-y-2">
+                                <label className="text-sm font-medium">{t.mistakeReason.label}</label>
+                                <MistakeReasonPicker
+                                    keys={reasonKeys}
+                                    otherText={reasonOtherText}
+                                    onKeysChange={setReasonKeys}
+                                    onOtherTextChange={setReasonOtherText}
+                                    disabled={saving}
+                                />
+                            </div>
+                        )}
+                    </>
                 )}
-                {suggested && !saved && (
+                {suggested && !saved && subQuestions.length === 0 && (
                     <p className="text-xs text-muted-foreground">{t.mastery.suggested}</p>
                 )}
                 {saved ? (
-                    <div className="flex flex-col sm:flex-row sm:items-center gap-2 text-sm text-green-700 dark:text-green-300">
-                        <span className="flex items-center gap-2">
-                            <CheckCircle className="h-4 w-4" />
-                            {t.mastery.resultSaved}
-                        </span>
-                        <Link href={errorItemId ? `/error-items/${errorItemId}` : "/practice"} className="text-primary hover:underline sm:ml-auto">
-                            {t.mastery.viewQuestion}
-                        </Link>
+                    <div className="space-y-2">
+                        <p className="flex items-center gap-2 text-sm text-green-600">
+                            <CheckCircle className="h-4 w-4" />{t.mastery.resultSaved}
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                            {errorItemId && (
+                                <Link href={`/error-items/${errorItemId}`}>
+                                    <Button variant="outline" size="sm">{t.mastery.viewQuestion || "View question"}</Button>
+                                </Link>
+                            )}
+                        </div>
                     </div>
                 ) : (
-                    <Button onClick={handleSave} disabled={!result || saving} className="w-full sm:w-auto">
+                    <Button onClick={handleSave} disabled={!canSave || saving} className="w-full sm:w-auto">
                         {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
                         {t.mastery.saveResult}
                     </Button>

@@ -2,11 +2,20 @@ import "server-only";
 
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { buildSourceWhere, lastAttemptMatches, sampleItems } from "@/lib/exam/exam";
+import { buildSourceWhere, sampleItems } from "@/lib/exam/exam";
 import type { ExamLastResult, ExamScope } from "@/lib/exam/exam";
 import { getMasteryThreshold } from "@/lib/mastery";
 import type { ReviewDifficulty, ReviewReviewedFilter } from "@/lib/review/review-draw";
 import type { ReviewQuestionItem } from "@/types/api";
+
+/** 最近一次作答是否符合结果筛选（未作答的题不算答对或答错） */
+function lastAttemptMatches(lastAttempt: { result: string | null; isCorrect: boolean | null } | null, lastResult: ExamLastResult): boolean {
+    if (lastResult === 'any') return true;
+    if (!lastAttempt) return false;
+    const correct = lastAttempt.result === 'correct' || lastAttempt.isCorrect === true;
+    const wrong = lastAttempt.result === 'wrong' || lastAttempt.isCorrect === false;
+    return lastResult === 'correct' ? correct : wrong;
+}
 
 /** 复习抽题的筛选条件（由 POST /api/review/draw 校验后传入） */
 export interface ReviewSelection {
@@ -100,9 +109,10 @@ export async function buildReviewWhere(userId: string, selection: ReviewSelectio
         questionTypes: selection.questionTypes,
         scope: selection.scope,
         count: selection.count,
-        // 复习不写试卷来源，没有短 ID 的旧题也允许抽到
-        requireShortId: false,
     }, await getMasteryThreshold(userId));
+
+    // 上游组卷默认要求有 6 位短 ID；复习抽题允许抽到没有短 ID 的旧题
+    if (where.shortId) delete where.shortId;
 
     if (selection.reviewed === "yes") {
         appendAnd(where, ANSWERED);

@@ -9,6 +9,9 @@ import { GeogebraSection } from "@/components/error-detail/geogebra-section";
 import { ImageViewer } from "@/components/error-detail/image-viewer";
 import { MarkdownFieldCard } from "@/components/error-detail/markdown-field-card";
 import { NotesCard } from "@/components/error-detail/notes-card";
+import { SubQuestionsCard } from "@/components/error-detail/sub-questions-card";
+import { GenerateAnalysisFigureButton } from "@/components/generate-analysis-figure-button";
+import { QuestionFigure } from "@/components/question-figure";
 import { QuestionCard } from "@/components/error-detail/question-card";
 import { RotateImageButtons } from "@/components/error-detail/rotate-image-buttons";
 import { ToggleImage } from "@/components/error-detail/toggle-image";
@@ -54,11 +57,14 @@ export default function ErrorDetailPage() {
     // 复习状态由举一反三记录和掌握概率决定，随掌握面板的数据更新
     const [masteryStatus, setMasteryStatus] = useState<MasteryStatus | null>(null);
     const [savingDifficulty, setSavingDifficulty] = useState(false);
+    // 共享只读成员：隐藏写操作入口
+    const [canWrite, setCanWrite] = useState(true);
 
     const fetchItem = useCallback(async (id: string) => {
         try {
             const data = await apiClient.get<ErrorItemDetail>(`/api/error-items/${id}`);
             setItem(data);
+            setCanWrite(data.canWrite !== false);
         } catch (error) {
             frontendLogger.error('[ErrorDetail]', 'Failed to fetch error item', { error });
             toast.error(t.common?.messages?.loadFailed || 'Failed to load item');
@@ -160,24 +166,30 @@ export default function ErrorDetailPage() {
                     </div>
 
                     <div className="flex flex-wrap gap-2">
-                        <FixLatexButton errorItemId={item.id} fields={item} onDone={updateItem} onReload={reload} />
-                        <Link href={`/practice?id=${item.id}`}>
-                            <Button variant="outline" size="sm">
-                                <RefreshCw className="mr-2 h-4 w-4" />
-                                {t.detail.practice}
-                            </Button>
-                        </Link>
+                        {canWrite && <FixLatexButton errorItemId={item.id} fields={item} onDone={updateItem} onReload={reload} />}
+                        {canWrite && (
+                            <Link href={`/practice?id=${item.id}`}>
+                                <Button variant="outline" size="sm">
+                                    <RefreshCw className="mr-2 h-4 w-4" />
+                                    {t.detail.practice}
+                                </Button>
+                            </Link>
+                        )}
                         {masteryStatus && <MasteryStatusBadge status={masteryStatus} className="h-8 self-center px-3" />}
-                        <Button variant="ghost" size="sm" onClick={deleteItem} className="text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/40">
-                            <Trash2 className="mr-2 h-4 w-4" />
-                            {t.detail.delete || "Delete"}
-                        </Button>
+                        {canWrite && (
+                            <Button variant="ghost" size="sm" onClick={deleteItem} className="text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/40">
+                                <Trash2 className="mr-2 h-4 w-4" />
+                                {t.detail.delete || "Delete"}
+                            </Button>
+                        )}
                     </div>
                 </div>
 
-                <QuestionCard item={item} educationStage={educationStage} saveFields={saveFields} onUpdate={updateItem} reload={reload} onEnlarge={setViewerImageUrl} />
+                <QuestionCard item={item} educationStage={educationStage} saveFields={saveFields} onUpdate={updateItem} reload={reload} onEnlarge={setViewerImageUrl} readOnly={!canWrite} />
 
-                <MasteryPanel errorItemId={item.id} onMasteryStatusChange={setMasteryStatus} />
+                <SubQuestionsCard item={item} saveFields={saveFields} readOnly={!canWrite} />
+
+                <MasteryPanel errorItemId={item.id} subQuestions={item.subQuestions} onMasteryStatusChange={setMasteryStatus} />
 
                 <div className="grid gap-6 lg:grid-cols-2">
                     <MarkdownFieldCard
@@ -190,7 +202,8 @@ export default function ErrorDetailPage() {
                         cardClassName="border-primary/20"
                         titleClassName="text-primary"
                         contentClassName="font-semibold"
-                        headerActions={<RegenerateAnswerButton errorItemId={item.id} onDone={(updated) => updateItem({ answerText: updated.answerText ?? "", analysis: updated.analysis ?? "" })} onReload={reload} />}
+                        readOnly={!canWrite}
+                        headerActions={canWrite ? <RegenerateAnswerButton errorItemId={item.id} onDone={(updated) => updateItem({ answerText: updated.answerText ?? "", analysis: updated.analysis ?? "" })} onReload={reload} /> : undefined}
                     >
                         {item.referenceImageUrl && (
                             <div className="pt-3">
@@ -198,7 +211,7 @@ export default function ErrorDetailPage() {
                             </div>
                         )}
                     </MarkdownFieldCard>
-                    <WrongAnswerCard item={item} saveFields={saveFields} onEnlarge={setViewerImageUrl} />
+                    <WrongAnswerCard item={item} saveFields={saveFields} onEnlarge={setViewerImageUrl} readOnly={!canWrite} />
                 </div>
 
                 <div className="grid gap-6 lg:grid-cols-2">
@@ -209,6 +222,14 @@ export default function ErrorDetailPage() {
                         logLabel="analysis"
                         rows={12}
                         placeholder="Enter analysis..."
+                        readOnly={!canWrite}
+                        headerActions={canWrite ? (
+                            <GenerateAnalysisFigureButton
+                                errorItemId={item.id}
+                                onDone={(analysisFigureSvg) => updateItem({ analysisFigureSvg })}
+                                onReload={reload}
+                            />
+                        ) : undefined}
                         viewRenderer={(analysis) => (
                             <AnalysisContent
                                 content={analysis}
@@ -225,7 +246,13 @@ export default function ErrorDetailPage() {
                                 }}
                             />
                         )}
-                    />
+                    >
+                        {item.analysisFigureSvg && (
+                            <div className="pt-3">
+                                <QuestionFigure svg={item.analysisFigureSvg} />
+                            </div>
+                        )}
+                    </MarkdownFieldCard>
                     <MarkdownFieldCard
                         title={t.detail?.mistakeAnalysis || "Mistake Analysis"}
                         value={item.mistakeAnalysis}
@@ -234,6 +261,7 @@ export default function ErrorDetailPage() {
                         rows={8}
                         editorLabel={t.editor?.mistakeAnalysis || "Mistake Cause Analysis"}
                         emptyText={t.detail?.noMistakeAnalysis || "No mistake analysis yet."}
+                        readOnly={!canWrite}
                     />
                 </div>
 
@@ -251,14 +279,14 @@ export default function ErrorDetailPage() {
 
                     {geogebraEnabled && <GeogebraSection errorItemId={item.id} commands={item.geogebraCommands} onUpdate={updateItem} />}
 
-                    <NotesCard item={item} onUpdate={updateItem} />
+                    <NotesCard item={item} onUpdate={updateItem} readOnly={!canWrite} />
                 </div>
             </div>
 
             <ImageViewer
                 src={viewerImageUrl}
                 onClose={() => setViewerImageUrl(null)}
-                actions={item && viewerImageUrl === item.originalImageUrl && item.originalImageUrl?.startsWith("data:") ? (
+                actions={canWrite && item && viewerImageUrl === item.originalImageUrl && item.originalImageUrl?.startsWith("data:") ? (
                     <RotateImageButtons
                         errorItemId={item.id}
                         onUpdated={(patch) => {

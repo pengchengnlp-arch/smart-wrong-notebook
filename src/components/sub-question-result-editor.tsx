@@ -16,6 +16,9 @@ import type { PracticeResult } from "@/types/api";
 export interface ExamResultDraft {
     result?: PracticeResult | null;
     subResults?: SubQuestionResultDraft[];
+    /** 本 fork：整题判错时选择的错因 */
+    mistakeReasonKeys?: string[];
+    mistakeOtherText?: string;
 }
 
 /** 逐小问录入的草稿；得分保留输入文本，保存时再校验 */

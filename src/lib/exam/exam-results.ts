@@ -11,6 +11,8 @@ export interface ExamResultInput {
     questionId: string;
     /** 整题结果；提供逐小问结果时由服务端汇总 */
     result?: 'correct' | 'wrong' | 'not_attempted' | null;
+    /** 判错时选择的错因文本（本 fork 试卷录入沿用本地错因多选） */
+    mistakeAnalysis?: string;
     /** 逐小问结果：index/result/score/wrongAnswerText/mistakeAnalysis */
     subResults?: unknown[];
     /** 本次作答的整题得分；有小问结果时以各小问得分之和为准 */
@@ -52,7 +54,7 @@ export async function recordExamResults(paperId: string, userId: string, takenAt
     const affected = new Set<string>();
 
     await prisma.$transaction(async (tx) => {
-        for (const { questionId, result, subResults: rawSubResults, score } of results) {
+        for (const { questionId, result, subResults: rawSubResults, score, mistakeAnalysis } of results) {
             const question = questionMap.get(questionId);
             // 原题已删除的题目无法计入举一反三记录
             if (!question?.errorItemId) continue;
@@ -91,6 +93,7 @@ export async function recordExamResults(paperId: string, userId: string, takenAt
                     answerText: question.answerText,
                     analysis: question.analysis,
                     figureSvg: question.figureSvg,
+                    ...(mistakeAnalysis ? { mistakeAnalysis } : {}),
                     ...(serializedSubResults ? { subResults: serializedSubResults } : {}),
                     ...(effectiveScore !== null ? { score: effectiveScore } : {}),
                 },

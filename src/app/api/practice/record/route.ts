@@ -142,7 +142,7 @@ async function handlePost(req: Request, { user }: AuthenticatedContext) {
 
         // 错题的做错记录必须有错因；独立练习（没有关联错题）不强制。
         // 先校验再写会话项，避免无效请求留下半截数据。
-        if (result === 'wrong' && (errorItemId || practiceQuestionId) && !mistakeAnalysis && !mistakeReasonKeys) {
+        if (result === 'wrong' && (errorItemId || practiceQuestionId) && subResults.length === 0 && !mistakeAnalysis && !mistakeReasonKeys) {
             return validationError("Wrong answers need a mistake reason", [
                 { code: 'missing_reason', path: ['mistakeReasonKeys'], message: 'Missing mistake reason' },
             ]);
