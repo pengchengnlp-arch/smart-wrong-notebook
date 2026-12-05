@@ -280,8 +280,8 @@ export function UserManagement() {
             {/* 同一模型的 AI 并发上限 */}
             <AiConcurrencyLimitSetting />
 
-            {/* 移动端卡片视图 */}
-            <div className="sm:hidden space-y-3">
+            {/* 手机与平板用卡片，避免设置弹窗内的表格挤掉操作按钮。 */}
+            <div data-testid="admin-user-cards" className="lg:hidden space-y-3">
                 {users.map((user) => (
                     <div key={user.id} className="border rounded-lg p-4 bg-card space-y-3">
                         <div className="flex justify-between items-start">
@@ -290,6 +290,19 @@ export function UserManagement() {
                                 <div className="text-sm text-muted-foreground">{user.email}</div>
                             </div>
                             <div className="flex flex-col items-end gap-1">
+                                <Select
+                                    value={user.role === "admin" ? "admin" : "user"}
+                                    onValueChange={(value) => { void handleChangeRole(user, value as "admin" | "user"); }}
+                                    disabled={roleSavingId === user.id || user.id === session?.user?.id || user.email === 'admin@localhost'}
+                                >
+                                    <SelectTrigger className="h-8 w-28" title={t.admin.role} aria-label={t.admin.role}>
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="admin">{t.admin.admin}</SelectItem>
+                                        <SelectItem value="user">{t.admin.user}</SelectItem>
+                                    </SelectContent>
+                                </Select>
                                 <Badge variant={user.role === "admin" ? "default" : "secondary"}>
                                     {user.role === "admin" ? t.admin.admin : t.admin.user}
                                 </Badge>
@@ -329,16 +342,6 @@ export function UserManagement() {
                                         <Bot className={`h-4 w-4 ${user.allowSharedAi ? "text-green-500" : "text-muted-foreground"}`} />
                                     </Button>
                                 )}
-                                {user.role !== "admin" && (
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        onClick={() => handleResetPassword(user)}
-                                        title={t.admin.resetPassword}
-                                    >
-                                        <KeyRound className="h-4 w-4 text-blue-500" />
-                                    </Button>
-                                )}
                                 <Button
                                     variant="ghost"
                                     size="sm"
@@ -364,6 +367,8 @@ export function UserManagement() {
                                     size="sm"
                                     onClick={() => handleResetPassword(user)}
                                     title={t.admin.resetPassword || "Reset password"}
+                                    data-testid="admin-reset-password"
+                                    disabled={user.role === 'admin'}
                                 >
                                     <KeyRound className="h-4 w-4 text-blue-500" />
                                 </Button>
@@ -382,7 +387,7 @@ export function UserManagement() {
             </div>
 
             {/* 桌面端表格视图 */}
-            <div className="hidden sm:block border rounded-lg overflow-hidden">
+            <div data-testid="admin-user-table" className="hidden lg:block border rounded-lg overflow-x-auto">
                 <Table>
                     <TableHeader>
                         <TableRow>
@@ -463,16 +468,6 @@ export function UserManagement() {
                                             <Bot className={`h-4 w-4 ${user.allowSharedAi ? "text-green-500" : "text-muted-foreground"}`} />
                                         </Button>
                                     )}
-                                    {user.role !== "admin" && (
-                                        <Button
-                                            variant="ghost"
-                                            size="sm"
-                                            onClick={() => handleResetPassword(user)}
-                                            title={t.admin.resetPassword}
-                                        >
-                                            <KeyRound className="h-4 w-4 text-blue-500" />
-                                        </Button>
-                                    )}
                                     <Button
                                         variant="ghost"
                                         size="sm"
@@ -500,6 +495,7 @@ export function UserManagement() {
                                         onClick={() => handleResetPassword(user)}
                                         title={t.admin.resetPassword || "Reset password"}
                                         data-testid="admin-reset-password"
+                                        disabled={user.role === 'admin'}
                                     >
                                         <KeyRound className="h-4 w-4 text-blue-500" />
                                     </Button>

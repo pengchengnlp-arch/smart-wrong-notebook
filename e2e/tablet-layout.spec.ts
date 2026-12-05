@@ -20,7 +20,7 @@ async function loginAdmin(page: Page) {
 
 test.use({ viewport: { width: 768, height: 1024 } });
 
-test('平板竖屏顶部 7 个导航入口、设置页签与筛选行均可达且不截断', async ({ page, scenario }) => {
+test('平板竖屏顶部 5 个导航入口、设置页签与筛选行均可达且不截断', async ({ page, scenario }) => {
     test.setTimeout(90000);
     await loginAdmin(page);
     for (const viewport of tabletViewports) {
@@ -29,7 +29,7 @@ test('平板竖屏顶部 7 个导航入口、设置页签与筛选行均可达�
         const topNav = page.locator('header nav');
         await expect(topNav).toBeVisible();
         const navLinks = topNav.locator('a');
-        await expect(navLinks).toHaveCount(7);
+        await expect(navLinks).toHaveCount(5);
         for (const link of await navLinks.all()) {
             await expect(link).toBeVisible();
             const box = await link.boundingBox();
@@ -107,24 +107,30 @@ test('平板竖屏校对页可在编辑与预览之间切换，桌面仍双栏�
     });
 });
 
-test('平板竖屏管理员用户表用卡片完整展示操作，宽屏表格可横向滚动', async ({ page }) => {
+test('平板竖屏用户管理卡片可调整角色且只有一个重置入口，宽屏表格可横向滚动', async ({ page, scenario }) => {
     test.setTimeout(60000);
     await loginAdmin(page);
     await page.setViewportSize({ width: 768, height: 1024 });
-    await page.goto('/admin');
-    await expect(page.getByRole('heading', { name: '管理员仪表盘' })).toBeVisible();
-    await expect(page.getByTestId('admin-user-cards')).toBeVisible();
-    await expect(page.getByTestId('admin-user-table')).toBeHidden();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    const cards = page.getByTestId('admin-user-cards');
-    await cards.locator(':scope > div > div').first().click();
-    await expect(cards.getByRole('button', { name: '查看详情' }).first()).toBeVisible();
+    await page.goto('/');
+    await page.getByRole('button', { name: '设置', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('tab', { name: '用户管理', exact: true }).click();
+    const cards = dialog.getByTestId('admin-user-cards');
+    await expect(cards).toBeVisible();
+    await expect(dialog.getByTestId('admin-user-table')).toBeHidden();
+    const student = cards.locator(':scope > div').filter({ hasText: scenario.user.email });
+    await expect(student.getByRole('combobox', { name: '角色' })).toBeVisible();
+    await expect(student.getByTestId('admin-reset-password')).toHaveCount(1);
+    await expect(student.getByTestId('admin-reset-password')).toBeVisible();
+    expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
 
     await page.setViewportSize({ width: 1180, height: 820 });
-    await expect(page.getByTestId('admin-user-table')).toBeVisible();
-    const tableContainer = page.getByTestId('admin-user-table');
+    const tableContainer = dialog.getByTestId('admin-user-table');
+    await expect(tableContainer).toBeVisible();
     expect(await tableContainer.evaluate((element) => getComputedStyle(element).overflowX)).toBe('auto');
-    await expect(tableContainer.getByRole('button', { name: '查看详情' }).first()).toBeVisible();
+    const row = tableContainer.locator('tr').filter({ hasText: scenario.user.email });
+    await expect(row.getByTestId('admin-reset-password')).toHaveCount(1);
+    await expect(row.getByTestId('admin-reset-password')).toBeVisible();
 });
 
 test('平板横屏多题拍照预览左图右题同屏对照', async ({ page, scenario }) => {
