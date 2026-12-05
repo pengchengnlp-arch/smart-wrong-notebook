@@ -14,10 +14,17 @@ describe('登录页帮助', () => {
         expect(html).not.toContain('请联系管理员开启注册');
     });
 
+    it('显示注册与使用指南链接', () => {
+        const html = render(true);
+        expect(html).toContain('href="/register-guide.html"');
+        expect(html).toContain('注册与使用指南');
+    });
+
     it('关闭注册时去掉注册入口，改为提示联系管理员', () => {
         const html = render(false);
         expect(html).not.toContain('href="/register"');
         expect(html).toContain('请联系管理员开启注册');
+        expect(html).toContain('href="/register-guide.html"');
     });
 
     it('尚未取得注册状态时不显示注册相关文字', () => {

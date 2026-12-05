@@ -549,6 +549,58 @@ describe('照片自动分题批次', () => {
     });
 });
 
+describe('手工框选图片批次', () => {
+    it('每题裁剪图直接建批次，不调用 AI 分题；开始后按「导入前人工确认」待校对，逐题确认后入库', async () => {
+        await database.user.update({ where: { id: 'user-1' }, data: { confirmBeforeImport: true, fixedGradeSemester: '六年级上' } });
+        const { response, batch } = await create({
+            source: 'image',
+            targetSubjectId: 'math',
+            questionSource: '第六单元素养达标',
+            items: [
+                { text: '', image: CROP(400) },
+                { text: '', image: CROP(500) },
+            ],
+        });
+        expect(response.status).toBe(201);
+        expect(batch).toMatchObject({ source: 'image', splitter: 'local', status: 'draft', itemCount: 2, selectedCount: 2 });
+        expect(mocks.splitQuestions).not.toHaveBeenCalled();
+        expect(await database.aiUsage.count({ where: { kind: 'split' } })).toBe(0);
+
+        // 开始时不传裁片：服务端直接使用草稿中每题框好的裁剪图
+        const started = await start(batch.id, { version: batch.version });
+        expect(started.status).toBe(202);
+        expect((await started.json()).batch.mode).toBe('review');
+        await waitForImportBatchTasksForTest(batch.id);
+        const tasks = await database.importTask.findMany({ where: { batchId: batch.id } });
+        expect(tasks).toHaveLength(2);
+        expect(tasks.every((task) => task.status === 'review' && task.source === '第六单元素养达标')).toBe(true);
+        expect(tasks.map((task) => task.imageData).sort()).toEqual([CROP(400), CROP(500)].sort());
+        expect(await database.errorItem.count()).toBe(0);
+
+        const first = tasks.find((task) => task.imageData === CROP(400))!;
+        const confirmed = await CONFIRM_TASK(json({ questionText: '校对后：求长方形面积。', answerText: '12', analysis: '12 平方厘米', subjectId: 'math' }), params(first.id));
+        expect(confirmed.status).toBe(201);
+        const saved = await database.errorItem.findFirstOrThrow();
+        expect(saved.questionText).toBe('校对后：求长方形面积。');
+        expect(saved.originalImageUrl).toBe(CROP(400));
+        expect(saved.source).toBe('第六单元素养达标');
+    });
+
+    it('关闭人工确认时开始后直接入库，题目原图是各自的裁剪图', async () => {
+        const { batch } = await create({
+            source: 'image',
+            targetSubjectId: 'math',
+            items: [{ text: '', image: CROP(600) }, { text: '', image: CROP(700) }],
+        });
+        const started = await start(batch.id, { version: batch.version });
+        expect((await started.json()).batch.mode).toBe('auto');
+        await waitForImportBatchTasksForTest(batch.id);
+        const items = await database.errorItem.findMany();
+        expect(items.map((item) => item.originalImageUrl).sort()).toEqual([CROP(600), CROP(700)].sort());
+        expect(items.every((item) => item.source === null)).toBe(true);
+    });
+});
+
 describe('扫描版 PDF 多页批次（整份一个识别任务）', () => {
     const pagesInput = [
         { page: 1, imageBase64: PAGE, imageInfo: { sourceType: 'pdf-page' } },
@@ -1362,9 +1414,8 @@ describe('按原样入库（analysis=none）', () => {
     });
 
     it('批次开始时图片总长度超限返回明确错误（T18）', async () => {
-        // MAX_DRAFT_IMAGE_LENGTH 远小于 MAX_START_IMAGES_LENGTH，
-        // 创建时 draftItemSchema 会校验单张图片长度，超限返回 400
-        const bigImage = `data:image/png;base64,${'A'.repeat(2 * 1024 * 1024)}`;
+        // 单张题目图片超过 MAX_DRAFT_IMAGE_LENGTH 时，创建阶段由 draftItemSchema 拒绝，返回 400
+        const bigImage = `data:image/png;base64,${'A'.repeat(3 * 1024 * 1024 + 1)}`;
         const { response, data } = await create({
             source: 'text',
             items: [

@@ -57,6 +57,15 @@ describe('GET /api/user/ai-config', () => {
         });
     });
 
+    it('管理员单独授权时返回可共用站内 AI（实例开关仍关闭）', async () => {
+        mocks.user.findUnique.mockResolvedValue({ ...user, allowSharedAi: true });
+        mocks.userAiConfig.findUnique.mockResolvedValue(null);
+
+        const response = await GET(request('GET'));
+
+        expect(await response.json()).toMatchObject({ configured: false, allowSharedAi: true });
+    });
+
     it('未登录时返回 401', async () => {
         mocks.user.findUnique.mockResolvedValue(null);
 

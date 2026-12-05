@@ -311,21 +311,7 @@ describe('/api/user', () => {
             expect(updateCall.data).not.toHaveProperty('email');
         });
 
-        it('应该拒绝太短的密码', async () => {
-            const request = new Request('http://localhost/api/user', {
-                method: 'PATCH',
-                body: JSON.stringify({ password: '123' }),
-                headers: { 'Content-Type': 'application/json' },
-            });
-
-            const response = await PATCH(request);
-            const data = await response.json();
-
-            expect(response.status).toBe(400);
-            expect(data.message).toBe('Password must be at least 6 characters');
-        });
-
-        it('应该成功更新密码（>=6字符）', async () => {
+        it('不再通过资料接口修改密码（必须走 /api/user/password 并验证当前密码）', async () => {
             const updatedUser = {
                 name: 'Test User',
                 email: 'test@example.com',
@@ -341,11 +327,9 @@ describe('/api/user', () => {
             });
 
             const response = await PATCH(request);
-
             expect(response.status).toBe(200);
-            // 验证密码被哈希处理
             const updateCall = mocks.mockPrismaUser.update.mock.calls[0][0];
-            expect(updateCall.data.password).toBe('hashed_newpassword123');
+            expect(updateCall.data).not.toHaveProperty('password');
         });
 
         it('应该接受 admin@localhost 邮箱格式', async () => {
@@ -517,91 +501,7 @@ describe('/api/user', () => {
             expect(data.message).toBe('Unauthorized');
         });
 
-        it('管理员可以修改密码', async () => {
-            const { getServerSession } = await import('next-auth');
-            vi.mocked(getServerSession).mockResolvedValue({
-                user: {
-                    email: 'admin@localhost',
-                    name: 'Admin',
-                    role: 'admin',
-                },
-                expires: '2025-12-31',
-            });
 
-            const updatedUser = {
-                name: 'Admin',
-                email: 'admin@localhost',
-                educationStage: 'junior_high',
-                enrollmentYear: 2025,
-            };
-            mocks.mockPrismaUser.update.mockResolvedValue(updatedUser);
-
-            const request = new Request('http://localhost/api/user', {
-                method: 'PATCH',
-                body: JSON.stringify({ password: 'newAdminPassword123' }),
-                headers: { 'Content-Type': 'application/json' },
-            });
-
-            const response = await PATCH(request);
-
-            expect(response.status).toBe(200);
-            // 验证密码被哈希
-            const updateCall = mocks.mockPrismaUser.update.mock.calls[0][0];
-            expect(updateCall.data.password).toBe('hashed_newAdminPassword123');
-        });
-
-        it('管理员不能把密码改回默认密码', async () => {
-            const { getServerSession } = await import('next-auth');
-            vi.mocked(getServerSession).mockResolvedValue({
-                user: { email: 'admin@localhost', name: 'Admin', role: 'admin' },
-                expires: '2025-12-31',
-            });
-
-            const request = new Request('http://localhost/api/user', {
-                method: 'PATCH',
-                body: JSON.stringify({ password: '123456' }),
-                headers: { 'Content-Type': 'application/json' },
-            });
-
-            const response = await PATCH(request);
-            const data = await response.json();
-
-            expect(response.status).toBe(400);
-            expect(data.message).toBe('New password must not be the default password');
-            expect(mocks.mockPrismaUser.update).not.toHaveBeenCalled();
-        });
-
-        it('普通用户可以修改密码', async () => {
-            const { getServerSession } = await import('next-auth');
-            vi.mocked(getServerSession).mockResolvedValue({
-                user: {
-                    email: 'user@example.com',
-                    name: 'Normal User',
-                    role: 'user',
-                },
-                expires: '2025-12-31',
-            });
-
-            const updatedUser = {
-                name: 'Normal User',
-                email: 'user@example.com',
-                educationStage: 'junior_high',
-                enrollmentYear: 2024,
-            };
-            mocks.mockPrismaUser.update.mockResolvedValue(updatedUser);
-
-            const request = new Request('http://localhost/api/user', {
-                method: 'PATCH',
-                body: JSON.stringify({ password: 'newUserPassword123' }),
-                headers: { 'Content-Type': 'application/json' },
-            });
-
-            const response = await PATCH(request);
-
-            expect(response.status).toBe(200);
-            const updateCall = mocks.mockPrismaUser.update.mock.calls[0][0];
-            expect(updateCall.data.password).toBe('hashed_newUserPassword123');
-        });
     });
 
     describe('管理员特有功能', () => {

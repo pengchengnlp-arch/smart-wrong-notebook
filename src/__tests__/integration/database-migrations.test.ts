@@ -145,7 +145,7 @@ describe('真实 Prisma 数据库迁移', () => {
         }
         const beforeRelated = relatedTables.map((table) => rows(table).map((row) => {
             // 新增的 AI 数据授权列：旧用户升级后为空，需重新授权；识别默认改为先人工核对，旧用户一并升级
-            if (table === 'User') return { ...row, aiDataConsentAt: row.aiDataConsentAt ?? null, confirmBeforeImport: 1, errorItemSeq: userSeqCounts.get(`user:${row.id}`) ?? 0, masteryThreshold: 85, dailyReviewBudget: 15 };
+            if (table === 'User') return { ...row, aiDataConsentAt: row.aiDataConsentAt ?? null, allowSharedAi: 0, confirmBeforeImport: 1, errorItemSeq: userSeqCounts.get(`user:${row.id}`) ?? 0, masteryThreshold: 85, dailyReviewBudget: 15 };
             // 错题本新增计数器：升级后为本书已分配的最大题目序号
             if (table === 'Subject') return { ...row, tagSet: row.tagSet ?? 'default', errorItemSeq: subjectSeqCounts.get(`subject:${row.id}`) ?? 0 };
             if (table === 'KnowledgeTag') return { ...row, tagSet: row.tagSet ?? 'default' };

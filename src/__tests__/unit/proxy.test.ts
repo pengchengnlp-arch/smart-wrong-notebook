@@ -160,6 +160,31 @@ describe('proxy', () => {
 
             expect(response).toBeUndefined();
         });
+
+        it('普通用户被重置为默认密码后访问任意页面都跳到 /change-password', async () => {
+            vi.mocked(getToken).mockResolvedValue({ id: 'user-1', role: 'user', mustChangePassword: true } as unknown as JWT);
+
+            for (const path of ['/', '/notebooks', '/stats?tab=tags', '/admin']) {
+                const response = await proxy(new NextRequest(`http://localhost:3000${path}`));
+                expect(response?.status).toBe(307);
+                expect(response?.headers.get('location')).toBe('http://localhost:3000/change-password');
+            }
+        });
+
+        it('普通用户的强制改密页放行，其他改密入口（/setup）仍跳到 /change-password', async () => {
+            vi.mocked(getToken).mockResolvedValue({ id: 'user-1', role: 'user', mustChangePassword: true } as unknown as JWT);
+
+            expect(await proxy(new NextRequest('http://localhost:3000/change-password'))).toBeUndefined();
+
+            const setup = await proxy(new NextRequest('http://localhost:3000/setup'));
+            expect(setup?.headers.get('location')).toBe('http://localhost:3000/change-password');
+        });
+
+        it('已改密码的普通用户正常访问页面', async () => {
+            vi.mocked(getToken).mockResolvedValue({ id: 'user-1', role: 'user', mustChangePassword: false } as unknown as JWT);
+
+            expect(await proxy(new NextRequest('http://localhost:3000/notebooks'))).toBeUndefined();
+        });
     });
 
     describe('错误处理', () => {

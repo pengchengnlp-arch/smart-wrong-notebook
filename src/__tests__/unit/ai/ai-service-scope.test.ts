@@ -18,7 +18,6 @@ vi.mock('@/lib/ai/user-ai-config', () => ({
     authorizeUserAi: async () => null,
     resolveUserAiConfig: async () => null,
     isSharedAiAllowed: () => true,
-    getUserAiConfig: async () => null,
     USER_AI_PROVIDER: 'user',
 }));
 

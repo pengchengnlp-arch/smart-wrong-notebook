@@ -2,13 +2,13 @@
 
 import { ExternalLink, KeyRound } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { PROJECT_REPO_URL } from "@/lib/constants/project";
+import { DOCS_REPO_URL } from "@/lib/constants/project";
 
 /** 尚未创建管理员时的说明：到哪里找一次性初始化链接 */
 export function SetupGuide() {
     const { t, language } = useLanguage();
     const texts = t.auth.setupGuide;
-    const docsUrl = `${PROJECT_REPO_URL}/wiki/${language === "en" ? "Deployment-en" : "Deployment"}`;
+    const docsUrl = `${DOCS_REPO_URL}/wiki/${language === "en" ? "Deployment-en" : "Deployment"}`;
 
     return (
         <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">

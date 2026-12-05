@@ -5,8 +5,8 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { PasswordInput } from "@/components/ui/password-input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ChangePasswordDialog } from "@/components/settings/change-password-dialog";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { apiClient } from "@/lib/api-client";
 import { getApiErrorMessage, getErrorMessage } from "@/lib/error-message";
@@ -24,16 +24,15 @@ interface ProfileFormState {
     currentGrade: string;
     /** 从 fixedGradeSemester 解析出的当前学期：上 / 下 */
     currentSemester: string;
-    password: string;
 }
 
-const EMPTY_PROFILE: ProfileFormState = { name: "", email: "", educationStage: "", enrollmentYear: "", currentGrade: "", currentSemester: "", password: "" };
+const EMPTY_PROFILE: ProfileFormState = { name: "", email: "", educationStage: "", enrollmentYear: "", currentGrade: "", currentSemester: "" };
 
-/** 账户设置：姓名、邮箱、学段、当前年级学期、入学年份和修改密码 */
+/** 账户设置：姓名、邮箱、学段、当前年级学期、入学年份；密码通过独立的修改密码对话框修改 */
 export function AccountSettings() {
     const { t } = useLanguage();
     const [profile, setProfile] = useState<ProfileFormState>(EMPTY_PROFILE);
-    const [confirmPassword, setConfirmPassword] = useState("");
+    const [passwordOpen, setPasswordOpen] = useState(false);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
 
@@ -48,7 +47,6 @@ export function AccountSettings() {
                 enrollmentYear: data.enrollmentYear || "",
                 currentGrade: parsed?.grade || "",
                 currentSemester: parsed?.semester || "",
-                password: ""
             });
         } catch (error) {
             frontendLogger.error('[AccountSettings]', 'Failed to fetch profile', { error });
@@ -63,12 +61,6 @@ export function AccountSettings() {
     }, [fetchProfile]);
 
     const handleSave = async () => {
-        // 验证密码一致性（如果用户输入了密码）
-        if (profile.password && profile.password !== confirmPassword) {
-            toast.error(t.settings?.messages?.passwordMismatch || 'Passwords do not match');
-            return;
-        }
-
         setSaving(true);
         try {
             const payload: UpdateUserProfileRequest = {
@@ -78,9 +70,6 @@ export function AccountSettings() {
             };
             if (profile.enrollmentYear) {
                 payload.enrollmentYear = parseInt(profile.enrollmentYear.toString());
-            }
-            if (profile.password) {
-                payload.password = profile.password;
             }
             // 组装 fixedGradeSemester：有年级有学期才提交；清空年级时也提交 null
             if (profile.currentGrade && profile.currentSemester) {
@@ -92,8 +81,6 @@ export function AccountSettings() {
             await apiClient.patch("/api/user", payload);
 
             toast.success(t.settings?.messages?.profileUpdated || "Profile updated");
-            setProfile(prev => ({ ...prev, password: "" }));
-            setConfirmPassword("");
             window.location.reload(); // Reload to update user name in UI
         } catch (error) {
             frontendLogger.error('[AccountSettings]', 'Failed to update profile', { error: getApiErrorMessage(error) ?? getErrorMessage(error) });
@@ -210,33 +197,21 @@ export function AccountSettings() {
                 </p>
             )}
 
-            <div className="space-y-3 pt-2 border-t">
-                <div className="space-y-2">
-                    <Label>{t.settings?.account?.changePassword || "Change Password (Leave empty to keep)"}</Label>
-                    <PasswordInput
-                        value={profile.password}
-                        onChange={(e) => setProfile({ ...profile, password: e.target.value })}
-                        placeholder="******"
-                        minLength={6}
-                    />
+            <div className="flex flex-col gap-3 border-t pt-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="space-y-0.5">
+                    <p className="text-sm font-medium">{t.changePassword.title}</p>
+                    <p className="text-xs text-muted-foreground">{t.changePassword.hint}</p>
                 </div>
-                {profile.password && (
-                    <div className="space-y-2">
-                        <Label>{t.auth?.confirmPassword || "Confirm Password"}</Label>
-                        <PasswordInput
-                            value={confirmPassword}
-                            onChange={(e) => setConfirmPassword(e.target.value)}
-                            placeholder="******"
-                            minLength={6}
-                        />
-                    </div>
-                )}
+                <Button type="button" variant="outline" onClick={() => setPasswordOpen(true)}>
+                    {t.changePassword.open}
+                </Button>
             </div>
 
             <Button onClick={handleSave} disabled={saving} className="w-full">
                 {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 {t.settings?.account?.update || "Update Profile"}
             </Button>
+            <ChangePasswordDialog open={passwordOpen} onOpenChange={setPasswordOpen} />
         </div>
     );
 }

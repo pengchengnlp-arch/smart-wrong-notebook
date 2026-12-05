@@ -18,8 +18,9 @@ import {
     TableHeader,
     TableRow,
 } from "@/components/ui/table";
-import { Trash2, Ban, CheckCircle, Loader2 } from "lucide-react";
+import { Trash2, Ban, CheckCircle, Loader2, KeyRound, Bot } from "lucide-react";
 import { AiConcurrencyLimitSetting } from "@/components/admin/ai-concurrency-limit-setting";
+import { InviteCodeSettings } from "@/components/admin/invite-code-settings";
 import { AiUsageToday } from "@/components/admin/ai-usage-today";
 import { apiClient } from "@/lib/api-client";
 import { AdminUser, AppConfig } from "@/types/api";
@@ -37,6 +38,7 @@ export function UserManagement() {
     const [savingRegistration, setSavingRegistration] = useState(false);
     const [aiDailyLimit, setAiDailyLimit] = useState("0");
     const [savingLimit, setSavingLimit] = useState(false);
+    const [sharedAiGloballyAllowed, setSharedAiGloballyAllowed] = useState(false);
 
     const fetchUsers = useCallback(async () => {
         setLoading(true);
@@ -55,6 +57,7 @@ export function UserManagement() {
             const data = await apiClient.get<AppConfig>("/api/settings");
             setAllowRegistration(data.allowRegistration === true);
             setAiDailyLimit(String(data.aiDailyLimit ?? 0));
+            setSharedAiGloballyAllowed(data.allowSharedAi === true);
         } catch (error) {
             frontendLogger.error('[UserManagement]', 'Failed to fetch config', { error });
         }
@@ -112,6 +115,30 @@ export function UserManagement() {
         }
     };
 
+    /** 开启共用直接生效；关闭前确认，避免用户在没有自备配置时突然无法使用 AI */
+    const handleToggleSharedAi = async (user: AdminUser) => {
+        const next = !user.allowSharedAi;
+        const name = user.name || user.email;
+        if (!next) {
+            const confirmMsg = t.admin.confirmDisableSharedAi.replace("{name}", name);
+            if (!(await confirmDialog(confirmMsg, { destructive: true }))) return;
+        }
+
+        try {
+            const updated = await apiClient.patch<{ allowSharedAi: boolean }>(`/api/admin/users/${user.id}`, {
+                allowSharedAi: next,
+            });
+            setUsers((prev) => prev.map((item) => (
+                item.id === user.id ? { ...item, allowSharedAi: updated.allowSharedAi } : item
+            )));
+            const message = updated.allowSharedAi ? t.admin.sharedAiEnabled : t.admin.sharedAiDisabled;
+            toast.success(message.replace("{name}", name));
+        } catch (error) {
+            frontendLogger.error('[UserManagement]', 'Failed to update shared AI access', { error });
+            toast.error(getApiErrorMessage(error) || t.common.error);
+        }
+    };
+
     const handleDelete = async (user: AdminUser) => {
         if (!(await confirmDialog(t.admin.confirmDelete, { destructive: true }))) return;
 
@@ -120,6 +147,29 @@ export function UserManagement() {
             fetchUsers();
         } catch (error) {
             frontendLogger.error('[UserManagement]', 'Failed to delete user', { error });
+            const text = getApiErrorMessage(error) || t.common.error;
+            toast.error(text);
+        }
+    };
+
+    /** 用户操作列共用 AI 按钮的提示：全局已开启时禁用，否则根据个人授权状态提示启用/停止 */
+    const sharedAiButtonTitle = (user: AdminUser) => (
+        sharedAiGloballyAllowed
+            ? t.admin.sharedAiGlobalEnabled
+            : user.allowSharedAi
+                ? t.admin.disableSharedAi
+                : t.admin.enableSharedAi
+    );
+
+    const handleResetPassword = async (user: AdminUser) => {
+        const confirmMsg = t.admin.confirmResetPassword.replace("{name}", user.name || user.email);
+        if (!(await confirmDialog(confirmMsg, { destructive: true }))) return;
+
+        try {
+            await apiClient.post(`/api/admin/users/${user.id}/reset-password`, {});
+            toast.success(t.admin.resetPasswordSuccess);
+        } catch (error) {
+            frontendLogger.error('[UserManagement]', 'Failed to reset user password', { error });
             const text = getApiErrorMessage(error) || t.common.error;
             toast.error(text);
         }
@@ -150,6 +200,9 @@ export function UserManagement() {
                     />
                 </div>
             </div>
+
+            {/* 邀请码注册 */}
+            <InviteCodeSettings />
 
             {/* 每日 AI 次数 */}
             <div className="flex flex-col gap-3 p-4 border rounded-lg bg-muted/30 sm:flex-row sm:items-center sm:justify-between">
@@ -197,6 +250,11 @@ export function UserManagement() {
                                         {user.aiConfigured ? t.settings.myAi.statusConfigured : t.settings.myAi.statusMissing}
                                     </Badge>
                                 )}
+                                {user.role !== "admin" && user.allowSharedAi && (
+                                    <Badge variant="outline" className="border-green-500/40 text-xs text-green-600 dark:text-green-400">
+                                        {t.admin.sharedAiBadge}
+                                    </Badge>
+                                )}
                             </div>
                         </div>
                         <div className="flex justify-between text-sm">
@@ -212,6 +270,27 @@ export function UserManagement() {
                                 {formatDateTime(user.createdAt, 'yyyy-MM-dd', timeZone)}
                             </div>
                             <div className="flex gap-2">
+                                {user.role !== "admin" && (
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={() => handleToggleSharedAi(user)}
+                                        disabled={sharedAiGloballyAllowed}
+                                        title={sharedAiButtonTitle(user)}
+                                    >
+                                        <Bot className={`h-4 w-4 ${user.allowSharedAi ? "text-green-500" : "text-muted-foreground"}`} />
+                                    </Button>
+                                )}
+                                {user.role !== "admin" && (
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={() => handleResetPassword(user)}
+                                        title={t.admin.resetPassword}
+                                    >
+                                        <KeyRound className="h-4 w-4 text-blue-500" />
+                                    </Button>
+                                )}
                                 <Button
                                     variant="ghost"
                                     size="sm"
@@ -268,6 +347,11 @@ export function UserManagement() {
                                                 {user.aiConfigured ? t.settings.myAi.statusConfigured : t.settings.myAi.statusMissing}
                                             </Badge>
                                         )}
+                                        {user.role !== "admin" && user.allowSharedAi && (
+                                            <Badge variant="outline" className="border-green-500/40 text-xs text-green-600 dark:text-green-400">
+                                                {t.admin.sharedAiBadge}
+                                            </Badge>
+                                        )}
                                     </div>
                                 </TableCell>
                                 <TableCell>
@@ -290,6 +374,27 @@ export function UserManagement() {
                                     </Badge>
                                 </TableCell>
                                 <TableCell className="text-right space-x-2">
+                                    {user.role !== "admin" && (
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            onClick={() => handleToggleSharedAi(user)}
+                                            disabled={sharedAiGloballyAllowed}
+                                            title={sharedAiButtonTitle(user)}
+                                        >
+                                            <Bot className={`h-4 w-4 ${user.allowSharedAi ? "text-green-500" : "text-muted-foreground"}`} />
+                                        </Button>
+                                    )}
+                                    {user.role !== "admin" && (
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            onClick={() => handleResetPassword(user)}
+                                            title={t.admin.resetPassword}
+                                        >
+                                            <KeyRound className="h-4 w-4 text-blue-500" />
+                                        </Button>
+                                    )}
                                     <Button
                                         variant="ghost"
                                         size="sm"

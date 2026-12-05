@@ -51,7 +51,9 @@ vi.mock('@/lib/auth', () => ({
 // Import after mocks
 import { GET } from '@/app/api/admin/users/route';
 import { PATCH, DELETE } from '@/app/api/admin/users/[id]/route';
+import { POST as RESET_PASSWORD } from '@/app/api/admin/users/[id]/reset-password/route';
 import { getServerSession } from 'next-auth';
+import { compare } from 'bcryptjs';
 
 describe('/api/admin/users', () => {
     beforeEach(() => {
@@ -71,6 +73,7 @@ describe('/api/admin/users', () => {
                     email: 'user1@example.com',
                     role: 'user',
                     isActive: true,
+                    allowSharedAi: false,
                     createdAt: new Date(),
                     _count: { errorItems: 5, practiceRecords: 10 },
                 },
@@ -80,6 +83,7 @@ describe('/api/admin/users', () => {
                     email: 'user2@example.com',
                     role: 'user',
                     isActive: false,
+                    allowSharedAi: true,
                     createdAt: new Date(),
                     _count: { errorItems: 0, practiceRecords: 0 },
                 },
@@ -165,6 +169,34 @@ describe('/api/admin/users', () => {
 
             expect(response.status).toBe(200);
             expect(data.isActive).toBe(true);
+        });
+
+        it('应该可以单独开启用户的站内 AI 共用权限', async () => {
+            const targetUser = {
+                id: 'target-user-id',
+                email: 'user@example.com',
+                isActive: true,
+                allowSharedAi: false,
+            };
+            mocks.mockPrismaUser.findUnique.mockResolvedValue(targetUser);
+            mocks.mockPrismaUser.update.mockResolvedValue({ ...targetUser, allowSharedAi: true });
+
+            const request = new Request('http://localhost/api/admin/users/target-user-id', {
+                method: 'PATCH',
+                body: JSON.stringify({ allowSharedAi: true }),
+                headers: { 'Content-Type': 'application/json' },
+            });
+
+            const response = await PATCH(request, { params: Promise.resolve({ id: 'target-user-id' }) });
+            const data = await response.json();
+
+            expect(response.status).toBe(200);
+            expect(data.allowSharedAi).toBe(true);
+            // 只更新请求中的授权字段，不影响账号启用状态
+            expect(mocks.mockPrismaUser.update).toHaveBeenCalledWith({
+                where: { id: 'target-user-id' },
+                data: { allowSharedAi: true },
+            });
         });
 
         it('应该阻止禁用自己', async () => {
@@ -338,6 +370,77 @@ describe('/api/admin/users', () => {
             const response = await DELETE(request, { params: Promise.resolve({ id: 'target-id' }) });
 
             expect(response.status).toBe(403);
+        });
+    });
+
+    describe('POST /api/admin/users/[id]/reset-password', () => {
+        it('应该将普通用户的密码重置为 123456', async () => {
+            const targetUser = { id: 'target-user-id', email: 'user@example.com', role: 'user' };
+            mocks.mockPrismaUser.findUnique
+                .mockResolvedValueOnce(mocks.adminDbUser)
+                .mockResolvedValueOnce(targetUser);
+            mocks.mockPrismaUser.update.mockResolvedValue(targetUser);
+
+            const request = new Request('http://localhost/api/admin/users/target-user-id/reset-password', { method: 'POST' });
+            const response = await RESET_PASSWORD(request, { params: Promise.resolve({ id: 'target-user-id' }) });
+            const data = await response.json();
+
+            expect(response.status).toBe(200);
+            expect(data).toEqual({ success: true });
+            expect(mocks.mockPrismaUser.update).toHaveBeenCalledWith({
+                where: { id: 'target-user-id' },
+                data: { password: expect.stringMatching(/^\$2[aby]\$/) },
+            });
+            const updateArgs = mocks.mockPrismaUser.update.mock.calls[0]?.[0] as { data: { password: string } };
+            expect(await compare('123456', updateArgs.data.password)).toBe(true);
+        });
+
+        it('应该拒绝重置管理员密码', async () => {
+            const targetUser = { id: 'other-admin-id', email: 'admin2@example.com', role: 'admin' };
+            mocks.mockPrismaUser.findUnique
+                .mockResolvedValueOnce(mocks.adminDbUser)
+                .mockResolvedValueOnce(targetUser);
+
+            const request = new Request('http://localhost/api/admin/users/other-admin-id/reset-password', { method: 'POST' });
+            const response = await RESET_PASSWORD(request, { params: Promise.resolve({ id: 'other-admin-id' }) });
+            const data = await response.json();
+
+            expect(response.status).toBe(400);
+            expect(data.message).toBe('Cannot reset password for admin');
+            expect(mocks.mockPrismaUser.update).not.toHaveBeenCalled();
+        });
+
+        it('用户不存在时返回 404', async () => {
+            mocks.mockPrismaUser.findUnique
+                .mockResolvedValueOnce(mocks.adminDbUser)
+                .mockResolvedValueOnce(null);
+
+            const request = new Request('http://localhost/api/admin/users/missing-id/reset-password', { method: 'POST' });
+            const response = await RESET_PASSWORD(request, { params: Promise.resolve({ id: 'missing-id' }) });
+
+            expect(response.status).toBe(404);
+            expect(mocks.mockPrismaUser.update).not.toHaveBeenCalled();
+        });
+
+        it('应该拒绝非管理员访问', async () => {
+            vi.mocked(getServerSession).mockResolvedValue({
+                user: { id: 'user-id', email: 'user@example.com', role: 'user' },
+                expires: '2025-12-31',
+            });
+
+            const request = new Request('http://localhost/api/admin/users/target-id/reset-password', { method: 'POST' });
+            const response = await RESET_PASSWORD(request, { params: Promise.resolve({ id: 'target-id' }) });
+
+            expect(response.status).toBe(403);
+        });
+
+        it('应该拒绝未登录用户', async () => {
+            vi.mocked(getServerSession).mockResolvedValue(null);
+
+            const request = new Request('http://localhost/api/admin/users/target-id/reset-password', { method: 'POST' });
+            const response = await RESET_PASSWORD(request, { params: Promise.resolve({ id: 'target-id' }) });
+
+            expect(response.status).toBe(401);
         });
     });
 });

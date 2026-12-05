@@ -110,8 +110,6 @@ export const createImportTaskSchema = z.object({
     targetSubjectId: z.string().max(100).nullish(),
     paperLevel: z.string().max(MAX_PAPER_LEVEL_LENGTH).nullish(),
     source: z.string().trim().max(200).nullish(),
-    /** 一图多题批量导入始终直接入库 */
-    mode: z.literal('auto').optional(),
     imageInfo: imageInfoSchema.optional(),
     clientTimings: z.object(Object.fromEntries(CLIENT_TIMING_KEYS.map((key) => [key, timingValue.optional()]))).strip().optional(),
 });
@@ -527,7 +525,7 @@ export async function createImportTask(user: User, raw: unknown, measured: { rec
         return { response: validationError('IMPORT_TASK_INVALID_NOTEBOOK') };
     }
 
-    const mode: ImportTaskMode = input.mode === 'auto' || !user.confirmBeforeImport ? 'auto' : 'review';
+    const mode: ImportTaskMode = user.confirmBeforeImport ? 'review' : 'auto';
     const id = randomUUID().replace(/-/g, '');
     // 先登记为本进程执行中，避免创建后、开始执行前被其他请求判为中断
     const release = register(id);

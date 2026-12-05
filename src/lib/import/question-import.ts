@@ -23,13 +23,13 @@ interface CreatedErrorItem {
     duplicate?: boolean;
 }
 
-/** 读取用户的「导入前人工确认」偏好，读取失败时按默认值（不确认）处理 */
+/** 读取用户的「导入前人工确认」偏好，读取失败时按默认值（先校对）处理 */
 export async function fetchConfirmBeforeImport(): Promise<boolean> {
     try {
         const user = await apiClient.get<UserProfile>("/api/user");
         return !!user.confirmBeforeImport;
     } catch {
-        return false;
+        return true;
     }
 }
 

@@ -44,7 +44,9 @@ export function useQuestionImport({ logPrefix, analyzeSubjectId, importSubjectId
     const saver = useQuestionSaver(logPrefix);
     const [analysisStep, setAnalysisStep] = useState<ProgressStatus>('idle');
     const [config, setConfig] = useState<AppConfig | null>(null);
-    const [confirmBeforeImport, setConfirmBeforeImport] = useState(false);
+    // 偏好读取完成前先按默认的「导入前人工确认」处理，拿到服务端的值后覆盖，
+    // 网络异常时也不会把 AI 识别结果直接入库
+    const [confirmBeforeImport, setConfirmBeforeImport] = useState(true);
     // 本页最近发起的识别任务
     const [pendingTaskId, setPendingTaskId] = useState<string | null>(null);
     // 本页发起的任务只在状态卡中更新（含完成后的「继续校对」「查看错题」），不切换页面、不自动标记已读，

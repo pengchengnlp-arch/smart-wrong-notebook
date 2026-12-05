@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -24,7 +23,6 @@ interface SetupWizardProps {
 /** 安装向导：修改默认密码 → 配置 AI 渠道 → 创建第一个错题本 */
 export function SetupWizard({ mustChangePassword, setupCompleted }: SetupWizardProps) {
     const { t } = useLanguage();
-    const router = useRouter();
     // 步骤在进入时确定，改完密码后会话变化也不再增减
     const [steps] = useState<SetupStep[]>(() => {
         if (mustChangePassword && setupCompleted) return ["password"];
@@ -40,7 +38,8 @@ export function SetupWizard({ mustChangePassword, setupCompleted }: SetupWizardP
         try {
             await apiClient.post("/api/setup", {});
             toast.success(t.setup.finished);
-            router.replace("/");
+            // 整页导航：确保携带刚刚刷新过的会话 Cookie，避免客户端路由被强制改密拦截
+            window.location.replace("/");
         } catch (error) {
             frontendLogger.error('[Setup]', 'Failed to complete setup', { error });
             toast.error(t.setup.completeFailed);

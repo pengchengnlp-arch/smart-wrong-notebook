@@ -48,6 +48,8 @@ export interface TelemetryConfig {
 export interface AppConfig extends VendorConfigs {
     aiProvider: 'gemini' | 'openai' | 'azure' | 'anthropic' | 'minimax-code' | 'minimax-code-global' | VendorProviderId;
     allowRegistration?: boolean;
+    /** 注册时是否必须填写邀请码；默认关闭，管理员可在用户管理中开启 */
+    requireInviteCode?: boolean;
     /** 普通用户每天可发起的 AI 调用次数，0 表示不限制；管理员不受限制 */
     aiDailyLimit?: number;
     /** 允许普通用户使用站内（管理员配置的）AI；默认关闭，普通用户需在「我的 AI」中填写自己的配置 */

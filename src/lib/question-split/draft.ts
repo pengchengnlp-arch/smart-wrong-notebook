@@ -31,8 +31,8 @@ export type DraftItemFlag = typeof DRAFT_ITEM_FLAGS[number];
 export const MAX_ITEM_KNOWLEDGE_POINTS = 100;
 export const MAX_KNOWLEDGE_POINT_LENGTH = 200;
 
-/** 单张题目图片 data URL 的字符数上限（约 1.5MB）；超限由前端导入阶段丢弃并提示 */
-export const MAX_DRAFT_IMAGE_LENGTH = 3 * 512 * 1024;
+/** 单张题目图片 data URL 的字符数上限（约 2.2MB 原始字节，容纳单题裁剪输出 1.5MB 的 base64）；超限由前端导入阶段丢弃并提示 */
+export const MAX_DRAFT_IMAGE_LENGTH = 3 * 1024 * 1024;
 
 /** 题目原图 data URL 的校验（jpeg/png/webp）；失败时返回明确错误码而非笼统 400 */
 export const draftImageSchema = z.string()
@@ -147,7 +147,8 @@ export function applyDraftSource(draft: BatchDraft, source: string | null | unde
 
 /** 可以开始解析的题：文字批次需有题干，图片批次需有区域 */
 export function isItemReady(item: DraftItem, source: 'text' | 'image'): boolean {
-    return source === 'image' ? item.regions.length > 0 : item.text.trim().length > 0;
+    // 图片批次：自动分题按原图上的区域裁剪，手工框选批次在草稿中直接带好裁剪图
+    return source === 'image' ? item.regions.length > 0 || !!item.image : item.text.trim().length > 0;
 }
 
 /** 已选且可以开始解析的题 */

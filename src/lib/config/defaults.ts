@@ -18,6 +18,8 @@ export const DEFAULT_CONFIG: AppConfig = {
     aiProvider: (process.env.AI_PROVIDER as AppConfig['aiProvider']) || 'minimax',
     // 默认关闭注册，避免公网部署时陌生人注册并消耗 AI 额度；管理员可在用户管理中开启
     allowRegistration: process.env.ALLOW_REGISTRATION === 'true',
+    // 注册是否需要邀请码：默认关闭，避免升级后已有实例的注册流程突然被阻断
+    requireInviteCode: process.env.REQUIRE_INVITE_CODE === 'true',
     aiDailyLimit: parseDailyLimit(process.env.AI_DAILY_LIMIT),
     // 默认不允许普通用户共用站内 AI 配置：公网部署时注册用户应自备 API Key
     allowSharedAi: process.env.ALLOW_SHARED_AI === 'true',

@@ -25,24 +25,43 @@ export function isSharedAiAllowed(): boolean {
     return getAppConfig().allowSharedAi === true;
 }
 
-/** 读取用户自备的 AI 配置；没有配置时返回 null */
-export async function getUserAiConfig(userId: string): Promise<StoredUserAiConfig | null> {
-    return prisma.userAiConfig.findUnique({
-        where: { userId },
-        select: { baseUrl: true, apiKey: true, model: true },
+/** 普通用户能否共用站内 AI：实例开关或管理员在用户管理中单独授权，任一开启即可 */
+export function canUseSharedAi(userAllowSharedAi: boolean | null | undefined): boolean {
+    return userAllowSharedAi === true || isSharedAiAllowed();
+}
+
+/** 用户自备的 AI 配置与管理员单独授予的站内 AI 共用权限 */
+export interface UserAiAccess {
+    config: StoredUserAiConfig | null;
+    allowSharedAi: boolean;
+}
+
+/** 一次查询读取用户自备的 AI 配置和共用授权；用户不存在时按未配置、未授权处理 */
+export async function getUserAiAccess(userId: string): Promise<UserAiAccess> {
+    const user = await prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+            allowSharedAi: true,
+            aiConfig: { select: { baseUrl: true, apiKey: true, model: true } },
+        },
     });
+    return { config: user?.aiConfig ?? null, allowSharedAi: user?.allowSharedAi === true };
 }
 
 /**
- * 调用前判断普通用户是否已有可用的 AI 配置：没有配置且实例不允许共用时返回 AI_CONFIG_REQUIRED；
+ * 调用前判断普通用户是否已有可用的 AI 配置：没有配置且不允许共用（实例开关和个人授权均未开启）时返回 AI_CONFIG_REQUIRED；
  * 管理员跳过该检查（始终使用站内配置）。查询失败时放行，由 resolveUserAiConfig 再次判断。
  */
 export async function authorizeUserAi(scope: AiAuthorizeScope): Promise<AiAccessDenial | null> {
     if (scope.role !== 'admin') {
         try {
-            if (!isSharedAiAllowed() && !(await getUserAiConfig(scope.userId))) {
-                logger.info({ userId: scope.userId, kind: scope.kind }, 'AI call blocked: user AI not configured');
-                return { code: 'AI_CONFIG_REQUIRED' };
+            // 实例已允许共用时无需查库；否则一次查询同时判断自备配置与单独授权
+            if (!isSharedAiAllowed()) {
+                const access = await getUserAiAccess(scope.userId);
+                if (!access.config && !canUseSharedAi(access.allowSharedAi)) {
+                    logger.info({ userId: scope.userId, kind: scope.kind }, 'AI call blocked: user AI not configured');
+                    return { code: 'AI_CONFIG_REQUIRED' };
+                }
             }
         } catch (error) {
             logger.error({ error, userId: scope.userId, kind: scope.kind }, 'Failed to check user AI config');
@@ -60,12 +79,12 @@ export async function resolveUserAiConfig(scope: AiCallScope): Promise<AiConfigR
     try {
         const user = await prisma.user.findUnique({
             where: { id: scope.userId },
-            select: { role: true, aiConfig: { select: { baseUrl: true, apiKey: true, model: true } } },
+            select: { role: true, allowSharedAi: true, aiConfig: { select: { baseUrl: true, apiKey: true, model: true } } },
         });
         if (!user) return AI_CONFIG_UNCONFIGURED;
         if (user.role === 'admin') return null;
         if (user.aiConfig) return toProviderOverride(user.aiConfig);
-        return isSharedAiAllowed() ? null : AI_CONFIG_UNCONFIGURED;
+        return canUseSharedAi(user.allowSharedAi) ? null : AI_CONFIG_UNCONFIGURED;
     } catch (error) {
         logger.error({ error, userId: scope.userId, kind: scope.kind }, 'Failed to resolve user AI config');
         return AI_CONFIG_UNCONFIGURED;

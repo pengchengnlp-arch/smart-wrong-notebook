@@ -18,7 +18,7 @@ vi.mock('@/lib/logger', () => ({
 }));
 
 import { authOptions } from '@/lib/auth';
-import { isDefaultAdminPassword } from '@/lib/default-admin';
+import { isDefaultAdminPassword, isDefaultPassword } from '@/lib/default-admin';
 
 type AuthorizeFn = (credentials: Record<string, string>) => Promise<(User & { mustChangePassword?: boolean }) | null>;
 const credentialsProvider = authOptions.providers[0] as unknown as { options: { authorize: AuthorizeFn } };
@@ -27,10 +27,11 @@ const jwt = authOptions.callbacks!.jwt! as unknown as (params: { token: JWT; use
 
 const adminRow = { id: 'admin-1', email: 'admin@localhost', name: 'Admin', role: 'admin', isActive: true, password: 'hashed' };
 
-describe('isDefaultAdminPassword', () => {
-    it('只有管理员使用 123456 时才算默认密码', () => {
+describe('isDefaultPassword', () => {
+    it('任意角色输入 123456 都算默认密码', () => {
+        expect(isDefaultPassword('123456')).toBe(true);
+        expect(isDefaultPassword('another-pass')).toBe(false);
         expect(isDefaultAdminPassword('admin', '123456')).toBe(true);
-        expect(isDefaultAdminPassword('admin', 'another-pass')).toBe(false);
         expect(isDefaultAdminPassword('user', '123456')).toBe(false);
         expect(isDefaultAdminPassword(undefined, '123456')).toBe(false);
     });
@@ -58,12 +59,12 @@ describe('authorize 默认密码标记', () => {
         expect(user?.mustChangePassword).toBe(false);
     });
 
-    it('普通用户即使密码是 123456 也不标记', async () => {
+    it('普通用户密码是 123456 时同样标记（被管理员重置后必须改密）', async () => {
         mocks.findUnique.mockResolvedValue({ ...adminRow, role: 'user' });
 
         const user = await authorize('user@example.com', '123456');
 
-        expect(user?.mustChangePassword).toBe(false);
+        expect(user?.mustChangePassword).toBe(true);
     });
 });
 

@@ -81,7 +81,11 @@ export default function ImportBatchPage() {
             </main>
         );
     }
-    if (!batch || confirmBeforeImport === null || (batch.source === "image" && batch.status === "draft" && !image && !pageViews?.length)) return <PageLoading />;
+    if (!batch || confirmBeforeImport === null) return <PageLoading />;
+    // 图片批次需要原图或页图用于预览；手工框选批次在草稿中已带好每题裁剪图
+    if (batch.source === "image" && batch.status === "draft" && !batch.imageData && !batch.images?.length && !draft?.items.some((item) => item.image)) {
+        return <PageLoading />;
+    }
 
     const run = async (action: () => Promise<void>) => {
         setBusy(true);
@@ -108,33 +112,38 @@ export default function ImportBatchPage() {
             let images: BatchItemImage[] | undefined;
             if (batch.source === "image") {
                 const ready = readyItems(draft, "image");
-                images = [];
-                let bytes = 0;
-                if (batch.images?.length) {
-                    // 多页扫描版 PDF：按区域页码从对应页裁剪，跨页区域纵向拼接
-                    const pageElements = new Map(await Promise.all(batch.images.map(async (page) => [page.page, await loadImage(page.dataUrl)] as const)));
-                    for (const item of ready) {
-                        setStarting(t.importBatch.cropping.replace("{done}", String(images.length + 1)).replace("{total}", String(ready.length)));
-                        const rendered = await renderQuestionImageFromPages(pageElements, item.regions);
-                        bytes += rendered.bytes;
-                        images.push({ key: item.key, imageBase64: rendered.dataUrl, imageInfo: { outputWidth: rendered.width, outputHeight: rendered.height, outputBytes: rendered.bytes, quality: rendered.quality } });
-                    }
+                if (!batch.imageData && !batch.images?.length && ready.length > 0 && ready.every((item) => item.image)) {
+                    // 手工框选：每题裁剪图已在草稿里，开始时不再重复上传
+                    images = undefined;
                 } else {
-                    if (!batch.imageData) throw new Error("IMAGE_EMPTY");
-                    const page = await loadImage(batch.imageData);
-                    for (const item of ready) {
-                        setStarting(t.importBatch.cropping.replace("{done}", String(images.length + 1)).replace("{total}", String(ready.length)));
-                        const rendered = await renderQuestionImage(page, item.regions);
-                        bytes += rendered.bytes;
-                        images.push({ key: item.key, imageBase64: rendered.dataUrl, imageInfo: { outputWidth: rendered.width, outputHeight: rendered.height, outputBytes: rendered.bytes, quality: rendered.quality } });
+                    images = [];
+                    let bytes = 0;
+                    if (batch.images?.length) {
+                        // 多页扫描版 PDF：按区域页码从对应页裁剪，跨页区域纵向拼接
+                        const pageElements = new Map(await Promise.all(batch.images.map(async (page) => [page.page, await loadImage(page.dataUrl)] as const)));
+                        for (const item of ready) {
+                            setStarting(t.importBatch.cropping.replace("{done}", String(images.length + 1)).replace("{total}", String(ready.length)));
+                            const rendered = await renderQuestionImageFromPages(pageElements, item.regions);
+                            bytes += rendered.bytes;
+                            images.push({ key: item.key, imageBase64: rendered.dataUrl, imageInfo: { outputWidth: rendered.width, outputHeight: rendered.height, outputBytes: rendered.bytes, quality: rendered.quality } });
+                        }
+                    } else {
+                        if (!batch.imageData) throw new Error("IMAGE_EMPTY");
+                        const page = await loadImage(batch.imageData);
+                        for (const item of ready) {
+                            setStarting(t.importBatch.cropping.replace("{done}", String(images.length + 1)).replace("{total}", String(ready.length)));
+                            const rendered = await renderQuestionImage(page, item.regions);
+                            bytes += rendered.bytes;
+                            images.push({ key: item.key, imageBase64: rendered.dataUrl, imageInfo: { outputWidth: rendered.width, outputHeight: rendered.height, outputBytes: rendered.bytes, quality: rendered.quality } });
+                        }
                     }
+                    // 与服务端相同的总量上限：超出时不提交，批次保持待确认
+                    if (images.reduce((sum, image) => sum + image.imageBase64.length, 0) > MAX_START_IMAGES_LENGTH) {
+                        toast.error(t.errors.IMPORT_BATCH_TOO_LARGE);
+                        return;
+                    }
+                    setStarting(t.importBatch.uploadingImages.replace("{count}", String(images.length)).replace("{size}", `${(bytes / 1024 / 1024).toFixed(1)}MB`));
                 }
-                // 与服务端相同的总量上限：超出时不提交，批次保持待确认
-                if (images.reduce((sum, image) => sum + image.imageBase64.length, 0) > MAX_START_IMAGES_LENGTH) {
-                    toast.error(t.errors.IMPORT_BATCH_TOO_LARGE);
-                    return;
-                }
-                setStarting(t.importBatch.uploadingImages.replace("{count}", String(images.length)).replace("{size}", `${(bytes / 1024 / 1024).toFixed(1)}MB`));
             }
             batchState.replace(await startImportBatch(batch.id, batchState.version(), images, analysisMode));
             window.scrollTo({ top: 0 });
@@ -178,7 +187,8 @@ export default function ImportBatchPage() {
         toast.success(t.importBatch.confirmAllDone.replace("{count}", String(result.saved)));
     });
 
-    const description = `${t.importBatch.source[batch.source]} · ${t.importBatch.phase[batch.phase]}`;
+    const manualBatch = batch.source === "image" && batch.splitter === "local";
+    const description = `${manualBatch ? t.importBatch.source.manual : t.importBatch.source[batch.source]} · ${t.importBatch.phase[batch.phase]}`;
 
     return (
         <main className="mx-auto max-w-4xl space-y-4 px-4 py-6 md:px-8 md:py-8">

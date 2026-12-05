@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { ExternalLink, HelpCircle } from "lucide-react";
+import { BookOpen, ExternalLink, HelpCircle } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { PROJECT_REPO_URL } from "@/lib/constants/project";
+import { DOCS_REPO_URL } from "@/lib/constants/project";
 import { DEFAULT_ADMIN_EMAIL } from "@/lib/default-admin";
 
 interface LoginHelpProps {
@@ -18,7 +18,7 @@ interface LoginHelpProps {
 export function LoginHelp({ allowRegistration }: LoginHelpProps) {
     const { t, language } = useLanguage();
     const texts = t.auth.login;
-    const docsUrl = `${PROJECT_REPO_URL}/wiki/${language === "en" ? "FAQ-en" : "FAQ"}`;
+    const docsUrl = `${DOCS_REPO_URL}/wiki/${language === "en" ? "FAQ-en" : "FAQ"}`;
     const [accountBefore, accountAfter] = texts.firstUseAccount.split("{email}");
 
     return (
@@ -51,6 +51,13 @@ export function LoginHelp({ allowRegistration }: LoginHelpProps) {
                     </a>
                 </div>
             </details>
+
+            <p className="text-center">
+                <a href="/register-guide.html" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
+                    <BookOpen className="h-4 w-4" />
+                    {texts.userGuide}
+                </a>
+            </p>
         </div>
     );
 }

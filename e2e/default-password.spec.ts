@@ -14,7 +14,8 @@ test('管理员使用默认密码登录后必须先修改密码', async ({ page 
     await page.goto('/notebooks');
     await page.waitForURL('**/setup');
 
-    // 不能把密码设回默认值
+    // 不能把密码设回默认值（新表单要求先输入当前密码）
+    await page.getByLabel(/^当前密码$|^Current password$/).fill('123456');
     await page.getByLabel(/^新密码$|^New password$/).fill('123456');
     await page.getByLabel(/^确认新密码$|^Confirm new password$/).fill('123456');
     await page.getByRole('button', { name: /保存新密码|Save new password/ }).click();

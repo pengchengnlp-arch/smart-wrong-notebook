@@ -55,7 +55,7 @@ export function AboutSettings() {
             </div>
 
             <p className="text-xs text-muted-foreground mt-8">
-                {t.settings?.about?.copyright || "© 2026 margrop · Based on wttwins/wrong-notebook · MIT License"}
+                {t.settings?.about?.copyright || "MIT License · Copyright (c) 2025 wttwins · Copyright (c) 2026 margrop · Copyright (c) 2026 pengchengnlp-arch"}
             </p>
         </div>
     );

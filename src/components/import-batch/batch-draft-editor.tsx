@@ -144,7 +144,7 @@ export function BatchDraftEditor({ batch, draft, onEdit, onUndo, canUndo, saveSt
                             onEdit={onEdit}
                             image={image}
                             pages={pages}
-                            onAdjustRegion={() => setRegionTarget({ key: item.key, regions: item.regions })}
+                            onAdjustRegion={image || pages?.length ? () => setRegionTarget({ key: item.key, regions: item.regions }) : undefined}
                             highlighted={highlighted === item.key}
                             onFixText={source === "text" ? () => void textFix.fix([item.key]) : undefined}
                             fixing={textFix.fixingKeys.includes(item.key)}

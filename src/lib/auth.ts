@@ -6,7 +6,7 @@ import CredentialsProvider from "next-auth/providers/credentials"
 import { prisma } from "@/lib/prisma"
 import { compare } from "bcryptjs"
 import { createLogger } from "@/lib/logger"
-import { DEFAULT_ADMIN_PASSWORD, isDefaultAdminPassword } from "@/lib/default-admin"
+import { DEFAULT_ADMIN_PASSWORD, isDefaultPassword } from "@/lib/default-admin"
 import { TOO_MANY_ATTEMPTS } from "@/lib/auth-errors"
 import { getClientIp, loginAccountLimiter, loginIpLimiter } from "@/lib/rate-limit"
 
@@ -98,7 +98,8 @@ export const authOptions: NextAuthOptions = {
                     email: user.email,
                     name: user.name,
                     role: user.role,
-                    mustChangePassword: isDefaultAdminPassword(user.role, credentials.password),
+                    // 默认密码对所有角色都强制修改：管理员重置普通用户密码后，用户下次登录必须先改密
+                    mustChangePassword: isDefaultPassword(credentials.password),
                 }
             }
         })

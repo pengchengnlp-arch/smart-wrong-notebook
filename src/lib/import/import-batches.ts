@@ -3,6 +3,8 @@
  *
  * - 文字按本地规则分题时立即得到草稿，不调用 AI；选择「用 AI 分题」或照片自动分题时在后台调用模型，
  *   完成前后都可以离开页面，回来后从批次页或「识别任务」取回。
+ * - 手工框选的多题也是图片批次：前端裁好的每道题图片直接存入草稿（不调用 AI 分题），开始后同样按
+ *   「导入前人工确认」逐题校对或直接入库，与自动分题、文字批次共用同一套进度与校对页。
  * - 草稿保存在服务端并带版本号，多处同时编辑时不会静默覆盖。
  * - 开始解析时用带条件的更新抢占（draft → started），同一批次只会建一次任务；之后每道题就是一个普通的识别任务，
  *   沿用已有的后台执行、判重、年级/卷别规则、中断恢复与重试，只有真正建出的任务计 AI 额度。
@@ -117,7 +119,15 @@ export const createImportBatchSchema = z.object({
     if (input.source === 'text' && input.text?.trim() && input.items?.length) {
         context.addIssue({ code: 'custom', path: ['items'], message: 'ITEMS_TEXT_EXCLUSIVE' });
     }
-    if (input.source === 'image' && !input.imageBase64 && !input.images?.length) context.addIssue({ code: 'custom', path: ['imageBase64'], message: 'IMAGE_REQUIRED' });
+    if (input.source === 'image' && !input.imageBase64 && !input.images?.length && !input.items?.length) context.addIssue({ code: 'custom', path: ['imageBase64'], message: 'IMAGE_REQUIRED' });
+    // 手工框选：图片批次直接使用前端裁好的每题图片，每道题都必须带图
+    if (input.source === 'image' && input.items?.length && input.items.some((item) => !item.image)) {
+        context.addIssue({ code: 'custom', path: ['items'], message: 'ITEM_IMAGE_REQUIRED' });
+    }
+    if (input.source === 'image' && input.items?.length
+        && input.items.reduce((sum, item) => sum + (item.image?.length ?? 0), 0) > MAX_START_IMAGES_LENGTH) {
+        context.addIssue({ code: 'custom', path: ['items'], message: 'IMPORT_BATCH_TOO_LARGE' });
+    }
     if (input.source === 'image' && input.imageBase64 && input.images?.length) context.addIssue({ code: 'custom', path: ['images'], message: 'IMAGES_EXCLUSIVE' });
     if (input.images && input.source !== 'image') context.addIssue({ code: 'custom', path: ['images'], message: 'IMAGES_IMAGE_ONLY' });
     if (input.images && new Set(input.images.map((image) => image.page)).size !== input.images.length) context.addIssue({ code: 'custom', path: ['images'], message: 'IMAGES_DUPLICATE_PAGE' });
@@ -375,7 +385,7 @@ export async function createImportBatch(user: User, raw: unknown): Promise<Creat
     const parsed = createImportBatchSchema.safeParse(raw);
     if (!parsed.success) return { response: validationError('IMPORT_BATCH_INVALID_INPUT', parsed.error.issues) };
     const input = parsed.data;
-    const structuredItems = input.source === 'text' ? input.items ?? [] : [];
+    const structuredItems = input.items ?? [];
     // 超出上限的文字不截断处理，明确拒绝，由用户分次录入（结构化条目走客户端分批，不受单批文字上限限制）
     if (input.source === 'text' && !structuredItems.length
         && ((input.text?.length ?? 0) > MAX_SPLIT_TEXT_LENGTH || (input.splitter === 'ai' && compactLines(input.text ?? '').length > MAX_SPLIT_LINES))) {
@@ -391,7 +401,7 @@ export async function createImportBatch(user: User, raw: unknown): Promise<Creat
         return { response: validationError('IMPORT_TASK_INVALID_NOTEBOOK') };
     }
 
-    const splitter: ImportBatchSplitter = input.source === 'image' ? 'ai' : input.splitter;
+    const splitter: ImportBatchSplitter = input.source === 'image' && structuredItems.length === 0 ? 'ai' : input.splitter;
     let draft: BatchDraft | null = null;
     if (structuredItems.length > 0) {
         // 结构化题目直接构造草稿：不调用 AI、不计额度；题干非空默认选中
@@ -406,7 +416,7 @@ export async function createImportBatch(user: User, raw: unknown): Promise<Creat
                     text: item.text.slice(0, MAX_DRAFT_TEXT_LENGTH),
                     material: item.material?.slice(0, MAX_DRAFT_TEXT_LENGTH) || null,
                     section: item.section?.slice(0, 500) || null,
-                    selected: item.text.trim().length > 0,
+                    selected: input.source === 'image' ? !!item.image : item.text.trim().length > 0,
                     regions: [],
                     hasFigure: false,
                     flags: [],
@@ -436,7 +446,9 @@ export async function createImportBatch(user: User, raw: unknown): Promise<Creat
     // 结构化批次：sourceText 存可读的拼接文本或文件名说明（不超现有列的合理长度）
     let sourceText = input.source === 'text' ? input.text ?? null : null;
     if (structuredItems.length > 0) {
-        if (input.origin?.fileName) {
+        if (input.source === 'image') {
+            sourceText = `手工框选：${structuredItems.length} 道题`;
+        } else if (input.origin?.fileName) {
             sourceText = `文件导入：${input.origin.fileName}${input.origin.format ? `（${input.origin.format}）` : ''}`;
         } else {
             const excerpt = structuredItems[0].text.trim().slice(0, 100);
@@ -547,8 +559,9 @@ export async function startImportBatch(user: User, id: string, raw: unknown): Pr
     // 带题目文字的扫描版 PDF 批次：分题已转写题干，tags/none 可像文字批次一样使用，裁片可选（有则保存为题目原图）
     const pdfTextItems = source === 'image' && isScannedPdfBatch(batch.imageInfo) && items.every((item) => item.text.trim().length > 0);
     if (source === 'image') {
-        if (!pdfTextItems && items.some((item) => !images.has(item.key))) return validationError('IMPORT_BATCH_IMAGE_MISSING');
-        const total = items.reduce((sum, item) => sum + (images.get(item.key)?.imageBase64.length ?? 0), 0);
+        // 自动分题按区域裁剪出裁片；手工框选批次的前端裁片已在草稿的题目图片里，可以不再上传
+        if (!pdfTextItems && items.some((item) => !images.has(item.key) && !item.image)) return validationError('IMPORT_BATCH_IMAGE_MISSING');
+        const total = items.reduce((sum, item) => sum + (images.get(item.key)?.imageBase64.length ?? item.image?.length ?? 0), 0);
         if (total > MAX_START_IMAGES_LENGTH) return validationError('IMPORT_BATCH_TOO_LARGE');
     }
     if (source === 'text') {
@@ -601,7 +614,7 @@ export async function startImportBatch(user: User, id: string, raw: unknown): Pr
                         targetSubjectId: batch.targetSubjectId,
                         paperLevel: batch.paperLevel,
                         // ai 模式：图片批次按图片识别（分题转写与自带答案作参考文字）；文字批次带原图的题按图片识别（文字层作参考），纯文字题按文字识别
-                        imageData: source === 'image' ? images.get(item.key)?.imageBase64 ?? '' : (item.image ?? ''),
+                        imageData: source === 'image' ? (images.get(item.key)?.imageBase64 ?? item.image ?? '') : (item.image ?? ''),
                         imageInfo: image?.imageInfo ? JSON.stringify(image.imageInfo) : null,
                         inputText: source === 'text' || (source === 'image' && item.text.trim()) ? composeQuestionInput(item) : null,
                         source: item.source?.trim() || null,
@@ -630,7 +643,7 @@ export async function startImportBatch(user: User, id: string, raw: unknown): Pr
     // 抢占成功、任务已建出后逐题计额度；带原图的题按图片识别计 analyze 额度，纯文字题按 reanswer 计
     for (const { item, id: taskId } of planned) {
         const release = releases.get(taskId)!;
-        const imageData = source === 'image' ? images.get(item.key)?.imageBase64 ?? '' : (item.image ?? '');
+        const imageData = source === 'image' ? (images.get(item.key)?.imageBase64 ?? item.image ?? '') : (item.image ?? '');
         const limited = await serializeWrite(() => consumeAiQuota(user, quotaKindOf({ inputText: source === 'text' || (source === 'image' && item.text.trim()) ? composeQuestionInput(item) : null, imageData })));
         if (limited) {
             release();

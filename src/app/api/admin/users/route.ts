@@ -20,6 +20,7 @@ export const GET = withAdmin(async () => {
                 email: true,
                 role: true,
                 isActive: true,
+                allowSharedAi: true,
                 createdAt: true,
                 aiConfig: { select: { userId: true } },
                 _count: {

@@ -6,6 +6,7 @@ import { badRequest, internalError } from "@/lib/api-errors"
 import { notifyAiAccountUsersDeleted } from "@/lib/ai/account-provider"
 import { createLogger } from "@/lib/logger"
 import { adminUserUpdateSchema } from "@/lib/schemas/admin"
+import type { Prisma } from "@prisma/client"
 
 const logger = createLogger('api:admin:users:id');
 
@@ -17,10 +18,10 @@ async function handlePatch(req: Request, { session, params }: RouteContext & Aut
     try {
         const parsed = adminUserUpdateSchema.safeParse(await req.json().catch(() => null));
         if (!parsed.success) return badRequest("Invalid request body");
-        const { isActive } = parsed.data;
+        const { isActive, allowSharedAi } = parsed.data;
 
         // Prevent disabling self
-        if (id === session?.user.id) {
+        if (isActive === false && id === session?.user.id) {
             return badRequest("Cannot disable your own account")
         }
 
@@ -29,17 +30,20 @@ async function handlePatch(req: Request, { session, params }: RouteContext & Aut
             where: { id }
         })
 
-        if (targetUser?.email === 'admin@localhost') {
+        if (isActive === false && targetUser?.email === 'admin@localhost') {
             return badRequest("Cannot disable super admin")
         }
+
+        // 只更新请求中提供的字段；授权的用户开关不影响管理员（管理员始终使用站内配置）
+        const data: Prisma.UserUpdateInput = {};
+        if (isActive !== undefined) data.isActive = isActive;
+        if (allowSharedAi !== undefined) data.allowSharedAi = allowSharedAi;
 
         const user = await prisma.user.update({
             where: {
                 id
             },
-            data: {
-                isActive
-            }
+            data
         })
 
         return NextResponse.json(user)

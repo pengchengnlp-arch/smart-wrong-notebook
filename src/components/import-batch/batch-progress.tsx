@@ -90,6 +90,9 @@ export function BatchProgress({ batch, image, pages, busy, onRetryFailed, onRetr
                             {image && entry && entry.item.regions.length > 0 && (
                                 <RegionThumbnail imageUrl={image.url} imageSize={image} regions={entry.item.regions} className="w-20 shrink-0 self-start sm:w-28" />
                             )}
+                            {!image && !pages?.length && entry?.item.image && (
+                                <img src={entry.item.image} alt="" className="h-20 w-20 shrink-0 self-start rounded object-contain bg-muted sm:h-28 sm:w-28" />
+                            )}
                             {thumbPage && entry && (
                                 <RegionThumbnail imageUrl={thumbPage.url} imageSize={thumbPage} regions={entry.item.regions.filter((region) => (region.page ?? thumbPage.page) === thumbPage.page)} className="w-20 shrink-0 self-start sm:w-28" />
                             )}

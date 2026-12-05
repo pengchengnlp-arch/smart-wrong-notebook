@@ -26,6 +26,8 @@ model User {
 
   role     String  @default("user") // "admin" or "user"
   isActive Boolean @default(true) // 用户是否启用
+  /// 管理员单独授权该普通用户共用站内（管理员配置的）AI；与实例级 allowSharedAi 任一开启即可用
+  allowSharedAi Boolean @default(false)
 
   confirmBeforeImport        Boolean   @default(true) // 导入题目前是否进入人工校对页（默认先核对 AI 识别结果）
   questionDuplicateThreshold Float     @default(90) // 百分比，相似度严格大于此值时判重
@@ -62,6 +64,35 @@ model UserAiConfig {
   model     String
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+/// 注册邀请码：管理员生成后发给他人，按可用次数和有效期控制注册
+model InviteCode {
+  id         String    @id @default(cuid())
+  code       String    @unique // 规范化后的大写字母数字，不含分隔符
+  note       String? // 备注（发给谁）
+  maxUses    Int       @default(1)
+  usedCount  Int       @default(0)
+  expiresAt  DateTime? // 为空表示不过期
+  disabled   Boolean   @default(false)
+  createdBy  String? // 创建的管理员用户 ID
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+  uses       InviteCodeUse[]
+}
+
+/// 邀请码使用记录：便于管理员核对谁使用了哪个邀请码；用户删除后记录保留
+model InviteCodeUse {
+  id     String     @id @default(cuid())
+  codeId String
+  code   InviteCode @relation(fields: [codeId], references: [id], onDelete: Cascade)
+  userId String
+  email  String
+  name   String?
+  usedAt DateTime   @default(now())
+
+  @@index([codeId, usedAt])
+  @@index([userId])
 }
 
 /// 全站共享的真题库：共享题库包或本地题库文件的结构化副本，独立于错题本，所有账号共用

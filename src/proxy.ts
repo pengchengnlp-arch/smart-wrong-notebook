@@ -57,11 +57,16 @@ export async function proxy(req: NextRequest) {
             );
         }
 
-        // 管理员仍使用默认密码时，所有页面都先跳到安装向导改密码
+        // 仍使用默认密码时所有页面先跳去改密：管理员进安装向导，普通用户进强制改密页；目标页本身放行
         const isSetupPage = req.nextUrl.pathname.startsWith("/setup");
-        if (token?.mustChangePassword && !isSetupPage) {
-            logger.info({ userId: token.id, path: req.nextUrl.pathname }, 'Redirecting admin with default password to /setup');
-            return NextResponse.redirect(new URL("/setup", req.url));
+        const isChangePasswordPage = req.nextUrl.pathname.startsWith("/change-password");
+        if (token?.mustChangePassword) {
+            const target = token.role === "admin" ? "/setup" : "/change-password";
+            const onTargetPage = target === "/setup" ? isSetupPage : isChangePasswordPage;
+            if (!onTargetPage) {
+                logger.info({ userId: token.id, role: token.role, path: req.nextUrl.pathname }, 'Redirecting user with default password to change password');
+                return NextResponse.redirect(new URL(target, req.url));
+            }
         }
 
         // Admin route protection: only allow users with admin role

@@ -10,7 +10,7 @@ test.describe('Authentication Flow', () => {
         const user = {
             name: `jason-${scenario.id}`,
             email: `auth-${scenario.id}@example.test`,
-            password: '123456',
+            password: 'e2e-user-pass-123',
             stage: 'junior_high',
             year: String(new Date().getFullYear() - 2) // 使用相对年份，避免长期运行后样本失效。
         };
@@ -33,6 +33,9 @@ test.describe('Authentication Flow', () => {
 
         // Enrollment Year
         await page.locator('input[name="enrollmentYear"]').fill(user.year);
+
+        // 必须勾选同意《注册与使用指南》才能提交
+        await page.locator('#agree-guide').click();
 
         // Submit
         await page.locator('button[type="submit"]').click();

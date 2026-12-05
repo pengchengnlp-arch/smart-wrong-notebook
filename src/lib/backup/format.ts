@@ -7,7 +7,8 @@ import { z } from "zod";
  * 因此类型上同时接受 string 与 Date。
  *
  * AI 调用次数（AiUsage）与 token 用量（AiCompletion）属于运行统计，不进入备份；
- * 外部账号（ExternalAccount）含扩展保存的凭据，也不进入备份。
+ * 外部账号（ExternalAccount）含扩展保存的凭据，也不进入备份；
+ * 注册邀请码（InviteCode、InviteCodeUse）属于实例安全配置，同样不进入备份。
  */
 
 /** 当前备份文件版本号 */

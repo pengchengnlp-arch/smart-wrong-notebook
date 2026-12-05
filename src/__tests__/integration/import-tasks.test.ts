@@ -217,12 +217,14 @@ describe('识别导入任务', () => {
         expect(await database.practiceRecord.count({ where: { source: 'duplicate_import' } })).toBe(1);
     });
 
-    it('批量框选强制直接入库，即使开启了人工确认', async () => {
+    it('手工框选上传的题也按「导入前人工确认」待校对，不能强制直接入库', async () => {
+        // 旧版前端曾传 mode=auto 让框选题跳过校对；现在服务端忽略该字段，只看用户偏好
         const { task } = await create({ mode: 'auto', targetSubjectId: 'physics' });
+        expect(task.mode).toBe('review');
         await waitForImportTaskForTest(task.id);
-        expect(await database.importTask.count({ where: { id: task.id } })).toBe(0);
-        const item = await database.errorItem.findFirstOrThrow({ where: { userId: 'user-1' } });
-        expect(item.subjectId).toBe('physics');
+        // 待校对结果保留在任务中，确认前不写错题
+        expect(await database.importTask.findUniqueOrThrow({ where: { id: task.id } })).toMatchObject({ status: 'review', targetSubjectId: 'physics' });
+        expect(await database.errorItem.count()).toBe(0);
     });
 
     it('同一请求编号重复提交返回同一任务，不重复识别', async () => {

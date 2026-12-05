@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import Link from "next/link";
 import { AuthShell } from "@/components/auth-shell";
@@ -11,12 +12,13 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { usePageTitle } from "@/lib/page-title";
 import { useTimeZone } from "@/contexts/TimeZoneContext";
 import { formatDateTime } from "@/lib/date-time";
-import { Eye, EyeOff, Loader2, AlertCircle } from "lucide-react";
+import { Eye, EyeOff, Loader2, AlertCircle, BookOpen } from "lucide-react";
 import { apiClient } from "@/lib/api-client";
 import { RegisterRequest } from "@/types/api";
 import { toast } from "@/lib/feedback";
 import { frontendLogger } from "@/lib/frontend-logger";
 import { getApiErrorMessage } from "@/lib/error-message";
+import { DEFAULT_ADMIN_PASSWORD } from "@/lib/default-admin";
 
 export default function RegisterPage() {
     const { timeZone } = useTimeZone();
@@ -33,13 +35,17 @@ export default function RegisterPage() {
     const [loading, setLoading] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
     const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+    const [agreed, setAgreed] = useState(false);
     const [allowRegistration, setAllowRegistration] = useState<boolean | null>(null);
+    const [requireInviteCode, setRequireInviteCode] = useState(false);
+    const [inviteCode, setInviteCode] = useState("");
 
     const checkRegistrationStatus = useCallback(async () => {
         try {
             const res = await fetch("/api/register/status");
             const data = await res.json();
             setAllowRegistration(data.allowRegistration);
+            setRequireInviteCode(data.requireInviteCode === true);
         } catch (error) {
             frontendLogger.error('[Register]', 'Failed to check registration status', { error });
             setAllowRegistration(false); // 无法确认时按关闭处理，提交时服务端仍会校验
@@ -53,12 +59,33 @@ export default function RegisterPage() {
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        setLoading(true);
         setError("");
+
+        // 必须阅读并同意使用指南；服务端不校验此项，仅作为前端告知
+        if (!agreed) {
+            setError(t.auth?.register?.mustAgree || 'Please read and agree to the user guide first');
+            return;
+        }
+
+        setLoading(true);
+
+        // 默认密码会在登录后被强制修改，注册时直接拒绝
+        if (password === DEFAULT_ADMIN_PASSWORD) {
+            setError(t.auth?.register?.defaultPasswordNotAllowed || 'The default password is not allowed');
+            setLoading(false);
+            return;
+        }
 
         // 验证两次密码是否一致
         if (password !== confirmPassword) {
             setError(t.auth?.register?.passwordMismatch || 'Passwords do not match');
+            setLoading(false);
+            return;
+        }
+
+        // 实例要求邀请码时不能为空；格式和有效期由服务端校验
+        if (requireInviteCode && !inviteCode.trim()) {
+            setError(t.auth?.register?.inviteCodeRequired || 'Please enter an invite code');
             setLoading(false);
             return;
         }
@@ -69,7 +96,8 @@ export default function RegisterPage() {
                 email,
                 password,
                 educationStage,
-                enrollmentYear: parseInt(enrollmentYear)
+                enrollmentYear: parseInt(enrollmentYear),
+                ...(requireInviteCode ? { inviteCode: inviteCode.trim() } : {}),
             });
 
             toast.success(t.auth?.register?.success || 'Registration successful! Please login');
@@ -78,6 +106,12 @@ export default function RegisterPage() {
             let errorMsg = getApiErrorMessage(error);
             if (errorMsg === 'User with this email already exists') {
                 errorMsg = t.auth?.register?.emailExists || errorMsg;
+            } else if (errorMsg === 'DEFAULT_PASSWORD_NOT_ALLOWED') {
+                errorMsg = t.auth?.register?.defaultPasswordNotAllowed || errorMsg;
+            } else if (errorMsg === 'INVITE_CODE_REQUIRED') {
+                errorMsg = t.auth?.register?.inviteCodeRequired || errorMsg;
+            } else if (errorMsg === 'INVALID_INVITE_CODE') {
+                errorMsg = t.auth?.register?.inviteCodeInvalid || errorMsg;
             } else if (errorMsg === 'Too many requests') {
                 errorMsg = t.auth?.register?.tooManyAttempts || errorMsg;
             } else {
@@ -166,6 +200,28 @@ export default function RegisterPage() {
                                 required
                             />
                         </div>
+                        {requireInviteCode && (
+                            <div className="space-y-2">
+                                <label htmlFor="inviteCode" className="text-sm font-medium">
+                                    {t.auth?.register?.inviteCode || 'Invite code'}
+                                </label>
+                                <Input
+                                    id="inviteCode"
+                                    name="inviteCode"
+                                    value={inviteCode}
+                                    onChange={(e) => setInviteCode(e.target.value)}
+                                    placeholder={t.auth?.register?.inviteCodePlaceholder}
+                                    autoComplete="off"
+                                    autoCapitalize="characters"
+                                    spellCheck={false}
+                                    required
+                                    className="font-mono"
+                                />
+                                <p className="text-xs text-muted-foreground">
+                                    {t.auth?.register?.inviteCodeHint}
+                                </p>
+                            </div>
+                        )}
                         <div className="space-y-2">
                             <label htmlFor="password" className="text-sm font-medium">
                                 {t.auth?.password || 'Password'}
@@ -262,6 +318,28 @@ export default function RegisterPage() {
                                 min={1990}
                                 max={Number(formatDateTime(new Date(), 'yyyy', timeZone))}
                             />
+                        </div>
+                        <div className="flex items-start gap-2 rounded-lg border p-3">
+                            <Checkbox
+                                id="agree-guide"
+                                checked={agreed}
+                                onCheckedChange={(value) => setAgreed(value === true)}
+                                className="mt-0.5"
+                            />
+                            <div className="space-y-1 text-sm">
+                                <label htmlFor="agree-guide" className="block cursor-pointer leading-relaxed text-muted-foreground">
+                                    {t.auth?.register?.agreeLabel}
+                                </label>
+                                <a
+                                    href="/register-guide.html"
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex items-center gap-1 text-primary hover:underline"
+                                >
+                                    <BookOpen className="h-3.5 w-3.5" />
+                                    {t.auth?.register?.viewGuide}
+                                </a>
+                            </div>
                         </div>
                         {error && (
                             <div className="rounded-lg bg-destructive/10 px-3 py-2 text-center text-sm text-destructive">{error}</div>

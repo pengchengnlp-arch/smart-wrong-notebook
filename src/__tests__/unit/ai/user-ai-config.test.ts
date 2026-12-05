@@ -8,16 +8,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
     userFindUnique: vi.fn(),
-    userAiConfigFindUnique: vi.fn(),
     dailyLimit: vi.fn(),
     config: { allowSharedAi: false } as { allowSharedAi?: boolean },
 }));
 
 vi.mock('@/lib/prisma', () => ({
-    prisma: {
-        user: { findUnique: mocks.userFindUnique },
-        userAiConfig: { findUnique: mocks.userAiConfigFindUnique },
-    },
+    prisma: { user: { findUnique: mocks.userFindUnique } },
 }));
 vi.mock('@/lib/config', () => ({ getAppConfig: () => mocks.config }));
 vi.mock('@/lib/ai/daily-limit', () => ({ checkDailyLimit: mocks.dailyLimit }));
@@ -33,30 +29,43 @@ beforeEach(() => {
 describe('authorizeUserAi', () => {
     it('管理员跳过配置检查，只判断每日限额', async () => {
         expect(await authorizeUserAi({ userId: 'admin', kind: 'grade', role: 'admin' })).toBeNull();
-        expect(mocks.userAiConfigFindUnique).not.toHaveBeenCalled();
+        expect(mocks.userFindUnique).not.toHaveBeenCalled();
         expect(mocks.dailyLimit).toHaveBeenCalledWith({ userId: 'admin', kind: 'grade', role: 'admin' });
     });
 
-    it('普通用户未配置且不允许共用时拒绝，且不检查每日限额', async () => {
-        mocks.userAiConfigFindUnique.mockResolvedValue(null);
+    it('普通用户未配置且未获单独授权时拒绝，且不检查每日限额', async () => {
+        mocks.userFindUnique.mockResolvedValue({ allowSharedAi: false, aiConfig: null });
 
         expect(await authorizeUserAi({ userId: 'u1', kind: 'grade', role: 'user' })).toEqual({ code: 'AI_CONFIG_REQUIRED' });
         expect(mocks.dailyLimit).not.toHaveBeenCalled();
     });
 
-    it('普通用户已配置或允许共用时继续检查每日限额', async () => {
-        mocks.userAiConfigFindUnique.mockResolvedValue({ baseUrl: 'https://api.example.com/v1', apiKey: 'k', model: 'm' });
+    it('普通用户已配置自己的 AI 时继续检查每日限额', async () => {
+        mocks.userFindUnique.mockResolvedValue({
+            allowSharedAi: false,
+            aiConfig: { baseUrl: 'https://api.example.com/v1', apiKey: 'k', model: 'm' },
+        });
         expect(await authorizeUserAi({ userId: 'u1', kind: 'grade', role: 'user' })).toBeNull();
         expect(mocks.dailyLimit).toHaveBeenCalled();
+    });
 
-        mocks.userAiConfigFindUnique.mockResolvedValue(null);
-        mocks.config.allowSharedAi = true;
+    it('管理员单独授权共用站内 AI 时放行', async () => {
+        mocks.userFindUnique.mockResolvedValue({ allowSharedAi: true, aiConfig: null });
+
         expect(await authorizeUserAi({ userId: 'u1', kind: 'grade', role: 'user' })).toBeNull();
-        expect(mocks.dailyLimit).toHaveBeenCalledTimes(2);
+        expect(mocks.dailyLimit).toHaveBeenCalled();
+    });
+
+    it('实例已允许共用时无需查询用户配置', async () => {
+        mocks.config.allowSharedAi = true;
+
+        expect(await authorizeUserAi({ userId: 'u1', kind: 'grade', role: 'user' })).toBeNull();
+        expect(mocks.userFindUnique).not.toHaveBeenCalled();
+        expect(mocks.dailyLimit).toHaveBeenCalled();
     });
 
     it('查询出错时放行并继续限额检查', async () => {
-        mocks.userAiConfigFindUnique.mockRejectedValue(new Error('db down'));
+        mocks.userFindUnique.mockRejectedValue(new Error('db down'));
 
         expect(await authorizeUserAi({ userId: 'u1', kind: 'grade', role: 'user' })).toBeNull();
         expect(mocks.dailyLimit).toHaveBeenCalled();
@@ -65,17 +74,24 @@ describe('authorizeUserAi', () => {
 
 describe('resolveUserAiConfig', () => {
     it('管理员与允许共用的普通用户返回 null（站内配置）', async () => {
-        mocks.userFindUnique.mockResolvedValue({ role: 'admin', aiConfig: null });
+        mocks.userFindUnique.mockResolvedValue({ role: 'admin', allowSharedAi: false, aiConfig: null });
         await expect(resolveUserAiConfig({ userId: 'admin', kind: 'grade' })).resolves.toBeNull();
 
-        mocks.userFindUnique.mockResolvedValue({ role: 'user', aiConfig: null });
+        mocks.userFindUnique.mockResolvedValue({ role: 'user', allowSharedAi: false, aiConfig: null });
         mocks.config.allowSharedAi = true;
         await expect(resolveUserAiConfig({ userId: 'u1', kind: 'grade' })).resolves.toBeNull();
     });
 
-    it('普通用户优先使用自己的配置', async () => {
+    it('管理员单独授权共用站内 AI 的普通用户返回 null', async () => {
+        mocks.userFindUnique.mockResolvedValue({ role: 'user', allowSharedAi: true, aiConfig: null });
+
+        await expect(resolveUserAiConfig({ userId: 'u1', kind: 'grade' })).resolves.toBeNull();
+    });
+
+    it('普通用户优先使用自己的配置（即使已获共用授权）', async () => {
         mocks.userFindUnique.mockResolvedValue({
             role: 'user',
+            allowSharedAi: true,
             aiConfig: { baseUrl: 'https://api.example.com/v1', apiKey: 'user-key', model: 'user-model' },
         });
 
@@ -85,7 +101,7 @@ describe('resolveUserAiConfig', () => {
     });
 
     it('未配置且不允许共用时返回 unconfigured，用户不存在时同样处理', async () => {
-        mocks.userFindUnique.mockResolvedValue({ role: 'user', aiConfig: null });
+        mocks.userFindUnique.mockResolvedValue({ role: 'user', allowSharedAi: false, aiConfig: null });
         await expect(resolveUserAiConfig({ userId: 'u1', kind: 'grade' })).resolves.toBe('unconfigured');
 
         mocks.userFindUnique.mockResolvedValue(null);

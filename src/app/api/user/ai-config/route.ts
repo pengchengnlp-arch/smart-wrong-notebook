@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { isSharedAiAllowed } from "@/lib/ai/user-ai-config";
+import { canUseSharedAi } from "@/lib/ai/user-ai-config";
 import { MASKED_API_KEY } from "@/lib/ai/user-ai-settings";
 import type { UserAiConfigStatus } from "@/lib/ai/user-ai-settings";
 import { withUser } from "@/lib/api-handler";
@@ -11,21 +11,26 @@ import { userAiConfigBodySchema } from "@/lib/schemas/ai";
 
 const logger = createLogger('api:user:ai-config');
 
-/** 返回当前配置（API Key 只返回掩码）与实例的共用开关 */
-function status(configured: boolean, baseUrl: string, model: string): UserAiConfigStatus {
+/** 返回当前配置（API Key 只返回掩码）与该用户实际能否共用站内 AI */
+function status(
+    configured: boolean,
+    baseUrl: string,
+    model: string,
+    userAllowSharedAi: boolean,
+): UserAiConfigStatus {
     return {
         configured,
         baseUrl,
         model,
         apiKey: configured ? MASKED_API_KEY : '',
-        allowSharedAi: isSharedAiAllowed(),
+        allowSharedAi: canUseSharedAi(userAllowSharedAi),
     };
 }
 
 /** GET /api/user/ai-config：当前用户自备的 AI 配置 */
 export const GET = withUser(async (_req: Request, { user }: AuthenticatedContext) => {
     const config = await prisma.userAiConfig.findUnique({ where: { userId: user.id } });
-    return NextResponse.json(status(Boolean(config), config?.baseUrl ?? '', config?.model ?? ''));
+    return NextResponse.json(status(Boolean(config), config?.baseUrl ?? '', config?.model ?? '', user.allowSharedAi));
 });
 
 /**
@@ -53,12 +58,12 @@ export const PUT = withUser(async (req: Request, { user }: AuthenticatedContext)
         update: { baseUrl, apiKey, model },
     });
     logger.info({ userId: user.id, baseUrl, model }, 'User AI config saved');
-    return NextResponse.json(status(true, saved.baseUrl, saved.model));
+    return NextResponse.json(status(true, saved.baseUrl, saved.model, user.allowSharedAi));
 });
 
-/** DELETE /api/user/ai-config：清除自己的配置，之后是否可用取决于实例的共用开关 */
+/** DELETE /api/user/ai-config：清除自己的配置，之后是否可用取决于实例开关或管理员单独授权 */
 export const DELETE = withUser(async (_req: Request, { user }: AuthenticatedContext) => {
     await prisma.userAiConfig.deleteMany({ where: { userId: user.id } });
     logger.info({ userId: user.id }, 'User AI config removed');
-    return NextResponse.json(status(false, '', ''));
+    return NextResponse.json(status(false, '', '', user.allowSharedAi));
 });

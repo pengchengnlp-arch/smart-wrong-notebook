@@ -138,6 +138,26 @@ describe('普通用户自备 AI', () => {
         mocks.config = { aiDailyLimit: 0, allowSharedAi: true };
         await expect(resolveUserAiConfig({ userId: bob.id, kind: 'grade' })).resolves.toBeNull();
     });
+
+    it('实例关闭共用但管理员单独授权时，该用户可用站内 AI；未授权用户仍被拒绝', async () => {
+        mocks.config = { aiDailyLimit: 0, allowSharedAi: false };
+        await database.user.update({ where: { id: alice.id }, data: { allowSharedAi: true } });
+
+        expect(await consumeAiQuota({ id: alice.id, role: 'user' }, 'grade')).toBeNull();
+        await expect(resolveUserAiConfig({ userId: alice.id, kind: 'grade' })).resolves.toBeNull();
+
+        const denied = await consumeAiQuota({ id: bob.id, role: 'user' }, 'grade');
+        expect(denied?.status).toBe(403);
+        expect(await denied?.json()).toMatchObject({ code: 'AI_CONFIG_REQUIRED' });
+
+        // 被授权后填写自己的配置时仍优先使用自己的
+        await database.userAiConfig.create({
+            data: { userId: alice.id, baseUrl: 'https://api.example.com/v1', apiKey: 'user-key', model: 'user-model' },
+        });
+        await expect(resolveUserAiConfig({ userId: alice.id, kind: 'grade' })).resolves.toMatchObject({
+            provider: 'user', apiKey: 'user-key',
+        });
+    });
 });
 
 describe('删除用户后通知 AI 账户实现', () => {

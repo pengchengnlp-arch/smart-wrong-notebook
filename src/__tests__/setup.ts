@@ -45,7 +45,6 @@ vi.mock('@/lib/ai/user-ai-config', () => ({
     },
     resolveUserAiConfig: async () => null,
     isSharedAiAllowed: () => true,
-    getUserAiConfig: async () => null,
     USER_AI_PROVIDER: 'user',
 }));
 
@@ -62,6 +61,16 @@ afterEach(() => {
 // jsdom 未实现 scrollIntoView，Radix Select 打开下拉时调用
 if (typeof Element !== 'undefined' && !Element.prototype.scrollIntoView) {
     Element.prototype.scrollIntoView = () => {};
+}
+
+// jsdom 未实现 ResizeObserver，Radix Checkbox 等组件挂载时用 vi.stubGlobal 会影响 restoreAllMocks，这里直接补全局实现
+if (typeof globalThis.ResizeObserver === 'undefined') {
+    class ResizeObserverStub {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+    }
+    Object.defineProperty(globalThis, 'ResizeObserver', { value: ResizeObserverStub, writable: true });
 }
 
 // 告知 React 当前处于测试环境：开启后 act() 内部报错、外部更新只告警一次，

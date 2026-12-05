@@ -16,7 +16,7 @@ After signing in, open "Settings → General" to adjust your own preferences:
 
 The interface theme is not in Settings; switch it with the theme button in the top navigation bar: Auto (follow system, the default), Light or Dark. It is also saved per user and carries over when you sign in on another device.
 
-Personal preferences are saved per user. The instance-wide AI service configuration and the app time zone are global settings that require admin rights; regular users can fill in their own AI service (endpoint, API key and model) under **Settings → My AI**. Without their own configuration and without shared access, AI features are unavailable; see [AI configuration](AI-Configuration-en).
+Personal preferences are saved per user. The instance-wide AI service configuration and the app time zone are global settings that require admin rights; regular users can fill in their own AI service (endpoint, API key and model) under **Settings → My AI**. Without their own configuration and without shared access, AI features are unavailable. Administrators can grant shared instance AI to one regular user with the robot icon in the actions column under **Settings → User Management**; see [AI configuration](AI-Configuration-en).
 
 ## Grade recognition for new questions
 
@@ -70,13 +70,15 @@ AI features send the question text, images, answers, reference answers and expla
 | Regular user | Manage their own questions, practice, exam papers and preferences; fill in their own AI configuration; import and export their own data, and merge another account's backup into the current account; use shared banks to pick questions and add them to their own notebook |
 | Admin | Global AI and prompt settings, time zone, registration switch, user management and site-wide data import/export; import, rename and delete shared banks and their questions |
 
-Admins open the dashboard from "Settings → User Management" to see usage statistics and enable, disable or delete users. Confirm the target and [back up your data](Backup-and-Restore-en) before deleting.
+Admins open the dashboard from "Settings → User Management" to see usage statistics and enable, disable or delete users. If a regular user forgets their password, use the key button in the actions column to reset it to 123456; **the user must change it right after the next sign-in** before using any other page. The robot icon in the actions column enables or disables shared instance AI for that user, so they can use AI even without their own configuration. Confirm the target and [back up your data](Backup-and-Restore-en) before deleting.
 
 On a user's detail page, **View this user's data** opens that user's notebooks, question details, practice, answers and printing. A banner shows the current identity; during this mode every write, answer record and AI usage is recorded under that account. **Exit view** returns to the administrator's own view. The mode only applies to an administrator session, so a regular user with the same cookie does not switch identity.
 
 Regular users can delete their own account under "Settings → Danger → Delete Account" by entering their current password. The account and all of its data (questions, notebooks, tags, practice records, exam papers, etc.) are permanently deleted and the user is signed out; this cannot be undone, so export anything you want to keep first. Question banks are shared site-wide and are not deleted with the account. Admin accounts cannot delete themselves, so the instance never loses its administrator; to clear data, use System Initialization on the same page.
 
-New sign-ups are off by default, so strangers cannot register when the service is reachable from the internet. The registration page tells visitors that this instance provides the app only, not AI capacity, and that they need to fill in their own AI service under **Settings → My AI** after registering. To create accounts for family members, an admin turns on "Allow New Registrations" under "Settings → User Management" and turns it off again once the accounts exist. The environment variable `ALLOW_REGISTRATION=true` changes the default; a switch saved on the web page takes precedence. Instances that saved settings on the web page before upgrading keep their existing switch. While sign-ups are off, the sign-in page hides "Register now" and asks visitors to contact the administrator.
+New sign-ups are off by default, so strangers cannot register when the service is reachable from the internet. The registration page tells visitors that this instance provides the app only, not AI capacity, and that they need to fill in their own AI service under **Settings → My AI** after registering; registrants must also tick the Registration & User Guide agreement (served at `/register-guide.html` on the instance; administrators can adapt its contents). Both the sign-in and registration pages link to that guide. To create accounts for family members, an admin turns on "Allow New Registrations" under "Settings → User Management" and turns it off again once the accounts exist. The environment variable `ALLOW_REGISTRATION=true` changes the default; a switch saved on the web page takes precedence. Instances that saved settings on the web page before upgrading keep their existing switch. While sign-ups are off, the sign-in page hides "Register now" and asks visitors to contact the administrator.
+
+To limit who can register, turn on "Require an invite code to register" under "Settings → User Management" and click "Generate invite code". You can add a note (who it is for), a usage limit (1–100) and an expiry (1, 7, 30 or 90 days, or never). Send the code to the person, who enters it on the registration page. Codes are case-insensitive and ignore spaces and hyphens; disabled, expired or used-up codes cannot register. The list shows usage counts and recent user emails, and lets you copy, disable or delete a code; deleting a code does not affect accounts that already registered. Invite codes are instance security configuration and are not included in personal or full data backups, so recreate them after migrating an instance (existing accounts are unaffected).
 
 ### Daily AI limit
 
@@ -107,6 +109,17 @@ The task entry at the bottom right of the page shows the status of long operatio
 The percentage on the entry screen is an estimate by stage (compress, upload, analyze, process, save), not the AI's real progress; the elapsed time shows how long you have been waiting.
 
 The task list lives in the server process's memory. Navigating away usually does not stop processing that has already started on the server, but a restart clears the list and running tasks are not resumed from it. Completed business data is whatever was saved to the database.
+
+## Changing your password
+
+Every account (regular users and administrators) can change its own password under **Settings → Account**:
+
+- Click "Change password", enter the current password, the new password and the confirmation. Five wrong current passwords pause password changes for 15 minutes.
+- The new password must be at least 6 characters, must not be the default password 123456 and must differ from the current one.
+- The current session stays valid after the change; other signed-in devices are not signed out automatically, so sign out manually where needed.
+- An admin still using the default password is taken to the setup wizard first. A regular user whose password was reset by an admin is taken to the forced password-change page and cannot use other pages until the change succeeds.
+
+There is no self-service password recovery: regular users ask an administrator to reset the password to 123456 under "Settings → User Management"; administrators can reset passwords on the server with `scripts/reset-password.js`.
 
 ## Check the running version
 

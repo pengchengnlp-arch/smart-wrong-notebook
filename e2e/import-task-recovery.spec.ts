@@ -117,7 +117,7 @@ for (const profile of viewports) {
     });
 }
 
-test('[E2E-T04] 框选 5 题先全部落库，模型排队时关闭页面后仍全部完成且不超过服务端并发上限', async ({ page, scenario }, testInfo) => {
+test('[E2E-T04] 框选 5 题先全部上传为待校对，模型排队时关闭页面后仍全部完成且不超过服务端并发上限', async ({ page, scenario }, testInfo) => {
     await scenario.db.user.update({ where: { id: scenario.user.id }, data: { confirmBeforeImport: true } });
     await scenario.control({ hold: true });
     await scenario.login(page);
@@ -135,9 +135,10 @@ test('[E2E-T04] 框选 5 题先全部落库，模型排队时关闭页面后仍�
         await page.mouse.up();
     }
     await page.getByRole('button', { name: '导入 5 道题' }).click();
-    // 模型被挂起时 5 题已全部上传为服务端任务
+    // 手工框选创建为一个批次：模型被挂起时 5 题已全部上传为服务端任务，按「导入前人工确认」待校对
+    await expect(page).toHaveURL(/\/import-batches\/[a-f0-9]+$/);
     await expect.poll(() => scenario.db.importTask.count({ where: { userId: scenario.user.id } })).toBe(5);
-    await expect(page.getByTestId('batch-upload-progress')).toContainText('可以离开此页面');
+    await expect(page.getByTestId('batch-progress')).toHaveAttribute('data-phase', 'processing');
     await testInfo.attach('batch-uploaded', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
     const limit = (await scenario.model()).calls.length;
     expect(limit).toBeLessThanOrEqual(2);
@@ -148,10 +149,12 @@ test('[E2E-T04] 框选 5 题先全部落库，模型排队时关闭页面后仍�
     await scenario.control({ hold: false });
     await expect.poll(async () => {
         maxInflight = Math.max(maxInflight, (await scenario.model()).inflight);
-        return scenario.db.importTask.count({ where: { userId: scenario.user.id, status: 'saved' } });
+        return scenario.db.importTask.count({ where: { userId: scenario.user.id, status: 'review' } });
     }, { timeout: 30000 }).toBe(5);
     expect(maxInflight).toBeLessThanOrEqual(2);
     expect((await scenario.model()).calls.filter((call) => call.operation === 'analysis')).toHaveLength(5);
     const tasks = await scenario.db.importTask.findMany({ where: { userId: scenario.user.id } });
-    expect(tasks.every((task) => task.mode === 'auto' && task.targetSubjectId === scenario.book.id)).toBe(true);
+    // 关闭页面后后台完成识别，结果保留为待校对，确认前不写错题
+    expect(tasks.every((task) => task.mode === 'review' && task.targetSubjectId === scenario.book.id)).toBe(true);
+    expect(await scenario.db.errorItem.count({ where: { userId: scenario.user.id } })).toBe(0);
 });

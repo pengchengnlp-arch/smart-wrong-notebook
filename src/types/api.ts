@@ -282,7 +282,6 @@ export interface UpdateUserProfileRequest {
     email?: string;
     educationStage?: string;
     enrollmentYear?: number;
-    password?: string;
 }
 
 export interface OpenAIInstance {
@@ -299,6 +298,8 @@ type VendorConfigs = { [K in VendorProviderId]?: VendorConfig };
 export interface AppConfig extends VendorConfigs {
     aiProvider: AiProviderId;
     allowRegistration?: boolean;
+    /** 注册时是否必须填写邀请码；默认关闭，管理员可在用户管理中开启 */
+    requireInviteCode?: boolean;
     /** 普通用户每天可发起的 AI 调用次数，0 表示不限制；管理员不受限制 */
     aiDailyLimit?: number;
     /** 允许普通用户使用站内（管理员配置的）AI；默认关闭，普通用户需在「我的 AI」中填写自己的配置 */
@@ -446,6 +447,30 @@ export interface AdminUser extends UserProfile {
     aiTokensToday: { input: number; output: number };
     /** 是否已填写自己的 AI 配置（管理员始终使用站内配置，不受此字段影响） */
     aiConfigured: boolean;
+    /** 管理员是否单独授权该用户共用站内 AI（实例级开关开启时对所有普通用户生效） */
+    allowSharedAi: boolean;
+}
+
+/** 邀请码的一次使用记录（用户删除后仍保留） */
+export interface InviteCodeUseRecord {
+    email: string;
+    name: string | null;
+    usedAt: string;
+}
+
+/** GET /api/admin/invite-codes 返回的邀请码 */
+export interface InviteCodeRecord {
+    id: string;
+    code: string;
+    note: string | null;
+    maxUses: number;
+    usedCount: number;
+    expiresAt: string | null;
+    disabled: boolean;
+    createdAt: string;
+    lastUsedAt: string | null;
+    /** 最近 5 条使用记录 */
+    uses: InviteCodeUseRecord[];
 }
 
 export interface AdminDashboardData {
@@ -517,6 +542,8 @@ export interface RegisterRequest {
     password: string;
     educationStage: string;
     enrollmentYear: number;
+    /** 实例开启邀请码注册时必填 */
+    inviteCode?: string;
 }
 
 // ============ 举一反三记录与掌握概率 ============

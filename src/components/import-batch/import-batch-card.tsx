@@ -27,6 +27,7 @@ const PHASE_ICON = {
 export function ImportBatchCard({ batch }: ImportBatchCardProps) {
     const { t } = useLanguage();
     const { timeZone } = useTimeZone();
+    const sourceLabel = batch.source === "image" && batch.splitter === "local" ? t.importBatch.source.manual : t.importBatch.source[batch.source];
     const Icon = PHASE_ICON[batch.phase];
     const active = batch.phase === "splitting" || batch.phase === "processing";
     const count = batch.status === "started" ? batch.counts.total : batch.itemCount;
@@ -47,7 +48,7 @@ export function ImportBatchCard({ batch }: ImportBatchCardProps) {
                     <div className="flex flex-wrap items-center gap-2">
                         <Layers className="h-4 w-4 text-muted-foreground" />
                         <span className="font-medium">{count > 0 ? t.importBatch.batchOf.replace("{count}", String(count)) : t.importBatch.title}</span>
-                        <span className="text-xs text-muted-foreground">{t.importBatch.source[batch.source]} · {t.importBatch.phase[batch.phase]}</span>
+                        <span className="text-xs text-muted-foreground">{sourceLabel} · {t.importBatch.phase[batch.phase]}</span>
                         {batch.unread && <Badge>{t.importTasks.unread}</Badge>}
                     </div>
                     {batch.excerpt && <p className="line-clamp-2 break-words text-muted-foreground">{batch.excerpt}</p>}

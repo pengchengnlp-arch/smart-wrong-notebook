@@ -141,6 +141,11 @@ export function DraftItemCard({ item, index, total, source, expanded, onToggleEx
                 </Button>
             </div>
 
+            {!expanded && source === "image" && item.image && (
+                <button type="button" className="mt-2 block w-full max-w-md pl-8" onClick={onToggleExpand} aria-label={t.importBatch.edit}>
+                    <img src={item.image} alt={t.importBatch.questionImage} className="max-h-48 w-auto rounded-lg border object-contain" />
+                </button>
+            )}
             {image && item.regions.length > 0 && (
                 <button type="button" className="mt-2 block w-full max-w-md pl-8" onClick={onAdjustRegion} aria-label={t.importBatch.adjustRegion}>
                     <RegionThumbnail imageUrl={image.url} imageSize={image} regions={item.regions} className="max-h-48" />
@@ -211,7 +216,14 @@ export function DraftItemCard({ item, index, total, source, expanded, onToggleEx
                     ) : (
                         <>
                             {item.text && <p className="whitespace-pre-line break-words text-sm text-muted-foreground">{item.text}</p>}
-                            <p className="text-xs text-muted-foreground">{t.importBatch.imageTextHint}</p>
+                            {item.image && (
+                                <ItemImageThumbnail
+                                    image={item.image}
+                                    alt={t.importBatch.questionImage}
+                                    onRemove={() => onEdit((draft) => updateItem(draft, item.key, { image: null }), `image-${item.key}`)}
+                                />
+                            )}
+                            {(image || pages?.length) && <p className="text-xs text-muted-foreground">{t.importBatch.imageTextHint}</p>}
                             {pages?.length && item.text.trim() && <DraftItemFields item={item} onEdit={(change) => onEdit(change)} />}
                         </>
                     )}
@@ -230,9 +242,11 @@ export function DraftItemCard({ item, index, total, source, expanded, onToggleEx
                             </>
                         ) : (
                             <>
-                                <Button type="button" size="sm" variant="outline" onClick={onAdjustRegion}>
-                                    <Crop className="mr-1 h-4 w-4" />{item.regions.length ? t.importBatch.adjustRegion : t.importBatch.locate}
-                                </Button>
+                                {onAdjustRegion && (
+                                    <Button type="button" size="sm" variant="outline" onClick={onAdjustRegion}>
+                                        <Crop className="mr-1 h-4 w-4" />{item.regions.length ? t.importBatch.adjustRegion : t.importBatch.locate}
+                                    </Button>
+                                )}
                                 <Button type="button" size="sm" variant="outline" onClick={() => onEdit((draft) => duplicateItem(draft, item.key))}>
                                     <Copy className="mr-1 h-4 w-4" />{t.importBatch.duplicate}
                                 </Button>

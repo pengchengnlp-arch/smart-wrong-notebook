@@ -5,12 +5,11 @@ import { prisma } from "@/lib/prisma";
 import { withUser } from "@/lib/api-handler";
 import type { AuthenticatedContext } from "@/lib/api-handler";
 import { z } from "zod";
-import { compare, hash } from "bcryptjs";
+import { compare } from "bcryptjs";
 import type { Prisma } from "@prisma/client";
 import { unauthorized, notFound, badRequest, forbidden, validationError, internalError } from "@/lib/api-errors";
 import { notifyAiAccountUsersDeleted } from "@/lib/ai/account-provider";
 import { createLogger } from "@/lib/logger";
-import { isDefaultAdminPassword } from "@/lib/default-admin";
 import { DAILY_REVIEW_BUDGET_MAX, DAILY_REVIEW_BUDGET_MIN, MASTERY_THRESHOLD } from "@/lib/mastery-status";
 import { THEME_PREFERENCES } from "@/lib/theme";
 import { GRADE_RECOGNITION_MODES } from "@/lib/question/question-grade";
@@ -21,7 +20,6 @@ const logger = createLogger('api:user');
 const userUpdateSchema = z.object({
     name: z.string().optional(),
     email: z.string().optional(),
-    password: z.string().optional(),
     educationStage: z.preprocess((val) => (val === '' ? undefined : val), z.enum(["primary", "junior_high", "senior_high", "university"]).optional()),
     enrollmentYear: z.number().optional().nullable(),
     gradeRecognitionMode: z.enum(GRADE_RECOGNITION_MODES).optional(),
@@ -84,7 +82,7 @@ export async function GET() {
 async function handlePatch(req: Request, { session }: AuthenticatedContext) {
     try {
         const body = await req.json();
-        const { name, email, password, educationStage, enrollmentYear, gradeRecognitionMode, fixedGradeSemester, confirmBeforeImport, enableGeogebra, enableSvgAnimation, themePreference, questionDuplicateThreshold, masteryThreshold, dailyReviewBudget } = userUpdateSchema.parse(body);
+        const { name, email, educationStage, enrollmentYear, gradeRecognitionMode, fixedGradeSemester, confirmBeforeImport, enableGeogebra, enableSvgAnimation, themePreference, questionDuplicateThreshold, masteryThreshold, dailyReviewBudget } = userUpdateSchema.parse(body);
 
         const updateData: Prisma.UserUpdateInput = {};
         if (gradeRecognitionMode !== undefined) updateData.gradeRecognitionMode = gradeRecognitionMode;
@@ -129,16 +127,6 @@ async function handlePatch(req: Request, { session }: AuthenticatedContext) {
             updateData.email = email.trim();
         }
 
-        // 验证密码长度（如果提供了密码）
-        if (password && password.length > 0) {
-            if (password.length < 6) {
-                return badRequest("Password must be at least 6 characters");
-            }
-            if (isDefaultAdminPassword(session.user.role, password)) {
-                return badRequest("New password must not be the default password");
-            }
-            updateData.password = await hash(password, 10);
-        }
 
         const sessionEmail = session.user.email!;
         const updatedUser = await prisma.$transaction(async (tx) => {
