@@ -147,15 +147,17 @@ test('薄弱知识点可切换按小问口径，只统计该问作答证据', as
         const item = await itemRes.json();
         itemId = item.id;
 
-        // 连续两次证据使第 1 问超过固定 85% 阈值，第 2 问始终做错。
-        const previous = await page.request.post('/api/practice/record', {
-            data: {
-                errorItemId: item.id, difficulty: 'medium', source: 'manual',
-                takenAt: new Date(Date.now() - 4 * 24 * 60 * 60 * 1000).toISOString(),
-                subResults: [{ index: 1, result: 'correct' }, { index: 2, result: 'wrong', mistakeAnalysis: '思路错误' }],
-            },
-        });
-        expect(previous.ok()).toBeTruthy();
+        // 小问概率包含先验，准备五次证据使第 1 问达到固定 85% 阈值，第 2 问始终做错。
+        for (const daysAgo of [16, 12, 8, 4]) {
+            const previous = await page.request.post('/api/practice/record', {
+                data: {
+                    errorItemId: item.id, difficulty: 'medium', source: 'manual',
+                    takenAt: new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000).toISOString(),
+                    subResults: [{ index: 1, result: 'correct' }, { index: 2, result: 'wrong', mistakeAnalysis: '思路错误' }],
+                },
+            });
+            expect(previous.ok()).toBeTruthy();
+        }
         const recordRes = await page.request.post('/api/practice/record', {
             data: {
                 errorItemId: item.id,
