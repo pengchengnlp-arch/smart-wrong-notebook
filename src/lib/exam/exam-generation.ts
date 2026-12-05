@@ -86,7 +86,8 @@ async function generateQuestion(userId: string, questionId: string, difficulty: 
             language,
             difficulty,
             gradeSemester,
-            sourceFigureSvg
+            sourceFigureSvg,
+            { ignoreCustomTemplate: true }
         );
         await prisma.examQuestion.update({
             where: { id: questionId },

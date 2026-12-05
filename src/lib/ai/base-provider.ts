@@ -221,10 +221,11 @@ export abstract class BaseAIProvider implements AIService {
         }
     }
 
-    async generateSimilarQuestion(originalQuestion: string, knowledgePoints: string[], language: 'zh' | 'en' = 'zh', difficulty: DifficultyLevel = 'medium', gradeSemester?: string | null, originalFigureSvg?: string | null): Promise<ParsedQuestion> {
+    async generateSimilarQuestion(originalQuestion: string, knowledgePoints: string[], language: 'zh' | 'en' = 'zh', difficulty: DifficultyLevel = 'medium', gradeSemester?: string | null, originalFigureSvg?: string | null, options: { ignoreCustomTemplate?: boolean } = {}): Promise<ParsedQuestion> {
         const config = getAppConfig();
         const systemPrompt = generateSimilarQuestionRequest(language, originalQuestion, knowledgePoints, difficulty, {
-            customTemplate: config.prompts?.similar,
+            // 试卷批量生成与单题换题不沿用单题练习的自定义模板：模板可能要求题库候选，而试卷流程只提供原题
+            customTemplate: options.ignoreCustomTemplate ? undefined : config.prompts?.similar,
             originalFigureSvg,
         }, gradeSemester);
         const userPrompt = systemPrompt.user;

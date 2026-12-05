@@ -65,12 +65,25 @@ function isRefusalText(questionText: string): boolean {
     return REFUSAL_PATTERNS.some((pattern) => pattern.test(text));
 }
 
-/** 只清理生成题目的排版标记，原题识别保持原文。 */
-export function normalizeGeneratedQuestion(question: ParsedQuestion): ParsedQuestion {
-    const questionText = question.questionText
+/** 去掉生成题目的分值、题号等排版标记，便于识别拒绝说明 */
+function cleanGeneratedQuestionText(questionText: string): string {
+    return questionText
         .replace(/[（(【\[]\s*(?:(?:本题|共|满分)\s*)?\d+(?:\.\d+)?\s*(?:分|points?|marks?|pts?\.?)\s*[）)】\]]/giu, '')
         .replace(/^\s*(?:#{1,6}\s*)?(?:第\s*\d+\s*题\s*[:：.、]?|(?:Question|Problem)\s*\d+\s*[:：.、]?|\d+\s*(?:[、．]|\.(?!\d)))\s*/iu, '')
         .trim();
+}
+
+/**
+ * 题干是否其实是模型拒绝出题的说明文字。
+ * 除生成时直接拒绝保存外，也用于识别历史数据中已保存成 ready 的拒绝说明（打开试卷时改回失败）。
+ */
+export function isGeneratedQuestionRefusal(questionText: string): boolean {
+    return isRefusalText(cleanGeneratedQuestionText(questionText));
+}
+
+/** 只清理生成题目的排版标记，原题识别保持原文。 */
+export function normalizeGeneratedQuestion(question: ParsedQuestion): ParsedQuestion {
+    const questionText = cleanGeneratedQuestionText(question.questionText);
 
     // 不能靠删除选项把选择题变成填空题；不合规输出交给现有的生成失败/重试流程处理。
     const hasOptionLine = /^\s*(?:[-*]\s*)?(?:[A-DＡ-Ｄ][.．、:：)）]|[（(][A-DＡ-Ｄ][）)])\s*\S/imu.test(questionText);

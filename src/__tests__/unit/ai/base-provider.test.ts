@@ -10,7 +10,7 @@ vi.mock('@/lib/logger', () => ({
     createLogger: vi.fn(() => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), box: vi.fn(), divider: vi.fn() })),
 }));
 
-const appConfig = vi.hoisted(() => ({ aiProvider: 'test', prompts: {}, figureReview: false }));
+const appConfig = vi.hoisted(() => ({ aiProvider: 'test', prompts: {} as Record<string, string>, figureReview: false }));
 vi.mock('@/lib/config', () => ({
     getAppConfig: vi.fn(() => appConfig),
 }));
@@ -199,6 +199,21 @@ describe('BaseAIProvider', () => {
                 user: expect.any(String),
             }));
             expect(provider.completeText.mock.calls[0][0].image).toBeUndefined();
+        });
+
+        it('默认使用自定义举一反三模板，试卷生成可显式忽略', async () => {
+            appConfig.prompts.similar = '自定义举一反三模板：请基于 {{original_question}} 出题。';
+            try {
+                await provider.generateSimilarQuestion('原题', ['加法']);
+                expect(provider.completeText.mock.calls[0][0].system).toContain('自定义举一反三模板');
+
+                provider.completeText.mockClear();
+                await provider.generateSimilarQuestion('原题', ['加法'], 'zh', 'medium', null, null, { ignoreCustomTemplate: true });
+                expect(provider.completeText.mock.calls[0][0].system).not.toContain('自定义举一反三模板');
+                expect(provider.completeText.mock.calls[0][0].system).toContain('举一反三');
+            } finally {
+                delete appConfig.prompts.similar;
+            }
         });
     });
 

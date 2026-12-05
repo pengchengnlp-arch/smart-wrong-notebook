@@ -1573,6 +1573,7 @@ export const en = {
                 customAnalysis: "Custom Analysis Template",
                 customReanswer: "Custom Solving Template",
                 customSimilar: "Custom Similar Question Template",
+                similarScopeHint: "This template applies to AI practice from an error item. Exam generation and per-question replacement always use the built-in question-writing rules, so a template that expects question-bank candidates cannot break them.",
                 customizeTitle: "Tailor the prompt to your child",
                 customizeBody: "AI results depend heavily on the prompt. Copy the default template and rewrite the role, tone and analysis steps to fit your child's grade, weak points and habits — for example, ask the model to explain every step, point out the exact place the mistake happened, or address the child directly. Then paste it back. Keep the {{variables}}: they are replaced with each question's data.",
                 copy: "Copy",

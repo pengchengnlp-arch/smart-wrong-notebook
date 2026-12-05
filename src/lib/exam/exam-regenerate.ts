@@ -152,7 +152,8 @@ export async function regenerateExamQuestion(
             language,
             question.paper.difficulty as DifficultyLevel,
             source.gradeSemester,
-            source.figureSvg
+            source.figureSvg,
+            { ignoreCustomTemplate: true }
         ));
         // AI 生成耗时较长，期间可能已录入结果，写入时再次确认
         const { count } = await prisma.examQuestion.updateMany({

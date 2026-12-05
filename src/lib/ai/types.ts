@@ -176,8 +176,9 @@ export interface AIService {
     /** 只识别年级学期，用于直接录入或外部识别结果缺少年级的情况。 */
     recognizeGrade(questionText: string): Promise<string | null>;
     analyzeImage(imageBase64: string, mimeType?: string, language?: 'zh' | 'en', grade?: GradeLevel | null, subject?: string | null, gradeSemester?: string | null, candidateTags?: CandidateTags, referenceText?: string | null, customQuestionTypes?: readonly CustomQuestionTypeInfo[]): Promise<ParsedQuestionFromSchema>;
-    /** originalFigureSvg：原题的 SVG 配图，新题需要配图时据此重新绘制 */
-    generateSimilarQuestion(originalQuestion: string, knowledgePoints: string[], language?: 'zh' | 'en', difficulty?: DifficultyLevel, gradeSemester?: string | null, originalFigureSvg?: string | null): Promise<ParsedQuestionFromSchema>;
+    /** originalFigureSvg：原题的 SVG 配图，新题需要配图时据此重新绘制
+     *  options.ignoreCustomTemplate：试卷批量生成与单题换题使用内置命题模板，忽略单题练习的自定义模板 */
+    generateSimilarQuestion(originalQuestion: string, knowledgePoints: string[], language?: 'zh' | 'en', difficulty?: DifficultyLevel, gradeSemester?: string | null, originalFigureSvg?: string | null, options?: { ignoreCustomTemplate?: boolean }): Promise<ParsedQuestionFromSchema>;
     /** 根据题目图片单独重绘配图 */
     generateFigureSvg(imageBase64: string, mimeType: string, questionText?: string | null): Promise<FigureResult>;
     /** 在原题图片中定位本题配图的位置（不绘制）；批量修复配图使用 */

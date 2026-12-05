@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { notFound, validationError, internalError } from "@/lib/api-errors";
 import { createLogger } from "@/lib/logger";
 import { generateExamPaper, isPaperGenerating } from "@/lib/exam/exam";
+import { repairRefusedExamQuestions } from "@/lib/exam/exam-repair";
 import { FIGURE_ALIGNS, MAX_FIGURE_SCALE, MIN_FIGURE_SCALE, normalizeFigureAlign, normalizeFigureScale } from "@/lib/figure-scale";
 import type { FigureAlign } from "@/lib/figure-scale";
 import { MAX_CUSTOM_ANSWER_SPACE_PX, MIN_CUSTOM_ANSWER_SPACE_PX, normalizeCustomAnswerSpacePx } from "@/lib/exam/exam-answer-space";
@@ -108,6 +109,12 @@ export const GET = withUser(async (
         }
 
         const { userId: _userId, questions, ...rest } = paper;
+        // 自愈失败（如数据库繁忙）不应影响详情加载，仍按原状态返回
+        const repairedStatus = await repairRefusedExamQuestions(paper, questions).catch((error: unknown) => {
+            logger.warn({ paperId: id, error }, 'Failed to repair refusal questions');
+            return null;
+        });
+        if (repairedStatus) rest.status = repairedStatus;
         return NextResponse.json({
             ...rest,
             questions: questions.map(({ errorItem, practiceRecords, answerCrops, ...question }) => ({

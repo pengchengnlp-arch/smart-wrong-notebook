@@ -89,6 +89,9 @@ export function PromptSettings({ config, onUpdate, onUpdateTeachingRule }: Promp
                 </TabsContent>
 
                 <TabsContent value="similar" className="py-4">
+                    <p className="mb-3 text-xs text-muted-foreground">
+                        {t.settings?.prompts?.similarScopeHint || "This template applies to AI practice from an error item. Exam generation and per-question replacement always use the built-in question-writing rules."}
+                    </p>
                     <PromptEditor
                         value={similarTemplate}
                         defaultValue={DEFAULT_SIMILAR_TEMPLATE}

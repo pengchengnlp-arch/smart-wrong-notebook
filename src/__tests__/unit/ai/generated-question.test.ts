@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeGeneratedQuestion } from '@/lib/ai/generated-question';
+import { isGeneratedQuestionRefusal, normalizeGeneratedQuestion } from '@/lib/ai/generated-question';
 import { GENERATED_QUESTION_RULES, generateSimilarQuestionPrompt } from '@/lib/ai/prompts';
 import type { ParsedQuestion } from '@/lib/ai/types';
 
@@ -126,5 +126,14 @@ describe('生成填空题或解答题', () => {
         '小明未收到信件的概率是多少？',
     ])('正常题目中的相似措辞不误判为拒绝：%s', (text) => {
         expect(normalizeGeneratedQuestion(question(text)).questionText).toBe(text);
+        expect(isGeneratedQuestionRefusal(text)).toBe(false);
+    });
+
+    it.each([
+        '本次不生成。真题库中暂无与本题同类型的题目。',
+        '第 3 题（5 分）本次不生成。真题库中暂无与本题同类型的题目。',
+        '3. 未找到同类型的候选题目。',
+    ])('历史数据中的拒绝说明可被识别并修正为失败：%s', (text) => {
+        expect(isGeneratedQuestionRefusal(text)).toBe(true);
     });
 });
