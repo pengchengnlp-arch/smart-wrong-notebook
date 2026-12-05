@@ -2,10 +2,10 @@
  * 错题本 PWA Service Worker
  *
  * - 页面导航：始终走网络，断网时返回离线页 /offline.html
- * - /_next/static、/icons：文件名带哈希或基本不变，缓存优先
+ * - /_next/static、/icons：文件名带哈希或基本不变，缓存优先；图标更新时必须提升 VERSION，否则老设备一直读到旧图标
  * - API 与其他请求不经过缓存，保证数据始终来自服务器
  */
-const VERSION = 'v1';
+const VERSION = 'v2';
 const STATIC_CACHE = `wrong-notebook-static-${VERSION}`;
 const OFFLINE_URL = '/offline.html';
 const PRECACHE = [OFFLINE_URL, '/icons/icon-192.png', '/icons/icon-512.png'];

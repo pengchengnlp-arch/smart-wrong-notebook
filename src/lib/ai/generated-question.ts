@@ -39,6 +39,32 @@ export function numberSubQuestions(questionText: string, answerText: string, ana
     };
 }
 
+/**
+ * 模型拒绝出题时的常见表述。典型场景：自定义「举一反三」提示词要求模型从题库候选里选题，
+ * 但请求没有附带候选（或候选为空），模型按提示词回复「本次不生成」等说明文字。
+ * 命中说明返回的不是题目，按生成失败处理，避免把说明文字当成题干保存成「已生成」的题目。
+ */
+const REFUSAL_PATTERNS: RegExp[] = [
+    /本次不生成/,
+    /不生成(?:新题|题目)/,
+    /(?:真题?库|题库)中暂无/,
+    /暂无[^。；\n]{0,12}同类型/,
+    /(?:未|没有)(?:收到|找到|抽到|挑选)[^。；\n]{0,16}(?:候选|题库|题目)/,
+    /没有可(?:挑选|选择|生成)/,
+    /(?:无法|不能|拒绝)生成(?:新题|新题目|题目)/,
+    /no (?:matching |similar )?questions? (?:found|available)/i,
+    /cannot generate (?:a )?(?:new )?question/i,
+];
+
+/** 拒绝说明一般很短；超过该长度的长题干即使包含个别关键词也按正常题目处理 */
+const MAX_REFUSAL_LENGTH = 120;
+
+function isRefusalText(questionText: string): boolean {
+    const text = questionText.trim();
+    if (text.length === 0 || text.length > MAX_REFUSAL_LENGTH) return false;
+    return REFUSAL_PATTERNS.some((pattern) => pattern.test(text));
+}
+
 /** 只清理生成题目的排版标记，原题识别保持原文。 */
 export function normalizeGeneratedQuestion(question: ParsedQuestion): ParsedQuestion {
     const questionText = question.questionText
@@ -69,6 +95,10 @@ export function normalizeGeneratedQuestion(question: ParsedQuestion): ParsedQues
         }
         return false;
     })();
+
+    if (isRefusalText(questionText)) {
+        throw new Error('AI_REFUSAL_ERROR: 模型未生成新题，返回了拒绝说明文字（请检查自定义提示词与该功能是否匹配）');
+    }
 
     if (!questionText || hasOptionLine || inlineOptions.length >= 2 || isChoiceWithCircled) {
         throw new Error('AI_RESPONSE_ERROR: 生成题目必须为不含选项的填空题或解答题');

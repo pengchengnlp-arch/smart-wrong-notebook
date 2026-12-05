@@ -21,6 +21,7 @@ const DEFAULT_TIMEOUT = 180000;
 const AI_ERROR_KEYS = [
     ['AI_CONNECTION_FAILED', 'aiConnectionFailed'],
     ['AI_RESPONSE_ERROR', 'aiResponseError'],
+    ['AI_REFUSAL_ERROR', 'aiRefusalError'],
     ['AI_AUTH_ERROR', 'aiAuth'],
     ['AI_OUTPUT_TRUNCATED', 'AI_OUTPUT_TRUNCATED'],
     ['AI_UNKNOWN_ERROR', 'AI_UNKNOWN_ERROR'],

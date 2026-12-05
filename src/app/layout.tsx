@@ -59,7 +59,7 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <title>AI智能错题本</title>
+        <title>小马错题本</title>
         {/* 旧 WebView 内核补齐 Promise.withResolvers 等新 API，必须先于页面代码执行；
             Next 自带的 polyfill 以 nomodule 注入，支持 ES Module 的浏览器一律跳过 */}
         <script dangerouslySetInnerHTML={{ __html: BROWSER_COMPAT_SCRIPT }} />

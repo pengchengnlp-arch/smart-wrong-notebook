@@ -109,4 +109,22 @@ describe('生成填空题或解答题', () => {
         const prompt = generateSimilarQuestionPrompt('zh', '原题', [], 'medium');
         expect(prompt).toContain('多小问题目在每个小问前加 ①②③… 序号');
     });
+
+    it.each([
+        '本次不生成。真题库中暂无与本题同类型的题目。',
+        '本次不生成。未收到题库候选题目。',
+        '没有可挑选的题目。',
+        '未找到同类型的候选题目。',
+        'No similar questions found in the bank.',
+    ])('拒绝生成的说明文字不作为题目保存：%s', (text) => {
+        expect(() => normalizeGeneratedQuestion(question(text))).toThrow('AI_REFUSAL_ERROR');
+    });
+
+    it.each([
+        '写出实验室中不能生成氧气的化学方程式，并说明原因。',
+        '某反应无法生成气体，判断该反应是否发生了化学变化。',
+        '小明未收到信件的概率是多少？',
+    ])('正常题目中的相似措辞不误判为拒绝：%s', (text) => {
+        expect(normalizeGeneratedQuestion(question(text)).questionText).toBe(text);
+    });
 });
