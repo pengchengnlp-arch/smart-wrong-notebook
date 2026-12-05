@@ -8,6 +8,7 @@ vi.mock('@/lib/logger', () => ({
 }));
 
 import manifest from '@/app/manifest';
+import { BRAND_ICON_VERSION } from '@/lib/app-brand';
 import { config } from '@/proxy';
 
 const publicDir = path.resolve(__dirname, '../../../public');
@@ -18,7 +19,10 @@ describe('PWA', () => {
         expect(icons.map((icon) => icon.sizes)).toEqual(expect.arrayContaining(['192x192', '512x512']));
         expect(icons.some((icon) => icon.purpose === 'maskable')).toBe(true);
         for (const icon of icons) {
-            expect(fs.existsSync(path.join(publicDir, icon.src))).toBe(true);
+            const src = icon.src ?? '';
+            // 图标带缓存版本，旧设备不会继续显示缓存中的旧图标
+            expect(src).toContain(`?v=${BRAND_ICON_VERSION}`);
+            expect(fs.existsSync(path.join(publicDir, src.split('?')[0]))).toBe(true);
         }
     });
 
@@ -34,10 +38,16 @@ describe('PWA', () => {
         expect(matcher.test('/notebooks')).toBe(true);
     });
 
-    it('Service Worker 预缓存的离线页存在，且不缓存 API', () => {
+    it('Service Worker 预缓存的离线页与品牌图标使用同一缓存版本', () => {
         const sw = fs.readFileSync(path.join(publicDir, 'sw.js'), 'utf8');
         expect(sw).toContain("'/offline.html'");
         expect(fs.existsSync(path.join(publicDir, 'offline.html'))).toBe(true);
         expect(sw).not.toMatch(/['"]\/api\//);
+        expect(sw.match(/\/icons\/icon-\d+\.png\?v=\d+/g)).toHaveLength(2);
+        for (const icon of sw.match(/\/icons\/icon-\d+\.png\?v=\d+/g) ?? []) {
+            expect(icon).toContain(`?v=${BRAND_ICON_VERSION}`);
+        }
+        const offline = fs.readFileSync(path.join(publicDir, 'offline.html'), 'utf8');
+        expect(offline).toContain(`/icons/icon-192.png?v=${BRAND_ICON_VERSION}`);
     });
 });

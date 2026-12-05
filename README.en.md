@@ -623,7 +623,7 @@ Add the app to your phone's or tablet's home screen to run it full screen and op
 - **iPhone / iPad (Safari)**: tap **Share** at the bottom → **Add to Home Screen**.
 - **Android (Chrome)**: tap the **menu** at the top right → **Add to Home screen** or **Install app**. You can also install the [Android app](#option-1-installers-windows--macos--linux--fnos--synology--qnap--android--npm).
 
-When served over HTTPS (or `localhost`), a service worker caches scripts, styles and icons so the app opens faster, and shows an offline page when the network is down. Questions, statistics and other data always come from the server and are not cached offline.
+When served over HTTPS (or `localhost`), a service worker caches scripts, styles and icons so the app opens faster, and shows an offline page when the network is down. Questions, statistics and other data always come from the server and are not cached offline. The header, sign-in page and home-screen manifest share versioned brand icons so browsers and the Service Worker load updated icons.
 
 ### Screen capture (HTTPS required)
 

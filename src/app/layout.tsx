@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 import { Providers } from "@/components/providers";
+import { brandIcon } from "@/lib/app-brand";
 import { getAppTimeZone, getQuestionNumbering } from "@/lib/config";
 import { BROWSER_COMPAT_SCRIPT } from "@/lib/browser-compat";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
@@ -44,10 +45,10 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
-      { url: '/icons/icon.svg', type: 'image/svg+xml' },
-      { url: '/icons/icon.png', type: 'image/png' },
+      { url: brandIcon('/icons/icon.svg'), type: 'image/svg+xml' },
+      { url: brandIcon('/icons/icon.png'), type: 'image/png' },
     ],
-    apple: '/icons/apple-touch-icon.png',
+    apple: brandIcon('/icons/apple-touch-icon.png'),
   },
 };
 

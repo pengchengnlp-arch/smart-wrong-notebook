@@ -2,13 +2,14 @@
  * 错题本 PWA Service Worker
  *
  * - 页面导航：始终走网络，断网时返回离线页 /offline.html
- * - /_next/static、/icons：文件名带哈希或基本不变，缓存优先；图标更新时必须提升 VERSION，否则老设备一直读到旧图标
+ * - /_next/static、/icons：文件名带哈希或基本不变，缓存优先；图标路径带版本参数，
+ *   替换图标时同步 src/lib/app-brand.ts 的 BRAND_ICON_VERSION 与这里的 VERSION，老设备才会换新图
  * - API 与其他请求不经过缓存，保证数据始终来自服务器
  */
-const VERSION = 'v2';
+const VERSION = 'v3';
 const STATIC_CACHE = `wrong-notebook-static-${VERSION}`;
 const OFFLINE_URL = '/offline.html';
-const PRECACHE = [OFFLINE_URL, '/icons/icon-192.png', '/icons/icon-512.png'];
+const PRECACHE = [OFFLINE_URL, '/icons/icon-192.png?v=3', '/icons/icon-512.png?v=3'];
 /** 静态缓存最多保留的条目数，超出后删除最早写入的 */
 const MAX_STATIC_ENTRIES = 300;
 

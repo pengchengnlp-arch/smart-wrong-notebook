@@ -1,11 +1,11 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { HelpCircle, LogOut } from "lucide-react";
 import { AdminViewAsBanner } from "@/components/admin/admin-view-as-banner";
+import { BrandLogo } from "@/components/brand-logo";
 import { EulaUpgradeDialog } from "@/components/eula/eula-upgrade-dialog";
 import { ImportTasksIndicator } from "@/components/import-tasks/import-tasks-indicator";
 import { SettingsDialog } from "@/components/settings-dialog";
@@ -13,7 +13,7 @@ import { TelemetryNoticeBanner } from "@/components/telemetry-notice-banner";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { APP_BRAND, MOBILE_NAV_ITEMS, NAV_ITEMS, isBarePath } from "@/lib/app-navigation";
+import { MOBILE_NAV_ITEMS, NAV_ITEMS, isBarePath } from "@/lib/app-navigation";
 import { useEulaGate } from "@/lib/hooks/use-eula-gate";
 import { usePageTelemetry } from "@/lib/hooks/use-page-telemetry";
 import { useSetupRedirect } from "@/lib/hooks/use-setup-redirect";
@@ -47,7 +47,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <header className="sticky top-0 z-40 border-b bg-card/80 backdrop-blur-md supports-[backdrop-filter]:bg-card/70 print:hidden">
                 <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4 md:h-16 md:px-8">
                     <Link href="/" className="flex shrink-0 items-center gap-2">
-                        <Image src={APP_BRAND.iconSrc} alt="" width={32} height={32} className="rounded-lg" priority unoptimized />
+                        <BrandLogo size={32} className="rounded-lg" priority />
                         {/* 中小屏只显示图标，给导航与「识别任务」入口留出位置 */}
                         <span className="hidden text-base font-semibold tracking-tight lg:inline">{t.pageTitle.base}</span>
                     </Link>

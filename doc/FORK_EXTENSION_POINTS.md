@@ -4,13 +4,13 @@
 
 ## 导航与品牌
 
-文件：`src/lib/app-navigation.ts`
+文件：`src/lib/app-navigation.ts`（导航）与 `src/lib/app-brand.ts`（品牌）
 
 fork 项目可在此文件中：
 
 - **增删导航项**：编辑 `NAV_ITEMS` 数组。每个导航项包含 `key`（对应 `translations.ts` 中 `t.nav` 的翻译 key）、`href`、`icon`（lucide 图标）与 `match(pathname)` 高亮规则。
 - **修改无导航路径**：编辑 `BARE_PATHS` 正则数组（登录、注册、打印预览等页面不显示全局导航）。
-- **替换品牌图标**：修改 `APP_BRAND.iconSrc`，无需改动 `src/components/app-shell.tsx`。
+- **替换品牌图标**：替换 `public/icons/` 下的图标文件，并把 `src/lib/app-brand.ts` 的 `BRAND_ICON_VERSION` +1（同时更新 `public/sw.js` 与 `public/offline.html` 中的 `?v=`，`pwa.test.ts` 会检查版本一致）。顶栏与登录页都通过 `BrandLogo` 读取 `APP_BRAND.iconSrc`，无需逐页改引用。
 - **新增翻译 key**：在 `src/lib/i18n/zh.ts` 与 `src/lib/i18n/en.ts` 的 `nav` 节（中英文同步）中添加对应 key。
 
 移动端底部导航与桌面端共用 `NAV_ITEMS`（录入、错题本、复习、刷题、统计 5 项，`MOBILE_NAV_ITEMS` 即其别名），列数按其长度自动计算，无需手工调整样式；练习、试卷、真题库合并为「刷题」入口，由页面顶部的 `DrillTabs` 切换标签承担板块切换。修改入口时同步维护 `NAV_ITEMS` 与中英文 `nav` 翻译。

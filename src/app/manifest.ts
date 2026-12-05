@@ -1,4 +1,5 @@
 import type { MetadataRoute } from 'next'
+import { brandIcon } from '@/lib/app-brand'
 
 export default function manifest(): MetadataRoute.Manifest {
     return {
@@ -16,9 +17,9 @@ export default function manifest(): MetadataRoute.Manifest {
         orientation: 'any',
         categories: ['education', 'productivity'],
         icons: [
-            { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-            { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-            { src: '/icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+            { src: brandIcon('/icons/icon-192.png'), sizes: '192x192', type: 'image/png', purpose: 'any' },
+            { src: brandIcon('/icons/icon-512.png'), sizes: '512x512', type: 'image/png', purpose: 'any' },
+            { src: brandIcon('/icons/icon-maskable-512.png'), sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
     }
 }

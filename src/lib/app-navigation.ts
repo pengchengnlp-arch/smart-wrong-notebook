@@ -2,6 +2,9 @@ import type { LucideIcon } from "lucide-react";
 import { BarChart3, BookOpen, CalendarCheck, PencilRuler, PlusCircle } from "lucide-react";
 import type { translations } from "@/lib/translations";
 
+/** 品牌配置由 app-brand 统一提供，这里保留导出以兼容既有引用 */
+export { APP_BRAND } from "@/lib/app-brand";
+
 /** 导航项 key：对应 translations 中 t.nav 的翻译 key */
 export type NavKey = keyof typeof translations.en.nav;
 
@@ -37,9 +40,6 @@ export const NAV_ITEMS: NavItem[] = [
 
 /** 手机底部标签栏：与桌面端一致的 5 项 */
 export const MOBILE_NAV_ITEMS: NavItem[] = NAV_ITEMS;
-
-/** 品牌配置：fork 项目可替换图标路径 */
-export const APP_BRAND = { iconSrc: "/icons/icon.png" } as const;
 
 /** 当前路径是否不显示导航 */
 export function isBarePath(pathname: string): boolean {

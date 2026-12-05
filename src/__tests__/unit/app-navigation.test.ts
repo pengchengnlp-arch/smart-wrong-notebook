@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { BRAND_ICON_VERSION } from "@/lib/app-brand";
 import { APP_BRAND, BARE_PATHS, MOBILE_NAV_ITEMS, NAV_ITEMS, findActiveNavKey, isBarePath } from "@/lib/app-navigation";
 import { translations } from "@/lib/translations";
 
@@ -78,8 +79,8 @@ describe("app-navigation", () => {
         expect(drill.match("/notebooks")).toBe(false);
     });
 
-    it("APP_BRAND 默认图标路径", () => {
-        expect(APP_BRAND.iconSrc).toBe("/icons/icon.png");
+    it("APP_BRAND 默认图标路径带缓存版本", () => {
+        expect(APP_BRAND.iconSrc).toBe(`/icons/icon.png?v=${BRAND_ICON_VERSION}`);
     });
 
     it("BARE_PATHS 与 isBarePath 行为一致", () => {
