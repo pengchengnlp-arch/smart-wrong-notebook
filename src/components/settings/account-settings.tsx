@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ChangePasswordDialog } from "@/components/settings/change-password-dialog";
+import { ShareButton } from "@/components/settings/share-button";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { apiClient } from "@/lib/api-client";
 import { getApiErrorMessage, getErrorMessage } from "@/lib/error-message";
@@ -211,6 +212,7 @@ export function AccountSettings() {
                 {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 {t.settings?.account?.update || "Update Profile"}
             </Button>
+            <ShareButton />
             <ChangePasswordDialog open={passwordOpen} onOpenChange={setPasswordOpen} />
         </div>
     );

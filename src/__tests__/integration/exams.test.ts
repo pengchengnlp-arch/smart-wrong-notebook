@@ -341,12 +341,6 @@ describe('/api/exams', () => {
             expect(response.status).toBe(400);
         });
 
-        const bankQuestion = {
-            id: 'bq1', externalId: 'E1001', text: '题干', material: null, optionsJson: '{"A":"1"}',
-            answer: '答', analysis: '析', questionType: 'calculation', figureSvg: null,
-            knowledgePoints: '["轴对称"]', difficultyStars: 4, grade: 8, semester: '上',
-        };
-
 
     });
 

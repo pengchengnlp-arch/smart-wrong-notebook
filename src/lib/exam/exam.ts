@@ -59,6 +59,10 @@ export interface ExamSelection {
     questionIds?: string[];
     /** 选题来源 key（上游真题库来源）；本 fork 暂未接入 */
     sourceKey?: string;
+    /** 上游共享错题本的可访问错题本 ID；本 fork 暂未接入 */
+    accessibleSubjectIds?: string[];
+    /** 上游举一反三模式难度；本 fork 暂未接入 */
+    difficulty?: string;
 }
 
 /** 构造抽题条件：限定错题本、掌握范围（按用户的已掌握阈值），可选按知识点标签和卷别分组 */

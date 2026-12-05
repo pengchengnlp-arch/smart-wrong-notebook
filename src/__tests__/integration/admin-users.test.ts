@@ -3,7 +3,8 @@
  * 测试管理员用户管理接口
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { compareSync } from 'bcryptjs';
+import { compare } from 'bcryptjs';
+
 
 // Use vi.hoisted to ensure mocks are initialized before module imports
 const mocks = vi.hoisted(() => ({
@@ -56,7 +57,7 @@ import { GET, POST } from '@/app/api/admin/users/route';
 import { PATCH, DELETE } from '@/app/api/admin/users/[id]/route';
 import { POST as RESET_PASSWORD } from '@/app/api/admin/users/[id]/reset-password/route';
 import { getServerSession } from 'next-auth';
-import { compare } from 'bcryptjs';
+
 
 describe('/api/admin/users', () => {
     beforeEach(() => {

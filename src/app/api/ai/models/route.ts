@@ -7,6 +7,8 @@ import { aiModelsBodySchema } from '@/lib/schemas/ai';
 import { DEFAULT_ANTHROPIC_BASE_URL } from '@/lib/ai/anthropic-provider';
 import { isVendorProvider, VENDOR_PRESETS } from '@/lib/ai/vendor-presets';
 import { resolveThinkingCapability } from '@/lib/ai/thinking-level';
+import type { AiProviderId } from '@/lib/config/types';
+import type { RawModelEntry } from '@/lib/ai/thinking-level';
 import { createLogger } from '@/lib/logger';
 import { normalizeHttpBaseUrl } from '@/lib/utils';
 
@@ -39,7 +41,7 @@ async function fetchGeminiModels(apiKey: string, baseUrl: string): Promise<Model
         throw new Error(`Gemini API error: ${response.status}`);
     }
 
-    const data = await response.json() as { models?: { name: string }[] };
+    const data = await response.json() as { models?: { name: string; thinking?: unknown }[] };
     return (data.models || [])
         .map((m) => {
             const id = extractModelName(m.name);
@@ -74,7 +76,7 @@ async function fetchOpenAIModels(provider: string, apiKey: string, baseUrl: stri
             id: model.id,
             name: model.id,
             owned_by: model.owned_by,
-            thinking: resolveThinkingCapability(provider, model.id, model).supported,
+            thinking: resolveThinkingCapability(provider as AiProviderId, model.id, model).supported,
         }));
 }
 
@@ -96,7 +98,7 @@ async function fetchAnthropicModels(apiKey: string, baseUrl: string): Promise<Mo
         id: model.id,
         name: model.display_name || model.id,
         owned_by: 'Anthropic',
-        thinking: resolveThinkingCapability('anthropic', model.id, { id: model.id, capabilities: model.capabilities }).supported,
+        thinking: resolveThinkingCapability('anthropic', model.id, { id: model.id, capabilities: model.capabilities as RawModelEntry['capabilities'] }).supported,
     }));
 }
 
@@ -133,7 +135,7 @@ export async function POST(req: NextRequest) {
             models = await fetchGeminiModels(apiKey, target('https://generativelanguage.googleapis.com'));
         } else {
             // OpenAI-compatible
-            models = await fetchOpenAIModels(provider, apiKey, target('https://api.openai.com/v1'));
+            models = await fetchOpenAIModels(provider ?? 'openai', apiKey, target('https://api.openai.com/v1'));
         }
 
         return NextResponse.json({ models });

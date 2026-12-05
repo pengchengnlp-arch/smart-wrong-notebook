@@ -34,7 +34,7 @@ afterEach(async () => {
 });
 
 async function render(isAdmin: boolean) {
-    await act(async () => root.render(<LanguageProvider><DeleteAccountSettings isAdmin={isAdmin} email="user@localhost" /></LanguageProvider>));
+    await act(async () => root.render(<LanguageProvider><DeleteAccountSettings isAdmin={isAdmin} /></LanguageProvider>));
 }
 
 /** 打开确认弹窗、输入密码并提交 */
