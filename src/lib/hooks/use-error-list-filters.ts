@@ -15,7 +15,6 @@ import {
 } from "@/lib/error-list/saved-filter-views";
 import type { ErrorListFilters, ErrorListMasteryFilter, PaperLevelFilter as PaperLevel, TimeFilter } from "@/lib/error-list/error-list-filters";
 import type { SavedFilterView } from "@/lib/error-list/saved-filter-views";
-import type { MasteryStatus } from "@/lib/mastery-status";
 
 interface UseErrorListFiltersOptions {
     subjectId?: string;

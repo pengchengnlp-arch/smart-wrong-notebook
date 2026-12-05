@@ -15,7 +15,6 @@ import { scheduleReturnScroll, useReturnHighlight, useThrottledScrollSaver } fro
 import type { RestoreTarget } from "@/lib/hooks/use-list-return-position";
 import { frontendLogger } from "@/lib/frontend-logger";
 import type { ErrorListFilters, ErrorListMasteryFilter } from "@/lib/error-list/error-list-filters";
-import type { MasteryStatus } from "@/lib/mastery-status";
 import type { ErrorItemSummary, PaginatedResponse } from "@/types/api";
 
 interface UseErrorListPositionOptions {

@@ -26,7 +26,6 @@ import { frontendLogger } from "@/lib/frontend-logger";
 import { locateByShortId } from "@/lib/short-id/short-id-client";
 import { isShortId } from "@/lib/short-id/short-id-format";
 import type { ErrorListFilters, ErrorListMasteryFilter, PaperLevelFilter as PaperLevel, TimeFilter } from "@/lib/error-list/error-list-filters";
-import type { MasteryStatus } from "@/lib/mastery-status";
 import type { ErrorItemSummary, PaginatedResponse } from "@/types/api";
 
 interface ErrorListContentProps {

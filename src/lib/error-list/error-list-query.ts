@@ -4,8 +4,7 @@ import { shiftCalendarDate } from "@/lib/date-time";
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, MIN_PAGE_SIZE } from "@/lib/constants/pagination";
 import { isShortId } from "@/lib/short-id/short-id";
 import { parseSeqNoQuery } from "@/lib/seq-no/seq-no-format";
-import { isMasteryStatus, masteryStatusWhere } from "@/lib/mastery-status";
-import type { MasteryStatus } from "@/lib/mastery-status";
+import { masteryStatusWhere } from "@/lib/mastery-status";
 import type { ErrorListMasteryFilter, TimeFilter, QuestionTypeFilterValue } from "@/lib/error-list/error-list-filters";
 import { QUESTION_TYPE_NONE, REVIEWING_CORRECT_FILTER, REVIEWING_INCORRECT_FILTER, isErrorListMasteryFilter, parseQuestionTypeFilter } from "@/lib/error-list/error-list-filters";
 
