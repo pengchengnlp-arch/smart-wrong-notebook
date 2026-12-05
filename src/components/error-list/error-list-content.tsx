@@ -228,8 +228,8 @@ export function ErrorListContent({ subjectId, subjectName, tagSet = 'default', i
                 </div>
             </div>
 
-            {/* Advanced Filters Row：筛选条件 + 右侧顶部页码 */}
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            {/* Advanced Filters Row：筛选条件；页码选择器单独一行放在筛选下方 */}
+            <div className="flex flex-col gap-3">
                 <div className="flex flex-col sm:flex-row gap-4 items-stretch sm:items-center">
                     <div className="w-full sm:w-auto">
                         <KnowledgeFilter gradeSemester={gradeFilter} tag={selectedTag} onFilterChange={handleFilterChange} subjectName={subjectName} tagSet={tagSet} />
