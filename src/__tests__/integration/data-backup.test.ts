@@ -29,6 +29,8 @@ import { GET as LIST_BANKS, POST as IMPORT_BANK } from '@/app/api/question-banks
 import { POST as ADD_BANK_QUESTION } from '@/app/api/question-banks/[id]/questions/[qid]/route';
 import { DELETE as DELETE_BANK } from '@/app/api/question-banks/[id]/route';
 import { selectBankQuestion } from '@/lib/question-bank/selection';
+import { selectSourceItems } from '@/lib/exam/exam';
+import { buildBackupFile } from '@/lib/backup/export-data';
 import { POST as GENERATE_PRACTICE } from '@/app/api/practice/generate/route';
 import { sanitizeFigureSvg } from '@/lib/figure-svg';
 import { embedNarration, sanitizeSvgAnimation } from '@/lib/svg-animation';
@@ -1324,6 +1326,10 @@ describe('共享错题本备份', () => {
         // 成员录入的题仍归属错题本，须随所有者备份导出
         expect(backup.errorItems.map((item: { id: string }) => item.id)).toContain('member-item');
         expect(backup.reviewSchedules).toContainEqual(expect.objectContaining({ errorItemId: 'member-item' }));
+        const owner = await database.user.findUniqueOrThrow({ where: { id: 'user-1' } });
+        const snapshot = await buildBackupFile(owner, false);
+        expect(snapshot.errorItems.map((item) => item.id)).toContain('member-item');
+        expect(snapshot.reviewSchedules).toContainEqual(expect.objectContaining({ errorItemId: 'member-item' }));
 
         await clearUserData();
         // 普通用户导入只建立待接受邀请；统计不暴露邮箱是否存在，故均为 0
@@ -1399,9 +1405,26 @@ describe('共享错题本备份', () => {
             expect(ids).toEqual(expect.arrayContaining(['member-own', 'member-legacy']));
             expect(memberBackup.reviewSchedules).not.toContainEqual(expect.objectContaining({ errorItemId: 'member-item' }));
             expect(memberBackup.ttsSpeeches).toEqual([]);
+            const snapshot = await buildBackupFile(member, false);
+            expect(snapshot.errorItems.map((item) => item.id)).not.toContain('member-item');
+            expect(snapshot.reviewSchedules).not.toContainEqual(expect.objectContaining({ errorItemId: 'member-item' }));
+            expect(snapshot.ttsSpeeches).toEqual([]);
         } finally {
             mocks.session = { user: { id: 'user-1', email: 'backup-test@example.com', role: 'user' }, expires: '2099-01-01' };
         }
+    });
+
+    it('指定题号组卷按当前归属校验，移除的创建者无法再抽题，所有者仍能抽到', async () => {
+        await database.user.create({ data: { id: 'member-1', email: 'member@example.com', password: 'test-only' } });
+        await database.notebookShare.create({ data: { subjectId: 'math', memberId: 'member-1', invitedById: 'user-1', role: 'edit', status: 'active' } });
+        await database.errorItem.create({ data: {
+            id: 'shared-created', shortId: 'ShA123', userId: 'member-1', subjectId: 'math', originalImageUrl: '', questionText: '共享录入题目',
+        } });
+        const selection = { subjectIds: ['math'], scope: 'all' as const, count: 1, questionIds: ['ShA123'] };
+        expect((await selectSourceItems('member-1', selection)).map((item) => item.id)).toEqual(['shared-created']);
+        await database.notebookShare.deleteMany({ where: { memberId: 'member-1' } });
+        expect(await selectSourceItems('member-1', selection)).toEqual([]);
+        expect((await selectSourceItems('user-1', selection)).map((item) => item.id)).toEqual(['shared-created']);
     });
 
     it('备份中的成员邮箱在本机不存在时跳过共享关系，题目仍导入', async () => {

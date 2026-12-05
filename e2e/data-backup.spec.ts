@@ -95,7 +95,8 @@ test('[E2E-M07] 其他账号备份合并到当前账号并在同邮箱空账号�
         await receiver.getByText(restoredA.subject!.name, { exact: true }).first().click();
         await receiver.waitForURL(`**/notebooks/${restoredA.subjectId}`);
         await expect(receiver.getByText(a.questionText!, { exact: false })).toBeVisible();
-        await receiver.locator(`a[href="/error-items/${restoredA.id}"]`).first().click();
+        await receiver.getByText(a.questionText!, { exact: false }).click();
+        await receiver.waitForURL((url) => url.pathname === `/error-items/${restoredA.id}`);
         await expect(receiver.getByText('同名知识点', { exact: true })).toBeVisible();
         await expect(receiver.getByRole('spinbutton', { name: '配图显示比例', exact: true })).toHaveValue('50');
         await expect(receiver.getByText('备份中的笔记', { exact: false })).toBeVisible();

@@ -21,6 +21,10 @@ const logger = createLogger('backup:export-data');
 /** 构造备份文件内容；exportAll 为 true 时导出全站数据（调用方负责管理员校验） */
 export async function buildBackupFile(user: User, exportAll: boolean): Promise<BackupFile> {
     const userFilter = exportAll ? {} : { userId: user.id };
+    // 与流式导出接口保持相同归属：成员录入的题随所有者备份，退出共享后不能按创建者带走。
+    const errorItemFilter = exportAll ? {} : {
+        OR: [{ userId: user.id, subjectId: null }, { subject: { userId: user.id } }],
+    };
 
     const subjects = await prisma.subject.findMany({
         where: userFilter,
@@ -40,16 +44,14 @@ export async function buildBackupFile(user: User, exportAll: boolean): Promise<B
     });
 
     const errorItems = await prisma.errorItem.findMany({
-        where: userFilter,
+        where: errorItemFilter,
         include: {
             tags: true,
         },
     });
 
     const reviewSchedules = await prisma.reviewSchedule.findMany({
-        where: exportAll
-            ? { errorItem: { userId: { not: undefined } } }
-            : { errorItem: { userId: user.id } },
+        where: { errorItem: errorItemFilter },
     });
 
     const practiceRecords = await prisma.practiceRecord.findMany({
