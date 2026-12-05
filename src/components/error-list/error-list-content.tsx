@@ -244,6 +244,7 @@ export function ErrorListContent({ subjectId, subjectName, tagSet = 'default', i
                         pageSize={pageSize}
                         onPageChange={changePage}
                         showSummary={false}
+                        align="start"
                     />
                 )}
             </div>
