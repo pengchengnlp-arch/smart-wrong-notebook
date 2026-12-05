@@ -37,13 +37,16 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
-    title: '智能错题本',
+    title: '小马错题本',
   },
   formatDetection: {
     telephone: false,
   },
   icons: {
-    icon: '/icons/icon.png',
+    icon: [
+      { url: '/icons/icon.svg', type: 'image/svg+xml' },
+      { url: '/icons/icon.png', type: 'image/png' },
+    ],
     apple: '/icons/apple-touch-icon.png',
   },
 };

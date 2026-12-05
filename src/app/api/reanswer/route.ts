@@ -10,19 +10,28 @@ import type { CandidateTags } from "@/lib/ai";
 import { consumeAiQuota } from "@/lib/ai-quota";
 import { withRecoverableResponse } from "@/lib/recoverable-response";
 import { getFixedQuestionGrade, resolveQuestionGrade } from "@/lib/question/question-grade";
+import { getActiveCustomQuestionTypes } from "@/lib/question/custom-question-type-store";
 import { getAppTimeZone } from "@/lib/config";
 import { withUser } from "@/lib/api-handler";
 import type { AuthenticatedContext } from "@/lib/api-handler";
-import { reanswerBodySchema } from "@/lib/schemas/ai";
+import { MAX_AI_REQUEST_BODY_BYTES, reanswerBodySchema } from "@/lib/schemas/ai";
+import { readJsonBody, RequestBodyTooLargeError } from "@/lib/request-body";
 import { trackReanswer } from "@/lib/telemetry/events";
 
 const logger = createLogger('api:reanswer');
 
-async function handlePost(req: Request, { user, session }: AuthenticatedContext) {
+async function handlePost(req: Request, { user }: AuthenticatedContext) {
     logger.info('Reanswer API called');
 
     try {
-        const parsed = reanswerBodySchema.safeParse(await req.json().catch(() => null));
+        let rawBody: unknown;
+        try {
+            rawBody = await readJsonBody(req, MAX_AI_REQUEST_BODY_BYTES);
+        } catch (error) {
+            if (error instanceof RequestBodyTooLargeError) return badRequest('QUESTION_SAVE_TOO_LARGE');
+            throw error;
+        }
+        const parsed = reanswerBodySchema.safeParse(rawBody);
         if (!parsed.success) {
             logger.warn('Missing or invalid request body');
             return badRequest("Missing question text");
@@ -39,9 +48,9 @@ async function handlePost(req: Request, { user, session }: AuthenticatedContext)
 
         // 指定了错题本时，知识点只能从该错题本学段 + 学科下的全部标签中选择
         let candidateTags: CandidateTags | undefined;
-        if (subjectId && session.user?.email) {
+        if (subjectId) {
             const notebook = await prisma.subject.findFirst({
-                where: { id: subjectId, user: { email: session.user.email } },
+                where: { id: subjectId, userId: user.id },
                 select: { name: true, stage: true, subjectKey: true, tagSet: true },
             });
             if (notebook) {
@@ -49,19 +58,20 @@ async function handlePost(req: Request, { user, session }: AuthenticatedContext)
             }
         }
 
-        const limited = await consumeAiQuota(session.user, 'reanswer');
+        const limited = await consumeAiQuota(user, 'reanswer');
         if (limited) return limited;
 
         const aiService = await getAIService({ userId: user.id, kind: 'reanswer' });
         // 新录入的文字题遵循账户规则，已有题目的重新解题沿用其手工年级。
-        const gradeProfile = forImport === true && session.user?.email
+        const gradeProfile = forImport === true
             ? user : null;
         const targetGrade = gradeSemester ?? (gradeProfile ? getFixedQuestionGrade(gradeProfile, getAppTimeZone()) : undefined);
+        const customQuestionTypes = await getActiveCustomQuestionTypes(user.id);
 
         // 根据是否有图片选择不同的重新解题方式
         const result = await trackBackgroundTask(
             { userId: user.id, kind: 'reanswer', subject: describeQuestion({ questionText }) },
-            () => trackReanswer(() => aiService.reanswerQuestion(questionText, language, subject, imageBase64, targetGrade, candidateTags))
+            () => trackReanswer(() => aiService.reanswerQuestion(questionText, language, subject, imageBase64, targetGrade, candidateTags, { customQuestionTypes }))
         );
 
         logger.info('Reanswer successful');

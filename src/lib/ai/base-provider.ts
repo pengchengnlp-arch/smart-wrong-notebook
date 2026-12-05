@@ -1,15 +1,17 @@
 import "server-only";
 
-import type { AIService, GradeLevel, ParsedQuestion, DifficultyLevel, ReanswerQuestionResult, GeogebraAnalysisResult, MasteryEvaluationInput, MasteryEvaluationResult, AnswerGradingInput, AnswerGradingResult, TagSuggestionInput, TagSuggestionResult, CandidateTags, FigureResult, FigureLocation } from "./types";
+import type { AIService, GradeLevel, ParsedQuestion, DifficultyLevel, ReanswerQuestionResult, GeogebraAnalysisResult, MasteryEvaluationInput, MasteryEvaluationResult, AnswerGradingInput, AnswerGradingResult, ExamAnswerGradingInput, ExamAnswerGradingResult, TagSuggestionInput, TagSuggestionResult, CandidateTags, FigureResult, FigureLocation, ReanswerContext } from "./types";
+import type { CustomQuestionTypeInfo } from "@/lib/question/custom-question-type";
 import type { LatexFixInput, LatexFixResult } from './latex-fix';
 import type { QuestionSplitInput, QuestionSplitResult } from './question-split';
 import type { TextFixInput, TextFixResult } from './text-fix';
-import { generateGradeRecognitionRequest, generateAnalyzeRequest, generateSimilarQuestionRequest, generateReanswerRequest, generateGeogebraRequest, generateMasteryRequest, generateGradingRequest, generateTagSuggestRequest, generateFigureRequest, generateFigureLocateRequest, generateFigureFixRequest, generateFigureReviewRequest, generateSvgAnimationRequest, generateSvgNarrationRequest, generateLatexFixRequest, generateQuestionSplitRequest, generateTextFixRequest } from './prompt-requests';
+import { generateGradeRecognitionRequest, generateAnalyzeRequest, generateSimilarQuestionRequest, generateReanswerRequest, generateGeogebraRequest, generateMasteryRequest, generateGradingRequest, generateExamGradingRequest, generateTagSuggestRequest, generateFigureRequest, generateFigureLocateRequest, generateFigureFixRequest, generateFigureReviewRequest, generateAnalysisFigureRequest, generateSvgAnimationRequest, generateSvgNarrationRequest, generateLatexFixRequest, generateQuestionSplitRequest, generateTextFixRequest } from './prompt-requests';
 import { parseNarration, sanitizeSvgAnimation } from '../svg-animation';
 import type { NarrationSegment } from '../svg-animation';
 import { parseLatexFix } from './latex-fix';
 import { getAppConfig } from '../config';
-import { parseGradeRecognition, parseMasteryEvaluation, parseAnswerGrading, normalizeSubject, parseTagSuggestion, parseDifficultyStars, parseQuestionType, parseFigure } from './schema';
+import { parseGradeRecognition, parseMasteryEvaluation, parseAnswerGrading, parseExamAnswerGrading, normalizeSubject, parseTagSuggestion, parseDifficultyStars, parseQuestionType, parseFigure } from './schema';
+import { extractJsonObject } from './json';
 import { extractTag, parseQuestionResponse, splitKnowledgePoints } from './response-parser';
 import { prefetchSubjectTags } from './tag-service';
 import { createLogger } from '../logger';
@@ -24,10 +26,11 @@ import { normalizeMistakeStatusForSave } from '@/lib/question/mistake-status';
 import { parseRecognizedGrade } from '@/lib/question/question-grade';
 import { normalizeGeneratedQuestion } from './generated-question';
 import { normalizeAiQuestionTags } from './knowledge-points';
-import { isImageUnsupportedError, parseQuestionSplit, splitImagePages, AI_IMAGE_NOT_SUPPORTED } from './question-split';
+import { parseQuestionSplit, splitImagePages } from './question-split';
 import { parseTextFix } from './text-fix';
 import type { CompletionObserver, CompletionResult } from './completion';
 import { completionErrorCode } from './completion';
+import { resolveTeachingRule } from './teaching-rules/router';
 
 const logger = createLogger('ai:base');
 
@@ -186,11 +189,12 @@ export abstract class BaseAIProvider implements AIService {
         throw new Error(code, { cause: error });
     }
 
-    async analyzeImage(imageBase64: string, mimeType: string = "image/jpeg", language: 'zh' | 'en' = 'zh', grade?: GradeLevel | null, subject?: string | null, gradeSemester?: string | null, candidateTags?: CandidateTags, referenceText?: string | null): Promise<ParsedQuestion> {
+    async analyzeImage(imageBase64: string, mimeType: string = "image/jpeg", language: 'zh' | 'en' = 'zh', grade?: GradeLevel | null, subject?: string | null, gradeSemester?: string | null, candidateTags?: CandidateTags, referenceText?: string | null, customQuestionTypes?: readonly CustomQuestionTypeInfo[]): Promise<ParsedQuestion> {
         const config = getAppConfig();
         const tagOptions = candidateTags ? { candidateTags } : await prefetchSubjectTags(subject, grade);
         const systemPrompt = generateAnalyzeRequest(language, grade, subject, {
             customTemplate: config.prompts?.analyze,
+            customQuestionTypes,
             ...tagOptions,
         }, gradeSemester, referenceText);
 
@@ -238,17 +242,28 @@ export abstract class BaseAIProvider implements AIService {
         }
     }
 
-    async reanswerQuestion(questionText: string, language: 'zh' | 'en' = 'zh', subject?: string | null, imageBase64?: string, gradeSemester?: string | null, candidateTags?: CandidateTags): Promise<ReanswerQuestionResult> {
+    async reanswerQuestion(questionText: string, language: 'zh' | 'en' = 'zh', subject?: string | null, imageBase64?: string, gradeSemester?: string | null, candidateTags?: CandidateTags, context?: ReanswerContext): Promise<ReanswerQuestionResult> {
+        const config = getAppConfig();
+        const teachingRule = resolveTeachingRule({
+            subject,
+            questionType: context?.questionType,
+            knowledgePoints: context?.knowledgePoints,
+            gradeSemester,
+            customQuestionTypes: context?.customQuestionTypes,
+        }, language, config.prompts?.teachingRules);
         const prompt = generateReanswerRequest(language, questionText, subject, {
             candidateTags,
-            customTemplate: getAppConfig().prompts?.reanswer,
-        }, gradeSemester);
+            customTemplate: config.prompts?.reanswer,
+            customQuestionTypes: context?.customQuestionTypes,
+        }, gradeSemester, teachingRule);
 
         logger.info({
             provider: this.providerName,
             questionLength: questionText.length,
             subject: subject || 'auto',
-            hasImage: !!imageBase64
+            hasImage: !!imageBase64,
+            ruleId: teachingRule.ruleId,
+            ruleMatched: teachingRule.matched,
         }, 'Reanswer Question Request');
 
         try {
@@ -337,6 +352,25 @@ export abstract class BaseAIProvider implements AIService {
         }
     }
 
+    /** 试卷逐题批改；复用判题传输与 grading 任务，额度由调用方按 grade 操作扣减 */
+    async gradeExamAnswer(input: ExamAnswerGradingInput): Promise<ExamAnswerGradingResult> {
+        const prompt = generateExamGradingRequest(input);
+        logger.info({ provider: this.providerName, hasImage: !!input.imageBase64, subQuestionCount: input.subQuestions?.length ?? 0 }, 'Exam Answer Grading Request');
+
+        try {
+            const text = await this.run({
+                task: 'grading', system: prompt.system, user: prompt.user,
+                image: input.imageBase64 ? { base64: input.imageBase64, mimeType: input.mimeType || 'image/png' } : undefined,
+            });
+            logger.debug({ rawResponse: text }, 'Exam grading AI raw response');
+            return parseExamAnswerGrading(text);
+        } catch (error) {
+            logger.error({ error, stack: error instanceof Error ? error.stack : undefined }, 'Error during exam answer grading');
+            this.handleError(error);
+            throw error;
+        }
+    }
+
     async suggestKnowledgeTags(input: TagSuggestionInput): Promise<TagSuggestionResult> {
         const prompt = generateTagSuggestRequest(input);
         logger.info({ provider: this.providerName, subject: input.subject, allowedTagCount: input.allowedTags.length, allowCustom: input.allowCustom === true }, 'Tag Suggestion Request');
@@ -412,6 +446,33 @@ export abstract class BaseAIProvider implements AIService {
             return { hasFigure: hasFigure || box !== null, box };
         } catch (error) {
             logger.error({ error, stack: error instanceof Error ? error.stack : undefined }, 'Error locating figure box');
+            this.handleError(error);
+            throw error;
+        }
+    }
+
+    /** 为解析绘制配图：模型判断解析无需图说明时返回空配图 */
+    async generateAnalysisFigure(questionText: string, analysis: string, figureSvg?: string | null): Promise<FigureResult> {
+        const prompt = generateAnalysisFigureRequest(questionText, analysis, figureSvg);
+        try {
+            const text = await this.run({
+                task: 'figure',
+                system: prompt.system,
+                user: prompt.user,
+                deadlineAt: flowDeadline(Date.now()),
+            });
+            logger.debug({ rawResponse: text }, 'Analysis figure AI raw response');
+            const hasFigure = extractTag(text, 'analysis_has_figure')?.trim().toLowerCase() === 'true';
+            const svg = sanitizeFigureSvg(extractTag(text, 'analysis_figure_svg'));
+            if (!hasFigure || !svg) return { hasFigure: false, figureSvg: null };
+            const valid = await this.ensureValidFigureSvg(svg, flowDeadline(Date.now()));
+            return { hasFigure: !!valid, figureSvg: valid };
+        } catch (error) {
+            logger.error({ error, stack: error instanceof Error ? error.stack : undefined }, 'Error during analysis figure SVG generation');
+            this.handleError(error);
+            throw error;
+        }
+    }
             this.handleError(error);
             throw error;
         }
@@ -552,7 +613,7 @@ export abstract class BaseAIProvider implements AIService {
             return parseQuestionSplit(text, input);
         } catch (error) {
             logger.error({ error, stack: error instanceof Error ? error.stack : undefined }, 'Error during question split');
-            if (input.kind === 'image' && isImageUnsupportedError(error)) throw new Error(AI_IMAGE_NOT_SUPPORTED, { cause: error });
+            // handleError 统一把「模型不支持图片」归类为 AI_IMAGE_NOT_SUPPORTED，带图调用均可触发备用渠道
             this.handleError(error);
             throw error;
         }
@@ -574,17 +635,4 @@ export abstract class BaseAIProvider implements AIService {
     }
 }
 
-/** 从模型回复中提取 JSON 对象（兼容 markdown 代码块） */
-function extractJsonObject(text: string): Record<string, unknown> {
-    let jsonStr = text.trim();
-    const jsonMatch = jsonStr.match(/```(?:json)?\s*([\s\S]*?)```/);
-    if (jsonMatch) {
-        jsonStr = jsonMatch[1].trim();
-    }
-    const objStart = jsonStr.indexOf('{');
-    const objEnd = jsonStr.lastIndexOf('}');
-    if (objStart !== -1 && objEnd !== -1) {
-        jsonStr = jsonStr.substring(objStart, objEnd + 1);
-    }
-    return JSON.parse(jsonStr);
-}
+

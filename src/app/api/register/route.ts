@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { hash } from "bcryptjs"
 import { prisma } from "@/lib/prisma"
 import { z } from "zod"
-import { tooManyRequests } from "@/lib/api-errors"
+import { conflict, tooManyRequests, validationError } from "@/lib/api-errors"
 import { getAppConfig } from "@/lib/config"
 import { getClientIp, registerIpLimiter } from "@/lib/rate-limit"
 import { isValidInviteCodeFormat, normalizeInviteCode } from "@/lib/invite-code"
@@ -11,9 +11,9 @@ import type { Prisma } from "@prisma/client"
 
 const userSchema = z.object({
     // 支持标准邮箱和本地邮箱（如 user@localhost）
-    email: z.string().regex(/^[^\s@]+@[^\s@]+$/, "Invalid email format"),
-    password: z.string().min(6),
-    name: z.string().min(1),
+    email: z.string().trim().toLowerCase().max(254).regex(/^[^\s@]+@[^\s@]+$/, "Invalid email format"),
+    password: z.string().min(6).max(128),
+    name: z.string().trim().min(1).max(100),
     educationStage: z.string().optional(),
     enrollmentYear: z.number().optional(),
     /** 实例开启邀请码注册时必填 */
@@ -157,6 +157,14 @@ export async function POST(req: Request) {
                 { user: null, message: "INVALID_INVITE_CODE" },
                 { status: 400 }
             )
+        }
+        if (error instanceof z.ZodError) {
+            return validationError("Invalid registration data", error.issues);
+        }
+        // 并发注册同一邮箱时 findUnique 可能都返回空，create 撞唯一约束应返回 409 而非 500
+        if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {
+            return conflict("User with this email already exists");
+        }
         }
         return NextResponse.json(
             { user: null, message: "Something went wrong" },

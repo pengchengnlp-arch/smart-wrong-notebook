@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
 import { LibraryBig, Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { BankDetail } from "@/components/banks/bank-detail";
 import { BankImportPanel } from "@/components/banks/bank-import-panel";
 import { SharedBankPicker } from "@/components/banks/shared-bank-picker";
@@ -32,18 +33,35 @@ export default function BanksPage() {
     const [banks, setBanks] = useState<QuestionBankSummary[]>([]);
     const [notebooks, setNotebooks] = useState<Notebook[]>([]);
     const [selectedId, setSelectedId] = useState<string | null>(null);
+    const detailRef = useRef<HTMLElement>(null);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState(false);
+
+    useEffect(() => {
+        if (!selectedId) return;
+        const timer = window.setTimeout(() => {
+            detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }, 0);
+        return () => window.clearTimeout(timer);
+    }, [selectedId]);
 
     const fetchBanks = useCallback(async () => {
+        setLoadError(false);
         try {
             const data = await apiClient.get<{ banks: QuestionBankSummary[] }>("/api/question-banks");
             setBanks(data.banks);
         } catch (error) {
             frontendLogger.error('[Banks]', 'Failed to fetch question banks', { error });
+            setLoadError(true);
         } finally {
             setLoading(false);
         }
     }, []);
+
+    const retryLoadBanks = () => {
+        setLoading(true);
+        void fetchBanks();
+    };
 
     useEffect(() => {
         void Promise.all([
@@ -64,7 +82,7 @@ export default function BanksPage() {
                 {isAdmin ? (
                     <>
                         <BankImportPanel notebooks={notebooks} onImported={fetchBanks} />
-                        <SharedBankPicker existingNames={banks.map((bank) => bank.name)} onImported={fetchBanks} />
+                        <SharedBankPicker existingNames={banks.map((bank) => bank.name)} notebooks={notebooks} onImported={fetchBanks} />
                     </>
                 ) : (
                     <p className="text-sm text-muted-foreground">{t.banks.adminManagedHint}</p>
@@ -76,6 +94,14 @@ export default function BanksPage() {
                         <div className="flex justify-center py-6">
                             <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
                         </div>
+                    ) : loadError ? (
+                        <div className="rounded-lg border p-4">
+                            <p className="font-medium">{t.banks.loadErrorTitle}</p>
+                            <p className="mt-1 text-sm text-muted-foreground">{t.banks.loadErrorDesc}</p>
+                            <Button variant="outline" size="sm" className="mt-3" onClick={retryLoadBanks}>
+                                {t.banks.loadErrorRetry}
+                            </Button>
+                        </div>
                     ) : banks.length === 0 ? (
                         <EmptyState icon={LibraryBig} title={t.banks.empty} />
                     ) : (
@@ -85,6 +111,7 @@ export default function BanksPage() {
                                     key={bank.id}
                                     type="button"
                                     onClick={() => setSelectedId(bank.id)}
+                                    aria-pressed={selectedId === bank.id}
                                     className={`rounded-lg border p-4 text-left transition-colors hover:bg-muted ${
                                         selectedId === bank.id ? "border-primary bg-muted" : "border-border"
                                     }`}
@@ -105,9 +132,10 @@ export default function BanksPage() {
                 </section>
 
                 {selectedId && (
-                    <section className="space-y-3">
+                    <section ref={detailRef} className="scroll-mt-20 space-y-3">
                         <h2 className="text-lg font-semibold">{t.banks.detailTitle}</h2>
                         <BankDetail
+                            key={selectedId}
                             bankId={selectedId}
                             notebooks={notebooks}
                             onChanged={fetchBanks}

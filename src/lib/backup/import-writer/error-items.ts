@@ -3,7 +3,9 @@
  */
 import { generateUniqueShortId, isShortId } from "@/lib/short-id/short-id";
 import { allocateSeqNo } from "@/lib/seq-no/seq-no";
-import { findDuplicateQuestion, recordDuplicateQuestion } from "@/lib/question/question-deduplication";
+import { findDuplicateInCandidates, loadDuplicateCandidates, recordDuplicateQuestion } from "@/lib/question/question-deduplication";
+import type { DuplicateCandidateSet } from "@/lib/question/question-deduplication";
+import { questionTextFingerprint } from "@/lib/question/question-fingerprint";
 import { getDefaultPaperLevelGroupId, ensureDefaultPaperGroups } from "@/lib/paper-level";
 import type { NormalizedErrorItem } from "@/lib/backup/import-parser";
 import type { ImportContext } from "./types";
@@ -83,7 +85,7 @@ async function resolvePaperLevel(
     return resolved;
 }
 
-/** 关联 tags：优先按备份 ID 还原具体节点，旧备份再按体系和名字兜底。 */
+    /** 关联 tags：优先按备份 ID 还原具体节点，旧备份再按学科、体系和名字兜底。 */
 async function connectErrorItemTags(ctx: ImportContext, createdId: string, item: NormalizedErrorItem): Promise<void> {
     const { tx, tagIdMap, systemTagIdMap, subjectTagSetMap, tagBySetAndName, tagNameMap, stats } = ctx;
     const raw = item.raw;
@@ -96,8 +98,8 @@ async function connectErrorItemTags(ctx: ImportContext, createdId: string, item:
         } else if (systemTagIdMap.has(tag.id)) {
             tagConnections.push({ id: systemTagIdMap.get(tag.id)! });
         } else {
-            const bySet = tagBySetAndName.get(`${itemTagSet}::${tag.name}`);
-            const byName = tagNameMap.get(tag.name);
+            const bySet = tagBySetAndName.get(`${tag.subject}::${itemTagSet}::${tag.name}`);
+            const byName = tagNameMap.get(`${tag.subject}::${tag.name}`);
             const matched = bySet || byName;
             if (matched) {
                 tagConnections.push({ id: matched });
@@ -119,6 +121,7 @@ async function connectErrorItemTags(ctx: ImportContext, createdId: string, item:
 /** 4. 导入 error items */
 export async function importErrorItems(ctx: ImportContext): Promise<void> {
     const { tx, user, importAll, normalized, stats, masteryIds, evaluatedIds, errorItemIdMap, errorItemOwnerMap, subjectIdMap } = ctx;
+    const candidatesByUser = new Map<string, DuplicateCandidateSet>();
     await ensureLegacyPaperGroups(ctx);
     for (const item of normalized.errorItems) {
         const { raw } = item;
@@ -126,7 +129,12 @@ export async function importErrorItems(ctx: ImportContext): Promise<void> {
         errorItemOwnerMap.set(raw.id, targetUserId);
         const newSubjectId = raw.subjectId ? subjectIdMap.get(raw.subjectId) : undefined;
 
-        const duplicate = await findDuplicateQuestion(tx, targetUserId, raw);
+        let candidateSet = candidatesByUser.get(targetUserId);
+        if (!candidateSet) {
+            candidateSet = await loadDuplicateCandidates(tx, targetUserId);
+            candidatesByUser.set(targetUserId, candidateSet);
+        }
+        const duplicate = findDuplicateInCandidates(raw, candidateSet);
         if (duplicate) {
             const existing = await recordDuplicateQuestion(tx, targetUserId, duplicate, raw);
             // 后续复习计划和练习历史映射到原题，保留本次导入的错误快照。
@@ -141,6 +149,8 @@ export async function importErrorItems(ctx: ImportContext): Promise<void> {
         const keepShortId = isShortId(raw.shortId)
             && !(await tx.errorItem.findUnique({ where: { shortId: raw.shortId }, select: { id: true } }));
         const resolvedPaperLevel = await resolvePaperLevel(ctx, targetUserId, raw.paperLevel, item.difficultyStars);
+        // 导入时按入库文本重新计算指纹，旧版备份没有该字段也能参与索引判重
+        const fingerprint = questionTextFingerprint(raw.questionText, raw.ocrText);
 
         const created = await tx.errorItem.create({
             data: {
@@ -153,12 +163,16 @@ export async function importErrorItems(ctx: ImportContext): Promise<void> {
                 originalImageUrl: raw.originalImageUrl || '',
                 ocrText: raw.ocrText,
                 questionText: raw.questionText,
+                normalizedHash: fingerprint?.normalizedHash ?? null,
+                normalizedLength: fingerprint?.normalizedLength ?? null,
                 answerText: raw.answerText,
                 analysis: raw.analysis,
+                analysisFigureSvg: item.analysisFigureSvg,
                 wrongAnswerText: raw.wrongAnswerText,
                 mistakeAnalysis: raw.mistakeAnalysis,
                 mistakeStatus: raw.mistakeStatus,
-                knowledgePoints: raw.knowledgePoints,
+                // 新版备份以 tags 关系为准；没有关系时保留旧版字段供兼容读取。
+                knowledgePoints: raw.tags && raw.tags.length > 0 ? null : raw.knowledgePoints,
                 source: raw.source,
                 errorType: raw.errorType,
                 userNotes: raw.userNotes,
@@ -194,6 +208,7 @@ export async function importErrorItems(ctx: ImportContext): Promise<void> {
                 hasFigure: item.hasFigure,
                 figureSvg: item.figureSvg,
                 figureImage: item.figureImage,
+                figureUploadImage: item.figureUploadImage,
                 figureSource: item.figureSource,
                 figureScale: item.figureScale,
                 figureAlign: item.figureAlign,
@@ -203,6 +218,7 @@ export async function importErrorItems(ctx: ImportContext): Promise<void> {
                 svgAnimationEn: item.svgAnimationEn,
                 lastPractice: item.lastPractice,
                 questionType: item.questionType,
+                subQuestions: item.subQuestions,
                 // 新版备份成对保留掌握概率与评估时间；旧版已在上面按历史重算
                 ...(item.hasMasteryState && item.masteryProbability !== null && item.masteryEvaluatedAt ? {
                     // 新版备份也把当前概率限制在 85%，100% 只保留在 legacy 参考值里
@@ -216,6 +232,13 @@ export async function importErrorItems(ctx: ImportContext): Promise<void> {
             },
         });
         errorItemIdMap.set(raw.id, created.id);
+        candidateSet.candidates.push({
+            id: created.id,
+            questionText: created.questionText,
+            ocrText: created.ocrText,
+            normalizedHash: created.normalizedHash,
+            normalizedLength: created.normalizedLength,
+        });
         if (item.hasMasteryState && created.masteryEvaluatedAt) evaluatedIds.add(created.id);
         // 旧版手动红旗没有作答记录：导入后刷新一次，补齐 72h/30 天时间
         if (!item.hasMasteryState && raw.masteryReason?.includes('手动标记')) masteryIds.add(created.id);

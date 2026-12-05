@@ -14,7 +14,7 @@ import {
     masteryLevelOf,
     masteryStatusFromLevel,
 } from "@/lib/mastery-status";
-import type { PracticeResult } from "@/lib/ai/types";
+import type { MasteryHistoryEntry, PracticeResult } from "@/lib/ai/types";
 import type { MasteryStatus } from "@/lib/mastery-status";
 
 const logger = createLogger('mastery');
@@ -25,6 +25,33 @@ export const PRACTICE_RESULTS: readonly PracticeResult[] = ['correct', 'wrong', 
 
 export function isPracticeResult(value: unknown): value is PracticeResult {
     return typeof value === 'string' && (PRACTICE_RESULTS as readonly string[]).includes(value);
+}
+
+// ===== 小问口径统计用的概率估算（整题掌握状态以三色 level 为准） =====
+const CORRECT_SCORE: Record<string, number> = { easy: 0.85, medium: 0.95, hard: 1, harder: 1 };
+const RESULT_SCORE: Record<Exclude<PracticeResult, 'correct'>, number> = { wrong: 0.1, not_attempted: 0 };
+// 每往前一次，权重乘以该系数
+const RECENCY_DECAY = 0.7;
+// 先验：没有足够记录时向 PRIOR 收缩
+const PRIOR = 0.3;
+const PRIOR_WEIGHT = 0.5;
+
+/** 规则公式估算掌握概率（0~1），记录按时间从早到晚排列；无记录返回 null（小问口径统计用） */
+export function computeRuleMastery(history: Pick<MasteryHistoryEntry, 'result' | 'difficulty'>[]): number | null {
+    if (history.length === 0) {
+        return null;
+    }
+    let weightedSum = PRIOR * PRIOR_WEIGHT;
+    let weightTotal = PRIOR_WEIGHT;
+    history.forEach((entry, index) => {
+        const weight = Math.pow(RECENCY_DECAY, history.length - 1 - index);
+        const score = entry.result === 'correct'
+            ? CORRECT_SCORE[entry.difficulty || 'medium'] ?? CORRECT_SCORE.medium
+            : RESULT_SCORE[entry.result];
+        weightedSum += weight * score;
+        weightTotal += weight;
+    });
+    return Math.round((weightedSum / weightTotal) * 100) / 100;
 }
 
 /** 状态机输入：按时间从早到晚排列的作答记录 */
@@ -181,17 +208,30 @@ export async function refreshErrorItemMastery(errorItemId: string): Promise<void
             masteryManual: true,
             reviewConfirmedAt: true,
             masteryLastCorrectAt: true,
+            subjectId: true,
+            subject: {
+                select: {
+                    userId: true,
+                    // 仅 active edit 成员有权改写错题本内错题的掌握度；只读与已移除成员的历史记录不参与计算
+                    shares: { where: { status: 'active', role: 'edit' }, select: { memberId: true } },
+                },
+            },
             practiceRecords: {
                 where: { result: { not: null } },
                 orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-                select: { id: true, result: true, createdAt: true },
+                select: { userId: true, id: true, result: true, difficulty: true, source: true, createdAt: true },
             },
         },
     });
     if (!item) return;
 
+    // 无错题本的旧数据按创建者；有错题本时按错题本所有者与可编辑成员，排除只读/已移除成员的记录
+    const writableUserIds = item.subjectId && item.subject
+        ? new Set([item.subject.userId, ...item.subject.shares.map((share) => share.memberId)])
+        : new Set([item.userId]);
+
     // 家长手动确认后，只要没有新的做错/不会，就保持已确认
-    const records = item.practiceRecords ?? [];
+    const records = (item.practiceRecords ?? []).filter((record) => writableUserIds.has(record.userId));
 
     if (item.masteryManual && item.reviewConfirmedAt) {
         const hasWrongAfterConfirm = records.some((record) =>

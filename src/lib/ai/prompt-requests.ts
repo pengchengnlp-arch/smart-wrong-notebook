@@ -3,18 +3,19 @@ import { embedNarration, getSvgAnimationDuration } from '../svg-animation';
 import {
     createPromptRequest, promptDataReference as ref,
     generateAnalyzePrompt, generateSimilarQuestionPrompt, generateReanswerPrompt,
-    generateGeogebraPrompt, generateMasteryPrompt, generateGradingPrompt,
-    generateTagSuggestPrompt, generateFigurePrompt, generateFigureLocatePrompt, generateFigureFixPrompt, generateFigureReviewPrompt, generateSvgAnimationPrompt,
+    generateGeogebraPrompt, generateMasteryPrompt, generateGradingPrompt, generateExamGradingPrompt,
+    generateTagSuggestPrompt, generateFigurePrompt, generateFigureLocatePrompt, generateFigureFixPrompt, generateFigureReviewPrompt, generateAnalysisFigurePrompt, generateSvgAnimationPrompt,
     generateSvgNarrationPrompt, generateLatexFixPrompt, generateGradeRecognitionPrompt, generateQuestionSplitPrompt,
     generateTextFixPrompt,
     SVG_ANIMATION_REQUEST, SVG_NARRATION_REQUEST,
 } from './prompts';
 import type { FigureCanvas, PromptOptions, PromptRequest, LatexFixField } from './prompts';
-import type { AnswerGradingInput, GradeLevel, MasteryEvaluationInput, TagSuggestionInput } from './types';
+import type { AnswerGradingInput, ExamAnswerGradingInput, GradeLevel, MasteryEvaluationInput, TagSuggestionInput } from './types';
 import type { LatexFixInput } from './latex-fix';
 import type { QuestionSplitInput } from './question-split';
 import { splitImagePages } from './question-split';
 import type { TextFixInput } from './text-fix';
+import type { TeachingRuleResolution } from './teaching-rules/types';
 
 // 只有受限的控制值可以进入系统规则；所有自由文本通过 JSON 数据消息传递。
 function safeGrade(value?: string | null): string | null {
@@ -84,9 +85,9 @@ export function generateSimilarQuestionRequest(language: 'zh' | 'en', originalQu
     );
 }
 
-export function generateReanswerRequest(language: 'zh' | 'en', questionText: string, subject?: string | null, options: PromptOptions = {}, gradeSemester?: string | null): PromptRequest {
+export function generateReanswerRequest(language: 'zh' | 'en', questionText: string, subject?: string | null, options: PromptOptions = {}, gradeSemester?: string | null, teachingRule?: TeachingRuleResolution): PromptRequest {
     return createPromptRequest(
-        generateReanswerPrompt(language, ref('questionText'), safeSubject(subject), referenceOptions(options), safeGrade(gradeSemester)),
+        generateReanswerPrompt(language, ref('questionText'), safeSubject(subject), referenceOptions(options), safeGrade(gradeSemester), teachingRule),
         { questionText, subject, gradeSemester, tagOptions: inputOptions(options) },
     );
 }
@@ -100,6 +101,22 @@ export function generateGradingRequest(input: AnswerGradingInput): PromptRequest
         questionText: ref('questionText'), answerText: ref('answerText'), analysis: ref('analysis'),
         userAnswer: ref('userAnswer'), language: input.language,
     }), { ...input });
+}
+
+/** 试卷逐题批改：作答图片只随请求发送，不重复放入 JSON 数据消息 */
+export function generateExamGradingRequest(input: ExamAnswerGradingInput): PromptRequest {
+    return createPromptRequest(generateExamGradingPrompt({
+        questionText: ref('questionText'), answerText: ref('answerText'), analysis: ref('analysis'),
+        questionType: input.questionType, studentAnswerText: input.studentAnswerText,
+        subQuestions: input.subQuestions, hasImage: !!input.imageBase64, language: input.language,
+    }), {
+        questionText: input.questionText,
+        answerText: input.answerText,
+        analysis: input.analysis ?? null,
+        questionType: input.questionType ?? null,
+        studentAnswerText: input.studentAnswerText ?? null,
+        subQuestions: input.subQuestions ?? [],
+    });
 }
 
 export function generateMasteryRequest(input: MasteryEvaluationInput): PromptRequest {
@@ -123,7 +140,8 @@ export function generateTagSuggestRequest(input: TagSuggestionInput): PromptRequ
         questionText: ref('questionText'), answerText: ref('answerText'), analysis: ref('analysis'),
         wrongAnswerText: ref('wrongAnswerText'), mistakeAnalysis: ref('mistakeAnalysis'),
         subject: safeSubject(input.subject) || '本题学科', allowedTags: [ref('allowedTags')], gradeSemester: safeGrade(input.gradeSemester),
-        allowCustom: input.allowCustom === true,
+        allowCustom: input.allowCustom === true, customQuestionTypes: input.customQuestionTypes,
+        subQuestionCount: input.subQuestions?.length ?? 0,
     }), { ...input });
 }
 
@@ -145,6 +163,14 @@ export function generateFigureLocateRequest(questionText?: string | null): Promp
 
 export function generateFigureFixRequest(figureSvg: string, xmlError: string): PromptRequest {
     return createPromptRequest(generateFigureFixPrompt(ref('figureSvg'), ref('xmlError')), { figureSvg, xmlError });
+}
+
+/** 解析配图请求：题目文字与解析均经数据消息传入，已有题目配图作为绘制基础 */
+export function generateAnalysisFigureRequest(questionText: string, analysis: string, figureSvg?: string | null): PromptRequest {
+    return createPromptRequest(
+        generateAnalysisFigurePrompt(ref('questionText'), ref('analysis'), ref('figureSvg')),
+        { questionText, analysis, figureSvg: figureSvg ?? null },
+    );
 }
 
 /** 比对校正请求；画布尺寸无效时返回 null，此时无法对应坐标，不做比对 */

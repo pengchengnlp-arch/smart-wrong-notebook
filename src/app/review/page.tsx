@@ -7,7 +7,11 @@ import { ReviewDrawDrawer } from "@/components/review/review-draw-drawer";
 import { ReviewHistoryCard, retryReviewSession } from "@/components/review/review-session-summary";
 import type { RetryRange } from "@/components/review/review-session-summary";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { LoadErrorState } from "@/components/ui/load-error-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -66,6 +70,7 @@ function ReviewContent() {
             const data = await apiClient.get<PaginatedResponse<unknown>>("/api/review/due?page=1&pageSize=1");
             setDueTotal(data.suggestedTotal ?? data.total);
         } catch (error) {
+            setLoadError(true);
             frontendLogger.error('[Review]', 'Failed to fetch due reviews', { error });
         }
     }, []);
@@ -168,6 +173,12 @@ function ReviewContent() {
         } finally {
             setStarting(false);
         }
+    };
+
+    /** 复习卡片的知识点标签跳转到所属错题本，并按标签筛选 */
+    const openTag = (item: DueReviewItem, tag: string) => {
+        const query = `tag=${encodeURIComponent(tag)}`;
+        router.push(item.subjectId ? `/notebooks/${item.subjectId}?${query}` : `/notebooks?${query}`);
     };
 
     return (

@@ -33,7 +33,7 @@ export interface ErrorListQueryDeps {
             select: { id: true };
         }): Promise<{ id: string } | null>;
         findMany(args: {
-            where: { parentId: string };
+            where: { parentId: { in: string[] } };
             select: { id: true };
         }): Promise<{ id: string }[]>;
     };
@@ -78,9 +78,14 @@ export async function buildErrorListWhere(
     params: ErrorListQueryParams,
     userId: string,
     masteryThreshold: number,
-    deps: ErrorListQueryDeps
+    deps: ErrorListQueryDeps,
+    accessibleSubjectIds: string[] = []
 ): Promise<Prisma.ErrorItemWhereInput> {
-    const whereClause: Prisma.ErrorItemWhereInput = { userId };
+    // 共享错题本的题可能由成员创建（ErrorItem.userId 不同），按可访问错题本一并聚合；
+    // 创建者分支只兜底无错题本的历史数据，成员被移除后不再看到留在他人错题本中的题
+    const whereClause: Prisma.ErrorItemWhereInput = accessibleSubjectIds.length === 0
+        ? { userId, subjectId: null }
+        : { OR: [{ userId, subjectId: null }, { subjectId: { in: accessibleSubjectIds } }] };
 
     if (params.subjectId) {
         whereClause.subjectId = params.subjectId;
@@ -98,6 +103,7 @@ export async function buildErrorListWhere(
                 { analysis: { contains: params.query } },
                 { wrongAnswerText: { contains: params.query } },
                 { mistakeAnalysis: { contains: params.query } },
+                { tags: { some: { name: { contains: params.query } } } },
                 { knowledgePoints: { contains: params.query } },
                 ...(isShortId(params.query.trim()) ? [{ shortId: params.query.trim() }] : []),
                 ...(parseSeqNoQuery(params.query) !== null ? [{ seqNo: parseSeqNoQuery(params.query) }] : []),
@@ -303,20 +309,22 @@ async function findChapterDescendantTagIds(
 
     if (!chapterTag) return [];
 
-    // 2. 递归查找所有后代标签
+    // 2. 按层级批量查找后代标签：每层一次查询，查询次数等于树深度，而非节点数
     const descendantIds: string[] = [chapterTag.id];
-    const queue: string[] = [chapterTag.id];
+    let currentLevel: string[] = [chapterTag.id];
 
-    while (queue.length > 0) {
-        const parentId = queue.shift()!;
+    while (currentLevel.length > 0) {
         const children = await deps.knowledgeTag.findMany({
-            where: { parentId: parentId },
+            where: { parentId: { in: currentLevel } },
             select: { id: true }
         });
+        if (children.length === 0) break;
+        const nextLevel: string[] = [];
         for (const child of children) {
             descendantIds.push(child.id);
-            queue.push(child.id);
+            nextLevel.push(child.id);
         }
+        currentLevel = nextLevel;
     }
 
     return descendantIds;

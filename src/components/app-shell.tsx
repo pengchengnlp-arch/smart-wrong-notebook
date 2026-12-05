@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { HelpCircle, LogOut, Shield } from "lucide-react";
+import { HelpCircle, LogOut } from "lucide-react";
 import { AdminViewAsBanner } from "@/components/admin/admin-view-as-banner";
 import { EulaUpgradeDialog } from "@/components/eula/eula-upgrade-dialog";
 import { ImportTasksIndicator } from "@/components/import-tasks/import-tasks-indicator";
@@ -24,6 +24,7 @@ import { cn } from "@/lib/utils";
 export function AppShell({ children }: { children: React.ReactNode }) {
     const pathname = usePathname() || "/";
     const { t } = useLanguage();
+    const mobileNavItems = MOBILE_NAV_ITEMS;
     const { data: session, status } = useSession();
     const isAdmin = session?.user?.role === "admin";
     const isBare = isBarePath(pathname);
@@ -47,11 +48,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4 md:h-16 md:px-8">
                     <Link href="/" className="flex shrink-0 items-center gap-2">
                         <Image src={APP_BRAND.iconSrc} alt="" width={32} height={32} className="rounded-lg" priority unoptimized />
-                        {/* 手机上只显示图标，给「识别任务」入口留出位置 */}
-                        <span className="hidden text-base font-semibold tracking-tight sm:inline">{t.pageTitle.base}</span>
+                        {/* 中小屏只显示图标，给导航与「识别任务」入口留出位置 */}
+                        <span className="hidden text-base font-semibold tracking-tight lg:inline">{t.pageTitle.base}</span>
                     </Link>
 
-                    <nav className="ml-4 hidden items-center gap-1 md:flex">
+                    <nav className="ml-2 min-w-0 flex-1 overflow-x-auto hidden items-center gap-1 md:flex lg:ml-4">
                         {NAV_ITEMS.map((item) => {
                             const active = item.match(pathname);
                             const Icon = item.icon;
@@ -60,14 +61,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                                     key={item.key}
                                     href={item.href}
                                     className={cn(
-                                        "flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                                        "flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-2 text-xs font-medium transition-colors lg:gap-1.5 lg:px-3 lg:text-sm",
                                         active
                                             ? "bg-accent text-accent-foreground"
                                             : "text-muted-foreground hover:bg-muted hover:text-foreground"
                                     )}
                                     aria-current={active ? "page" : undefined}
                                 >
-                                    <Icon className="h-4 w-4" />
+                                    <Icon className="hidden h-4 w-4 lg:block" />
                                     {t.nav[item.key]}
                                 </Link>
                             );
@@ -76,20 +77,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
                     <div className="ml-auto flex items-center gap-1">
                         {userName && (
-                            <span className="mr-2 hidden max-w-40 items-center gap-2 truncate text-sm text-muted-foreground lg:flex">
+                            <span className="mr-2 hidden max-w-40 items-center gap-2 truncate text-sm text-muted-foreground xl:flex">
                                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
                                     {userName.slice(0, 1).toUpperCase()}
                                 </span>
                                 <span className="truncate">{userName}</span>
                             </span>
-                        )}
-                        {isAdmin && (
-                            <Link href="/admin" title={t.nav.admin}>
-                                <Button variant="ghost" size="icon" className="rounded-full">
-                                    <Shield className="h-5 w-5" />
-                                    <span className="sr-only">{t.nav.admin}</span>
-                                </Button>
-                            </Link>
                         )}
                         <ImportTasksIndicator className="mr-1" />
                         <Link href="/help/parents" title={t.parentGuide.navTitle} aria-label={t.parentGuide.navTitle}>
@@ -108,6 +101,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                             title={t.app.logout}
                         >
                             <LogOut className="h-5 w-5" />
+                            <span className="sr-only">{t.app.logout}</span>
                         </Button>
                     </div>
                 </div>
@@ -115,12 +109,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <TelemetryNoticeBanner enabled={isAdmin && status === "authenticated" && !eulaGate.pending} />
             <AdminViewAsBanner />
 
-            <div className="pb-20 md:pb-0">{children}</div>
+            <div className="pb-mobile-nav md:pb-0">{children}</div>
             {gate}
 
             <nav className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t bg-card/90 backdrop-blur-md md:hidden print:hidden">
-                <div className="grid h-16" style={{ gridTemplateColumns: `repeat(${MOBILE_NAV_ITEMS.length}, minmax(0, 1fr))` }}>
-                    {MOBILE_NAV_ITEMS.map((item) => {
+                <div className="grid h-16" style={{ gridTemplateColumns: `repeat(${mobileNavItems.length}, minmax(0, 1fr))` }}>
+                    {mobileNavItems.map((item) => {
                         const active = item.match(pathname);
                         const Icon = item.icon;
                         return (

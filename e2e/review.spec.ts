@@ -6,7 +6,7 @@ async function login(page: Page) {
     await page.getByLabel(/邮箱|Email/).fill('admin@localhost');
     await page.getByLabel(/^密码$|^Password$/).fill(ADMIN_PASSWORD);
     await page.getByRole('button', { name: /登录|Login/ }).click();
-    await page.waitForURL('**/', { timeout: 15000 });
+    await page.waitForURL('**/admin', { timeout: 15000 });
 }
 
 test('做错的题计入今日待复习数量，复习页显示历史记录', async ({ page }) => {
@@ -21,7 +21,8 @@ test('做错的题计入今日待复习数量，复习页显示历史记录', as
     const notebook = await notebookRes.json();
     const questionText = `水的化学式是什么？${Date.now() % 1000}`;
     const itemRes = await page.request.post('/api/error-items', {
-        data: { subjectId: notebook.id, questionText, answerText: 'H₂O', analysis: '两个氢原子和一个氧原子。', knowledgePoints: ['化学式'] },
+        data: { subjectId: notebook.id, questionText, answerText: 'H₂O', analysis: '两个氢原子和一个氧原子。', knowledgePoints: ['化学式'],
+            originalImageUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==' },
     });
     expect(itemRes.ok()).toBeTruthy();
     const item = await itemRes.json();

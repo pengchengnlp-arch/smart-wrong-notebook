@@ -6,7 +6,7 @@ async function login(page: Page) {
     await page.getByLabel(/邮箱|Email/).fill('admin@localhost');
     await page.getByLabel(/^密码$|^Password$/).fill(ADMIN_PASSWORD);
     await page.getByRole('button', { name: /登录|Login/ }).click();
-    await page.waitForURL('**/', { timeout: 15000 });
+    await page.waitForURL('**/admin', { timeout: 15000 });
 }
 
 test('新建错题本、搜索和批量删除错题，清空后删除错题本', async ({ page }) => {
@@ -30,7 +30,7 @@ test('新建错题本、搜索和批量删除错题，清空后删除错题本',
     await page.getByText(notebookName).click();
     await page.waitForURL(/\/notebooks\/[^/]+$/);
     const notebookId = new URL(page.url()).pathname.split('/').pop()!;
-    await expect(page.getByText('共 0 道错题')).toBeVisible();
+    await expect(page.getByText('共 0 道错题', { exact: true })).toBeVisible();
 
     // 通过接口录入两道题，避免依赖 AI 识别
     const keep = `保留的题目 ${suffix}`;
@@ -43,7 +43,7 @@ test('新建错题本、搜索和批量删除错题，清空后删除错题本',
         expect((await res.json()).duplicate).toBeFalsy();
     }
     await page.reload();
-    await expect(page.getByText('共 2 道错题')).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText('共 2 道错题', { exact: true })).toBeVisible({ timeout: 15000 });
     await expect(page.getByText(keep)).toBeVisible();
     await expect(page.getByText(remove)).toBeVisible();
 

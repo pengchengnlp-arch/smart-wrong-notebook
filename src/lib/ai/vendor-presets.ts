@@ -3,6 +3,8 @@
  * 本文件不依赖 Node 模块，前端设置界面也会引用。
  */
 
+import type { ThinkingLevel } from './thinking-level';
+
 export interface VendorPreset {
     name: string;        // 中文界面的显示名称
     nameEn: string;      // 英文界面的显示名称
@@ -21,7 +23,7 @@ export const VENDOR_PRESETS = {
         name: 'MiniMax',
         nameEn: 'MiniMax',
         baseUrl: 'https://api.minimax.cn/v1',
-        model: 'MiniMax-M3.1-Flash',
+        model: 'MiniMax-M4',
         envPrefix: 'MINIMAX',
         consoleUrl: 'https://platform.minimax.cn',
         docs: { cn: 'https://platform.minimax.cn/docs/api-reference/api-overview', intl: 'https://platform.minimax.io/docs/api-reference/api-overview', apiKey: 'https://platform.minimax.cn/docs/guides/quickstart-preparation', models: 'https://platform.minimax.cn/docs/guides/models-intro' },
@@ -30,7 +32,7 @@ export const VENDOR_PRESETS = {
         name: '智谱 GLM',
         nameEn: 'Zhipu GLM',
         baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
-        model: 'glm-5.3-flash',
+        model: 'glm-5.4',
         envPrefix: 'GLM',
         consoleUrl: 'https://open.bigmodel.cn',
         docs: { cn: 'https://docs.bigmodel.cn/cn/guide/start/quick-start', intl: 'https://docs.z.ai/guides/overview/quick-start', apiKey: 'https://docs.bigmodel.cn/cn/guide/start/quick-start', models: 'https://docs.bigmodel.cn/cn/guide/start/model-overview' },
@@ -39,7 +41,7 @@ export const VENDOR_PRESETS = {
         name: 'DeepSeek',
         nameEn: 'DeepSeek',
         baseUrl: 'https://api.deepseek.com',
-        model: 'deepseek-v4-flash',
+        model: 'deepseek-flash',
         envPrefix: 'DEEPSEEK',
         consoleUrl: 'https://platform.deepseek.com',
         docs: { cn: 'https://api-docs.deepseek.com/zh-cn/', apiKey: 'https://api-docs.deepseek.com/zh-cn/', models: 'https://api-docs.deepseek.com/zh-cn/quick_start/pricing' },
@@ -58,7 +60,7 @@ export const VENDOR_PRESETS = {
         name: '千问 Qwen',
         nameEn: 'Qwen',
         baseUrl: 'https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1',
-        model: 'qwen3.8-max',
+        model: 'qwen4-max',
         envPrefix: 'QWEN',
         consoleUrl: 'https://bailian.console.aliyun.com',
         docs: { cn: 'https://help.aliyun.com/zh/model-studio/token-plan-personal-quick-start', intl: 'https://www.alibabacloud.com/help/en/model-studio/token-plan-personal-quick-start', apiKey: 'https://help.aliyun.com/zh/model-studio/token-plan-personal-quick-start', models: 'https://help.aliyun.com/zh/model-studio/models' },
@@ -68,7 +70,7 @@ export const VENDOR_PRESETS = {
         name: '阶跃星辰 StepFun',
         nameEn: 'StepFun',
         baseUrl: 'https://api.stepfun.com/step_plan/v1',
-        model: 'step-5-preview',
+        model: 'step-5',
         envPrefix: 'STEPFUN',
         consoleUrl: 'https://platform.stepfun.com',
         docs: { cn: 'https://platform.stepfun.com/docs/zh/guides/developer/openai', intl: 'https://platform.stepfun.ai/docs/en/guides/developer/openai', apiKey: 'https://platform.stepfun.com/docs/zh/guides/developer/openai', models: 'https://platform.stepfun.com/docs/zh/guides/models/list' },
@@ -124,12 +126,12 @@ export const VENDOR_PRESETS = {
         consoleUrl: 'https://cloud.siliconflow.cn',
         docs: { cn: 'https://docs.siliconflow.cn/cn/userguide/quickstart', intl: 'https://docs.siliconflow.com/en/userguide/quickstart', apiKey: 'https://docs.siliconflow.cn/cn/userguide/quickstart', models: 'https://www.siliconflow.cn/pricing' },
     },
-    // 硅基流动国际站：独立账号与地址，新用户有 $1 体验赠金；默认用便宜的视觉模型 Qwen2.5-VL-7B
+    // 硅基流动国际站：独立账号与地址，新用户有 $1 体验赠金；默认用便宜的视觉模型 Qwen3-VL-8B
     'siliconflow-global': {
         name: '硅基流动（国际站）',
         nameEn: 'SiliconFlow (international)',
         baseUrl: 'https://api.siliconflow.com/v1',
-        model: 'Qwen/Qwen2.5-VL-7B-Instruct',
+        model: 'Qwen/Qwen3-VL-8B-Instruct',
         envPrefix: 'SILICONFLOW_GLOBAL',
         consoleUrl: 'https://cloud.siliconflow.com',
         docs: { intl: 'https://docs.siliconflow.com/en/userguide/quickstart', apiKey: 'https://docs.siliconflow.com/en/userguide/quickstart', models: 'https://www.siliconflow.com/pricing' },
@@ -149,7 +151,7 @@ export const VENDOR_PRESETS = {
         name: 'OpenAI Responses API（通用）',
         nameEn: 'OpenAI Responses API (compatible)',
         baseUrl: 'https://api.openai.com/v1',
-        model: 'gpt-6.1-sol',
+        model: 'gpt-6.2-sol',
         envPrefix: 'OPENAI_RESPONSES',
         consoleUrl: 'https://platform.openai.com/api-keys',
         docs: { intl: 'https://platform.openai.com/docs/api-reference/responses/create', apiKey: 'https://platform.openai.com/api-keys', models: 'https://platform.openai.com/docs/models' },
@@ -164,6 +166,8 @@ export interface VendorConfig {
     apiKey?: string;
     baseUrl?: string;
     model?: string;
+    /** 思考等级：按模型列表反馈的能力显示；空表示沿用服务端默认 */
+    thinkingLevel?: ThinkingLevel;
 }
 
 /** 按界面语言取渠道的显示名称 */
@@ -181,12 +185,16 @@ export function hasDefaultApiKey(provider: VendorProviderId): boolean {
     return Boolean((VENDOR_PRESETS[provider] as VendorPreset).defaultApiKey);
 }
 
+/** 渠道配置补齐默认值后的结构；思考等级保持可选 */
+export type ResolvedVendorConfig = Required<Omit<VendorConfig, 'thinkingLevel'>> & Pick<VendorConfig, 'thinkingLevel'>;
+
 /** 未填写的地址和模型使用官方默认值 */
-export function resolveVendorConfig(provider: VendorProviderId, config?: VendorConfig): Required<VendorConfig> {
+export function resolveVendorConfig(provider: VendorProviderId, config?: VendorConfig): ResolvedVendorConfig {
     const preset: VendorPreset = VENDOR_PRESETS[provider];
     return {
         apiKey: config?.apiKey || preset.defaultApiKey || '',
         baseUrl: config?.baseUrl || preset.baseUrl,
         model: config?.model || preset.model,
+        thinkingLevel: config?.thinkingLevel,
     };
 }

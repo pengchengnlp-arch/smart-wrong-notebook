@@ -25,14 +25,17 @@ import { confirmDialog, toast } from "@/lib/feedback";
 import { frontendLogger } from "@/lib/frontend-logger";
 import { locateByShortId } from "@/lib/short-id/short-id-client";
 import { isShortId } from "@/lib/short-id/short-id-format";
-import type { ErrorListFilters, PaperLevelFilter as PaperLevel, TimeFilter } from "@/lib/error-list/error-list-filters";
+import { parseSeqNoQuery } from "@/lib/seq-no/seq-no-format";
 import type { MasteryStatus } from "@/lib/mastery-status";
-import type { ErrorItemSummary, PaginatedResponse } from "@/types/api";
 
 interface ErrorListContentProps {
     subjectId?: string;
     subjectName?: string;
     tagSet?: string;
+    /** 只读共享错题本：隐藏多选与批量操作入口 */
+    readOnly?: boolean;
+    /** 仅所有者或管理员可批量删除 */
+    canDelete?: boolean;
     /** 首次进入时的初始筛选（由外层从 URL 解析后传入），之后改筛选不回写 */
     initialMastery?: MasteryStatus;
     initialTag?: string;
@@ -163,9 +166,22 @@ export function ErrorListContent({ subjectId, subjectName, tagSet = 'default', i
     // 追踪筛选条件是否变化（用于判断是否需要重置页码）
     const prevFiltersRef = useRef(filters);
 
+    // 筛选 Hook 先于分页 Hook 创建，重置页码经 ref 指向分页 Hook 的 setPage
+    const resetPageRef = useRef<() => void>(() => {});
+    const resetPage = useCallback(() => resetPageRef.current(), []);
+    const filters = useErrorListFilters({ subjectId, initialMastery, initialTag, resetPage });
+    const position = useErrorListPosition({
+        subjectId,
+        initialMastery,
+        initialTag,
+        filters: filters.filters,
+        applyFilters: filters.applyFilters,
+        pathname,
+    });
     useEffect(() => {
-        const filtersChanged = prevFiltersRef.current !== filters;
-        prevFiltersRef.current = filters;
+        resetPageRef.current = position.resetPage;
+    }, [position.resetPage]);
+    const batch = useErrorListBatch({ filters: filters.filters, fetchItems: position.fetchItems });
 
         if (filtersChanged && page !== 1) {
             // 筛选条件变化且不在第一页，重置到第一页（会再次触发此 effect）

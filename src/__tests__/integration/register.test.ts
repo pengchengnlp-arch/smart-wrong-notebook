@@ -80,7 +80,7 @@ describe('/api/register', () => {
             mocks.mockPrismaUser.findUnique.mockResolvedValue({ id: 'exists' });
             const send = () => POST(new Request('http://localhost/api/register', {
                 method: 'POST',
-                headers: { 'x-real-ip': '5.5.5.5' },
+                headers: { 'x-forwarded-for': '5.5.5.5' },
                 body: JSON.stringify(validUserData),
             }));
             for (let i = 0; i < 10; i++) {
@@ -172,7 +172,7 @@ describe('/api/register', () => {
 
             const response = await POST(request);
 
-            expect(response.status).toBe(500); // Zod validation error caught as 500
+            expect(response.status).toBe(400);
         });
 
         it('应该拒绝默认密码 123456', async () => {
@@ -202,7 +202,34 @@ describe('/api/register', () => {
 
             const response = await POST(request);
 
-            expect(response.status).toBe(500); // Zod validation error
+            expect(response.status).toBe(400);
+        });
+
+        it('应该拒绝超过 128 字符的密码', async () => {
+            const request = new Request('http://localhost/api/register', {
+                method: 'POST',
+                body: JSON.stringify({
+                    ...validUserData,
+                    password: 'a'.repeat(129),
+                }),
+                headers: { 'Content-Type': 'application/json' },
+            });
+
+            expect((await POST(request)).status).toBe(400);
+        });
+
+        it('并发注册同一邮箱撞唯一约束时返回 409', async () => {
+            mocks.mockPrismaUser.findUnique.mockResolvedValue(null);
+            mocks.mockPrismaUser.create.mockRejectedValue(Object.assign(new Error('Unique constraint failed'), { code: 'P2002' }));
+
+            const response = await POST(new Request('http://localhost/api/register', {
+                method: 'POST',
+                body: JSON.stringify(validUserData),
+                headers: { 'Content-Type': 'application/json' },
+            }));
+
+            expect(response.status).toBe(409);
+            expect((await response.json()).message).toBe('User with this email already exists');
         });
 
         it('应该拒绝空用户名', async () => {
@@ -217,7 +244,21 @@ describe('/api/register', () => {
 
             const response = await POST(request);
 
-            expect(response.status).toBe(500); // Zod validation error
+            expect(response.status).toBe(400);
+        });
+
+        it('注册邮箱会统一去除空白并转为小写', async () => {
+            mocks.mockPrismaUser.findUnique.mockResolvedValue(null);
+            mocks.mockPrismaUser.create.mockResolvedValue({ id: 'new-user-id', email: 'newuser@example.com', name: 'New User' });
+
+            const response = await POST(new Request('http://localhost/api/register', {
+                method: 'POST',
+                body: JSON.stringify({ ...validUserData, email: '  NewUser@Example.COM  ' }),
+                headers: { 'Content-Type': 'application/json' },
+            }));
+
+            expect(response.status).toBe(201);
+            expect(mocks.mockPrismaUser.findUnique).toHaveBeenCalledWith({ where: { email: 'newuser@example.com' } });
         });
 
         it('配置中未指定注册开关时按关闭处理，返回 403', async () => {

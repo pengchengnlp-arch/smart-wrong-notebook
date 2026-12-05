@@ -13,6 +13,10 @@ interface ErrorListProps {
     initialPage?: number;
     /** 页码变化时回写地址栏 */
     onPageChange?: (page: number) => void;
+    /** 只读共享错题本：隐藏多选与批量操作入口 */
+    readOnly?: boolean;
+    /** 仅所有者或管理员可批量删除 */
+    canDelete?: boolean;
 }
 
 /** 从地址参数读取初始筛选（?mastery=new|reviewing|mastered / ?tag=标签名），仅首次进入时生效 */

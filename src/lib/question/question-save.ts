@@ -1,3 +1,5 @@
+import "server-only";
+
 /**
  * 保存一道题目为错题的领域逻辑：校验卷别、补充年级识别、判重与写入。
  * 「添加错题」接口和识别导入任务共用，保证两条路径的验证、判重与年级/卷别规则一致。
@@ -16,17 +18,21 @@ import { normalizeMistakeStatusForSave } from "@/lib/question/mistake-status";
 import { generateUniqueShortId } from "@/lib/short-id/short-id";
 import { allocateSeqNo } from "@/lib/seq-no/seq-no";
 import { resolveNotebookForSubject } from "@/lib/notebook-resolver";
+import { canWriteNotebook, getNotebookRole } from "@/lib/notebook-access";
 import { scheduleMasteryEvaluation } from "@/lib/mastery";
 import type { QuestionSaveOrigin } from "@/lib/question/question-save-hooks";
 import { QUESTION_SAVE_HOOKS } from "@/lib/question/question-save-hooks";
 import { getErrorMessage } from "@/lib/error-message";
 import { normalizeQuestionType } from "@/lib/question/question-type";
 import { findDuplicateQuestion, recordDuplicateQuestion, runQuestionImportTransaction } from "@/lib/question/question-deduplication";
+import { questionTextFingerprint } from "@/lib/question/question-fingerprint";
 import { MAX_FIGURE_SVG_LENGTH, sanitizeFigureSvg } from "@/lib/figure-svg";
 import { MAX_FIGURE_IMAGE_LENGTH, sanitizeFigureImage } from "@/lib/figure-image";
 import { getDefaultPaperLevelGroupId, ensureDefaultPaperGroups } from "@/lib/paper-level";
 import { MAX_PAPER_LEVEL_LENGTH } from "@/lib/constants/paper-level";
 import { DEFAULT_FIGURE_ALIGN, DEFAULT_FIGURE_SCALE, FIGURE_ALIGNS, MAX_FIGURE_SCALE, MIN_FIGURE_SCALE } from "@/lib/figure-scale";
+import { MAX_SUB_QUESTIONS, SubQuestionSchema, parseSubQuestions, serializeSubQuestions, splitSubQuestions, subQuestionTagNames } from "@/lib/question/sub-questions";
+import { MAX_GEOGEBRA_COMMANDS_LENGTH, MAX_ORIGINAL_IMAGE_URL_LENGTH, isValidOriginalImageUrl } from "@/lib/question/input-limits";
 
 const logger = createLogger('question-save');
 
@@ -41,7 +47,10 @@ export const importSchema = z.object({
         (value) => typeof value === 'string' ? value.split(/[,，]/).map((tag) => tag.trim()).filter(Boolean) : value,
         z.array(z.string().trim().min(1).max(200)).max(100).optional(),
     ),
-    originalImageUrl: z.string().max(20 * 1024 * 1024).default(''),
+    originalImageUrl: z.string().trim().max(MAX_ORIGINAL_IMAGE_URL_LENGTH).default('').refine(
+        isValidOriginalImageUrl,
+        { message: 'originalImageUrl must be a bitmap data URI or a site-relative path' },
+    ),
     subjectId: z.string().nullish(),
     subjectName: z.string().max(100).nullish(),
     gradeSemester: z.string().max(100).nullish(),
@@ -56,10 +65,12 @@ export const importSchema = z.object({
     figureSource: z.enum(["svg", "image"]).optional(),
     figureScale: z.number().int().min(MIN_FIGURE_SCALE).max(MAX_FIGURE_SCALE).default(DEFAULT_FIGURE_SCALE),
     figureAlign: z.enum(FIGURE_ALIGNS).default(DEFAULT_FIGURE_ALIGN),
-    geogebraCommands: z.string().nullish(),
+    geogebraCommands: z.string().max(MAX_GEOGEBRA_COMMANDS_LENGTH).nullish(),
     // 宽松接受：无法识别的题型在保存时规范化为 null，不因此拒绝整题
     questionType: z.string().max(200).nullish(),
     source: z.string().trim().max(200).nullish(),
+    /** 多小问结构化内容；未提供时由保存逻辑按题干编号自动拆分 */
+    subQuestions: z.array(SubQuestionSchema).max(MAX_SUB_QUESTIONS).optional(),
 });
 
 export type ImportQuestionInput = z.infer<typeof importSchema>;
@@ -124,7 +135,6 @@ async function saveQuestionInner(user: User, body: ImportQuestionInput, options:
         originalImageUrl,
         subjectId: requestedSubjectId,
         subjectName,
-        paperLevel,
         difficultyStars,
         geogebraCommands,
         source,
@@ -135,12 +145,16 @@ async function saveQuestionInner(user: User, body: ImportQuestionInput, options:
     const figureSvg = sanitizeFigureSvg(body.figureSvg);
     const figureImage = sanitizeFigureImage(body.figureImage);
     const hasFigure = !!body.hasFigure || figureSvg !== null || figureImage !== null;
+    // 识别提示词已按小问输出结构化结果；旧模型或未提供时按题干与答案的编号自动拆分
+    const subQuestions = serializeSubQuestions(
+        body.subQuestions && body.subQuestions.length > 0
+            ? body.subQuestions
+            : splitSubQuestions(questionText, answerText),
+    );
 
-    // 校验传入的 paperLevel 是否有效（不创建分组，分组在事务内按需创建）
-    // 空字符串/空白视同未指定：校对页在没有卷别分组时会提交空串，此时应等事务内创建默认分组
-    const requestedPaperLevel = typeof paperLevel === 'string' ? paperLevel.trim() : null;
-    let resolvedPaperLevel: string | null = null;
-    if (requestedPaperLevel) {
+    // 旧版校对页会用空字符串表示未选卷别；仅校验明确指定的分组。
+    const paperLevel = body.paperLevel?.trim();
+    if (paperLevel) {
         const group = await prisma.paperGroup.findFirst({
             where: { id: requestedPaperLevel, userId: user.id, isActive: true },
             select: { id: true },
@@ -156,7 +170,22 @@ async function saveQuestionInner(user: User, body: ImportQuestionInput, options:
                 },
             };
         }
-        resolvedPaperLevel = group.id;
+    }
+
+    // subjectId 来自多个入口（网页、Openclaw、导入任务等），必须在领域层确认错题本可写（所有者或 edit 成员）。
+    // 只依赖路由层校验会让共用保存函数产生跨用户的 ErrorItem → Subject 关联。
+    if (requestedSubjectId) {
+        if (!canWriteNotebook(await getNotebookRole(user.id, requestedSubjectId))) {
+            return {
+                ok: false,
+                error: {
+                    code: 'QUESTION_SAVE_REFERENCE_INVALID',
+                    stage: 'save',
+                    status: 409,
+                    errorCode: 'DATABASE_ERROR',
+                },
+            };
+        }
     }
 
     const duplicateBeforeRecognition = needsQuestionGradeRecognition(user, body)
@@ -166,12 +195,20 @@ async function saveQuestionInner(user: User, body: ImportQuestionInput, options:
     setStage('save');
     if (!gradeResult.ok) return { ok: false, error: gradeResult.failure };
 
+    // 入库同时写入规范化指纹，后续判重按哈希/长度索引命中，不必全库拉取题干
+    const storedQuestionText = typeof options.extraErrorItemData?.questionText === 'string'
+        ? options.extraErrorItemData.questionText : questionText;
+    const storedOcrText = typeof options.extraErrorItemData?.ocrText === 'string'
+        ? options.extraErrorItemData.ocrText : null;
+    const fingerprint = questionTextFingerprint(storedQuestionText, storedOcrText);
+
     const write = async (tx: Prisma.TransactionClient) => {
         const duplicate = await findDuplicateQuestion(tx, user.id, body);
         if (duplicate) return recordDuplicateQuestion(tx, user.id, duplicate, body);
 
         // 事务内确保默认分组存在（并发安全），并解析默认卷别
-        if (resolvedPaperLevel === null) {
+        let resolvedPaperLevel: string | null = paperLevel || null;
+        if (!resolvedPaperLevel) {
             await ensureDefaultPaperGroups(user.id, tx);
             resolvedPaperLevel = await getDefaultPaperLevelGroupId(user.id, difficultyStars, tx);
         }
@@ -185,7 +222,13 @@ async function saveQuestionInner(user: User, body: ImportQuestionInput, options:
         const finalGradeSemester = gradeResult.gradeSemester;
 
         // 处理知识点标签（限定在当前错题本的标签体系内）
-        const tagNames: string[] = Array.isArray(knowledgePoints) ? knowledgePoints : [];
+        // 小问标签并入整题汇总，保证标签关系里存在逐问知识点，统计按名称也能归入当前体系
+        const subTagNames = parseSubQuestions(subQuestions)
+            .flatMap(subQuestionTagNames);
+        const tagNames: string[] = [...new Set([
+            ...(Array.isArray(knowledgePoints) ? knowledgePoints : []),
+            ...subTagNames,
+        ])];
 
         // 推断学科与标签体系（与新增错题时一致）
         const subject = await tx.subject.findUnique({ where: { id: subjectId || '' } });
@@ -217,7 +260,6 @@ async function saveQuestionInner(user: User, body: ImportQuestionInput, options:
                     wrongAnswerText: wrongAnswerText || null,
                     mistakeAnalysis: mistakeAnalysis || null,
                     mistakeStatus: normalizeMistakeStatusForSave(mistakeStatus, wrongAnswerText),
-                    knowledgePoints: JSON.stringify(tagNames),
                     gradeSemester: finalGradeSemester,
                     paperLevel: resolvedPaperLevel,
                     difficultyStars: difficultyStars ?? null,
@@ -230,8 +272,11 @@ async function saveQuestionInner(user: User, body: ImportQuestionInput, options:
                     geogebraCommands: geogebraCommands || null,
                     questionType,
                     source: source?.trim() || null,
+                    subQuestions,
                     masteryLevel: 0,
                     ...options.extraErrorItemData,
+                    normalizedHash: fingerprint?.normalizedHash ?? null,
+                    normalizedLength: fingerprint?.normalizedLength ?? null,
                     tags: {
                         connect: tagConnections,
                     },

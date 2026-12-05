@@ -84,6 +84,7 @@ describe("parsePreferences", () => {
             enableGeogebra: false,
             enableSvgAnimation: true,
             themePreference: "system",
+            mobileNavFourth: "review",
         } as ImportableBackupFile["user"]);
         expect(prefs).toEqual({
             gradeRecognitionMode: "ai",
@@ -94,6 +95,7 @@ describe("parsePreferences", () => {
             enableGeogebra: false,
             enableSvgAnimation: true,
             themePreference: "system",
+            mobileNavFourth: "review",
         });
     });
 
@@ -108,6 +110,7 @@ describe("parsePreferences", () => {
             gradeRecognitionMode: "bogus",
             masteryThreshold: 1000,
             themePreference: "dark",
+            mobileNavFourth: "bogus",
         } as ImportableBackupFile["user"]);
         expect(prefs).toEqual({ themePreference: "dark" });
     });
@@ -205,6 +208,33 @@ describe("normalizeBackupForImport", () => {
         // 概率值本身保留；写入侧要求概率与评估时间成对，缺任一项则不写入
         expect(item.masteryProbability).toBe(0.9);
         expect(item.masteryEvaluatedAt).toBeUndefined();
+    });
+
+    it("小问字段按合法 JSON 规范化，非法或旧版缺省为 null", () => {
+        const data = asImportable(buildMinimal(BACKUP_VERSION, {
+            errorItems: [{
+                id: "e1", userId: "u1", subjectId: null,
+                originalImageUrl: "", masteryLevel: 0,
+                subQuestions: JSON.stringify([
+                    { index: 2, stem: "第二问", answer: "" },
+                    { index: 1, stem: " 第一问 ", answer: "1" },
+                ]),
+                createdAt: "2024-01-01T00:00:00.000Z", updatedAt: "2024-01-01T00:00:00.000Z",
+                tags: [],
+            }, {
+                id: "e2", userId: "u1", subjectId: null,
+                originalImageUrl: "", masteryLevel: 0,
+                subQuestions: "not-json",
+                createdAt: "2024-01-01T00:00:00.000Z", updatedAt: "2024-01-01T00:00:00.000Z",
+                tags: [],
+            }],
+        }));
+        const items = normalizeBackupForImport(data, true).errorItems;
+        expect(items[0].subQuestions).toBe(JSON.stringify([
+            { index: 1, stem: "第二问", answer: "" },
+            { index: 2, stem: "第一问", answer: "1" },
+        ]));
+        expect(items[1].subQuestions).toBeNull();
     });
 
     it("非当前用户备份不解析偏好设置", () => {

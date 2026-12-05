@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { authOptions } from "@/lib/auth";
-import { getServerSession } from "next-auth";
 import { gunzipSync } from "node:zlib";
-import { unauthorized, internalError, badRequest, forbidden, taskAlreadyRunning } from "@/lib/api-errors";
+import { internalError, badRequest, forbidden, taskAlreadyRunning } from "@/lib/api-errors";
 import { createLogger } from "@/lib/logger";
+import { withUser } from "@/lib/api-handler";
+import type { AuthenticatedContext } from "@/lib/api-handler";
 import { findRunningTask, reserveBackgroundTask } from "@/lib/background-tasks";
 import { importSpeeches } from "@/lib/tts/speech-cache";
 import { parseBackupFile } from "@/lib/backup/format";
@@ -16,21 +16,7 @@ import { recordEvent } from "@/lib/telemetry/server";
 
 const logger = createLogger('api:import');
 
-export async function POST(req: Request) {
-    const session = await getServerSession(authOptions);
-
-    if (!session?.user?.email) {
-        return unauthorized("Not authenticated");
-    }
-
-    const user = await prisma.user.findUnique({
-        where: { email: session.user.email },
-    });
-
-    if (!user) {
-        return unauthorized("User not found");
-    }
-
+export const POST = withUser(async (req: Request, { user, session }: AuthenticatedContext) => {
     const { searchParams } = new URL(req.url);
     const importAll = searchParams.get('all') === 'true';
     // 合并其他账号的备份：非本人邮箱时也允许导入，数据全部归到当前账号，偏好设置不还原
@@ -49,12 +35,35 @@ export async function POST(req: Request) {
         }
 
         const raw = Buffer.from(await req.arrayBuffer());
+        // chunked 请求没有 Content-Length，按实际收到的原始体积再校验一次
+        if (raw.length > MAX_BACKUP_IMPORT_BYTES) {
+            return badRequest(`Request body too large (max ${MAX_BACKUP_IMPORT_BYTES / (1024 * 1024)}MB)`);
+        }
         const gzipped = raw.length > 1 && raw[0] === 0x1f && raw[1] === 0x8b;
-        const decompressed = gzipped ? gunzipSync(raw) : raw;
+        let decompressed: Buffer;
+        if (gzipped) {
+            try {
+                // 解压时就限制输出，避免高压缩比的小文件在长度校验前撑爆内存
+                decompressed = gunzipSync(raw, { maxOutputLength: MAX_BACKUP_IMPORT_BYTES });
+            } catch (error) {
+                if ((error as NodeJS.ErrnoException).code === 'ERR_BUFFER_TOO_LARGE') {
+                    return badRequest(`Import file too large after decompression (max ${MAX_BACKUP_IMPORT_BYTES / (1024 * 1024)}MB)`);
+                }
+                logger.warn({ error, userId: user.id }, 'Invalid gzip backup');
+                return badRequest("Invalid gzip backup file");
+            }
+        } else {
+            decompressed = raw;
+        }
         if (decompressed.length > MAX_BACKUP_IMPORT_BYTES) {
             return badRequest(`Import file too large after decompression (max ${MAX_BACKUP_IMPORT_BYTES / (1024 * 1024)}MB)`);
         }
-        const rawBody: unknown = JSON.parse(decompressed.toString('utf8'));
+        let rawBody: unknown;
+        try {
+            rawBody = JSON.parse(decompressed.toString('utf8'));
+        } catch {
+            return badRequest("Invalid JSON in backup file");
+        }
         const parsed = parseBackupFile(rawBody);
         if (!parsed.success) {
             return badRequest("Invalid import data format");
@@ -113,4 +122,4 @@ export async function POST(req: Request) {
         logger.error({ error, userId: user.id }, 'Import failed');
         return internalError("Failed to import data", { error, scope: "api:import" });
     }
-}
+});

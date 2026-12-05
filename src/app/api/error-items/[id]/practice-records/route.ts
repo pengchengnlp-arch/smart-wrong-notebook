@@ -7,6 +7,7 @@ import { createLogger } from "@/lib/logger";
 import { getAppTimeZone } from "@/lib/config";
 import { computeMasteryState } from "@/lib/mastery";
 import { masteryStatusFromLevel } from "@/lib/mastery-status";
+import { errorItemAccessSelect, resolveErrorItemRole } from "@/lib/notebook-access";
 
 const logger = createLogger('api:error-items:practice-records');
 
@@ -23,7 +24,7 @@ export const GET = withUser(async (_req: Request, { user, params }: RouteContext
         const item = await prisma.errorItem.findUnique({
             where: { id },
             select: {
-                userId: true,
+                ...errorItemAccessSelect(user.id),
                 createdAt: true,
                 masteryLevel: true,
                 masteryProbability: true,
@@ -53,6 +54,8 @@ export const GET = withUser(async (_req: Request, { user, params }: RouteContext
                         masteryEffective: true,
                         originalImageUrl: true,
                         figureSvg: true,
+                        subResults: true,
+                        score: true,
                         createdAt: true,
                         recordedAt: true,
                         examQuestion: { select: { paperId: true, order: true, paper: { select: { title: true } } } },
@@ -64,11 +67,11 @@ export const GET = withUser(async (_req: Request, { user, params }: RouteContext
         if (!item) {
             return notFound("Item not found");
         }
-        if (item.userId !== user.id) {
+        if (!resolveErrorItemRole(user.id, item)) {
             return forbidden("Not authorized to access this item");
         }
 
-        const { userId: _userId, practiceRecords, ...mastery } = item;
+        const { userId: _userId, subjectId: _subjectId, subject: _subject, practiceRecords, ...mastery } = item;
         // 历史记录的 masteryEffective 可能未经严格回填；按完整历史即时重算，保证“提前做对”标记准确
         const { effectiveRecordIds } = computeMasteryState(
             practiceRecords.map((record) => ({ id: record.id, result: record.result, createdAt: record.createdAt })),

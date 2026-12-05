@@ -181,7 +181,7 @@ export function DirectTextEditor({ onSubmit, defaultNotebookId, defaultNotebookN
                     </div>
                     <div className="space-y-2">
                         <Label>{t.editor?.paperLevel || "Paper Level"}</Label>
-                        <PaperGroupSelect value={paperLevel} onChange={setPaperLevel} />
+                        <PaperGroupSelect value={paperLevel} onChange={setPaperLevel} allowUnspecified />
                     </div>
                 </div>
 
@@ -227,7 +227,7 @@ export function DirectTextEditor({ onSubmit, defaultNotebookId, defaultNotebookN
                                 onChange={(e) => field.setter(e.target.value)}
                                 onKeyDown={handleKeyDown}
                                 placeholder={field.placeholder}
-                                className={`${field.minHeight} font-mono text-sm resize-y`}
+                                className={`${field.minHeight} font-mono text-base md:text-sm resize-y`}
                                 disabled={isSaving}
                             />
                             {field.key === "question" && (

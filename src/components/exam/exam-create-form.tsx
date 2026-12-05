@@ -1,7 +1,5 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { Loader2, Wand2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,36 +9,14 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { KnowledgePointSelect } from "@/components/knowledge-point-select";
 import { ExamModeToggle } from "@/components/exam/exam-mode-toggle";
+import { NotebooksSection } from "@/components/exam/exam-create-form/notebooks-section";
+import { QuestionIdsSection } from "@/components/exam/exam-create-form/question-ids-section";
+import { QuestionTypesSection } from "@/components/exam/exam-create-form/question-types-section";
+import { RangeSection } from "@/components/exam/exam-create-form/range-section";
+import { SourceSection } from "@/components/exam/exam-create-form/source-section";
+import { SwitchesTitleSection } from "@/components/exam/exam-create-form/switches-title-section";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { apiClient } from "@/lib/api-client";
-import {
-    clampExamCount,
-    EXAM_FORM_DIFFICULTIES as DIFFICULTIES,
-    EXAM_FORM_MAX_COUNT,
-    EXAM_FORM_PICK_RULES as PICK_RULES,
-    EXAM_FORM_LAST_RESULTS as LAST_RESULTS,
-    EXAM_FORM_PREFERENCES_STORAGE_KEY,
-    EXAM_FORM_SCOPES as SCOPES,
-    parseExamFormPreferences,
-    serializeExamFormPreferences,
-} from "@/lib/exam/exam-form-preferences";
-import { usePaperGroups } from "@/lib/hooks/use-paper-groups";
-import { useStoredValue } from "@/lib/hooks/use-stored-choice";
-import { QUESTION_TYPES, NO_QUESTION_TYPE } from "@/lib/question/question-type";
-import type { QuestionType } from "@/lib/question/question-type";
-import type { ExamFormDifficulty, ExamFormPreferences } from "@/lib/exam/exam-form-preferences";
-import type { Notebook } from "@/types/api";
-
-
-interface CreateExamResponse {
-    id: string;
-    title: string;
-    requestedCount: number;
-    questionCount: number;
-    papers?: { id: string; title: string; questionCount: number }[];
-    warning?: string;
-    error?: string;
-}
+import { useExamCreateForm } from "@/lib/hooks/use-exam-create-form";
 
 interface ExamCreateFormProps {
     /** 创建成功后关闭外层抽屉 */

@@ -8,6 +8,8 @@ import type { Prisma } from "@prisma/client";
 import type {
     ImportableBackupFile,
     ImportedBackupErrorItem,
+    ImportedBackupExamAnswerCrop,
+    ImportedBackupExamAnswerSheet,
     ImportedBackupExamPaper,
     ImportedBackupPracticeRecord,
     ImportedBackupPracticeQuestion,
@@ -21,13 +23,17 @@ import { GRADE_RECOGNITION_MODES } from "@/lib/question/question-grade";
 import { GRADE_SEMESTERS } from "@/lib/grade-options";
 import { parseDifficultyStars } from "@/lib/ai/schema";
 import { sanitizeFigureSvg } from "@/lib/figure-svg";
-import { sanitizeFigureImage } from "@/lib/figure-image";
+import { sanitizeFigureImage, sanitizeUploadedFigureImage } from "@/lib/figure-image";
+import { normalizeFigureSource } from "@/lib/figure-scale";
 import { normalizeFigureAlign, normalizeFigureScale } from "@/lib/figure-scale";
 import { normalizeCustomAnswerSpacePx } from "@/lib/exam/exam-answer-space";
 import { sanitizeSvgAnimation } from "@/lib/svg-animation";
 import { normalizeQuestionType } from "@/lib/question/question-type";
+import { normalizeStoredSubQuestions } from "@/lib/question/sub-questions";
+import { normalizeStoredSubResults, normalizeSubResultScore } from "@/lib/question/sub-results";
 import { EXAM_DIFFICULTIES, EXAM_MODES, EXAM_SCOPES } from "@/lib/exam/exam";
 import { isPracticeResult } from "@/lib/mastery";
+import { MOBILE_NAV_FOURTH_OPTIONS } from "@/lib/mobile-nav";
 
 export type ImportData = ImportableBackupFile;
 
@@ -43,6 +49,7 @@ const PREFERENCE_SCHEMAS = {
     enableGeogebra: z.boolean(),
     enableSvgAnimation: z.boolean(),
     themePreference: z.enum(THEME_PREFERENCES),
+    mobileNavFourth: z.enum(MOBILE_NAV_FOURTH_OPTIONS),
 };
 
 /** 备份中的用户自备 AI 配置（OpenAI 兼容接口）：任一字段不合法时整项跳过 */
@@ -108,9 +115,11 @@ export interface NormalizedErrorItem {
     hasFigure: boolean;
     figureSvg: string | null;
     figureImage: string | null;
-    figureSource: "svg" | "image";
+    figureUploadImage: string | null;
+    figureSource: "svg" | "image" | "upload";
     figureScale: number;
     figureAlign: ReturnType<typeof normalizeFigureAlign>;
+    analysisFigureSvg: string | null;
     answerSpacePx: number | null;
     geogebraCommands: string | null;
     svgAnimation: string | null;
@@ -119,6 +128,23 @@ export interface NormalizedErrorItem {
     createdAt: Date | undefined;
     updatedAt: Date | undefined;
     questionType: string | null;
+    /** 规范化后的 JSON；旧版备份缺省 null */
+    subQuestions: string | null;
+}
+
+/** 规范化的作答区域：日期按导入侧取值 */
+export interface NormalizedExamAnswerCrop {
+    raw: ImportedBackupExamAnswerCrop;
+    createdAt: Date | undefined;
+    updatedAt: Date | undefined;
+}
+
+/** 规范化的作答照片页：日期按导入侧取值 */
+export interface NormalizedExamAnswerSheet {
+    raw: ImportedBackupExamAnswerSheet;
+    createdAt: Date | undefined;
+    updatedAt: Date | undefined;
+    crops: NormalizedExamAnswerCrop[];
 }
 
 /** 规范化的试卷：枚举与日期字段已按导入侧取值 */
@@ -135,6 +161,8 @@ export interface NormalizedExamPaper {
     requestedCount: number;
     tagNames: string | null;
     statuses: string[];
+    /** 旧版文件缺省为空 */
+    answerSheets: NormalizedExamAnswerSheet[];
 }
 
 /** 规范化的复习计划 */
@@ -148,6 +176,10 @@ export interface NormalizedReviewSchedule {
 export interface NormalizedPracticeRecord {
     raw: ImportedBackupPracticeRecord;
     result: 'correct' | 'wrong' | 'not_attempted' | undefined;
+    /** 规范化后的逐小问结果 JSON；旧版备份为空 */
+    subResults: string | null;
+    /** 本次作答的整题得分；旧版备份或非法值为 null */
+    score: number | null;
     createdAt: Date | undefined;
     recordedAt: Date | undefined;
     source: string;
@@ -188,6 +220,7 @@ export interface NormalizedImportData {
     /** 用户自备的 AI 配置；仅当导出文件属于当前账户时才有内容 */
     aiConfig: { baseUrl: string; apiKey: string; model: string } | null;
     subjects: NonNullable<ImportData['subjects']>;
+    notebookShares: NonNullable<ImportData['notebookShares']>;
     systemTags: NonNullable<ImportData['systemTags']>;
     customTags: NonNullable<ImportData['customTags']>;
     errorItems: NormalizedErrorItem[];
@@ -197,6 +230,7 @@ export interface NormalizedImportData {
     practiceQuestions: NormalizedPracticeQuestion[];
     examPapers: NormalizedExamPaper[];
     paperGroups: NonNullable<ImportData['paperGroups']>;
+    customQuestionTypes: NonNullable<ImportData['customQuestionTypes']>;
     questionBanks: NonNullable<ImportData['questionBanks']>;
 }
 
@@ -205,6 +239,8 @@ function normalizeErrorItem(item: ImportedBackupErrorItem): NormalizedErrorItem 
     const masteryEvaluatedAt = masteryProbability === null ? undefined : safeParseDate(item.masteryEvaluatedAt);
     const figureSvg = sanitizeFigureSvg(item.figureSvg);
     const figureImage = sanitizeFigureImage(item.figureImage);
+    const figureUploadImage = sanitizeUploadedFigureImage(item.figureUploadImage);
+    const analysisFigureSvg = sanitizeFigureSvg(item.analysisFigureSvg);
     return {
         raw: item,
         masteryProbability,
@@ -224,12 +260,14 @@ function normalizeErrorItem(item: ImportedBackupErrorItem): NormalizedErrorItem 
             || item.masteryLockUntil !== undefined
             || item.masteryManual !== undefined
             || item.legacyMasteryProbability !== undefined,
-        hasFigure: item.hasFigure === true || figureSvg !== null || figureImage !== null,
+        hasFigure: item.hasFigure === true || figureSvg !== null || figureImage !== null || figureUploadImage !== null,
         figureSvg,
         figureImage,
-        figureSource: item.figureSource === "image" && figureImage ? "image" : "svg",
+        figureUploadImage,
+        figureSource: normalizeFigureSource(item.figureSource, { svg: figureSvg, image: figureImage, upload: figureUploadImage }),
         figureScale: normalizeFigureScale(item.figureScale),
         figureAlign: normalizeFigureAlign(item.figureAlign),
+        analysisFigureSvg,
         answerSpacePx: normalizeCustomAnswerSpacePx(item.answerSpacePx),
         geogebraCommands: typeof item.geogebraCommands === 'string' && item.geogebraCommands ? item.geogebraCommands : null,
         svgAnimation: sanitizeSvgAnimation(item.svgAnimation),
@@ -238,6 +276,7 @@ function normalizeErrorItem(item: ImportedBackupErrorItem): NormalizedErrorItem 
         createdAt: safeParseDate(item.createdAt),
         updatedAt: safeParseDate(item.updatedAt),
         questionType: normalizeQuestionType(item.questionType),
+        subQuestions: normalizeStoredSubQuestions(item.subQuestions),
     };
 }
 
@@ -261,6 +300,17 @@ function normalizeExamPaper(paper: ImportedBackupExamPaper): NormalizedExamPaper
         tagNames: typeof paper.tagNames === 'string' ? paper.tagNames : null,
         // 导出时还在生成的题目不会继续生成，按失败处理，可在试卷页重新生成
         statuses: questions.map((question) => (question.status === 'ready' ? 'ready' : 'failed')),
+        // 旧版文件没有作答照片；切图日期规范化后由写库侧创建
+        answerSheets: (Array.isArray(paper.answerSheets) ? paper.answerSheets : []).map((sheet) => ({
+            raw: sheet,
+            createdAt: safeParseDate(sheet.createdAt),
+            updatedAt: safeParseDate(sheet.updatedAt),
+            crops: (Array.isArray(sheet.crops) ? sheet.crops : []).map((crop) => ({
+                raw: crop,
+                createdAt: safeParseDate(crop.createdAt),
+                updatedAt: safeParseDate(crop.updatedAt),
+            })),
+        })),
     };
 }
 
@@ -268,6 +318,8 @@ function normalizePracticeRecord(record: ImportedBackupPracticeRecord): Normaliz
     return {
         raw: record,
         result: isPracticeResult(record.result) ? record.result : undefined,
+        subResults: normalizeStoredSubResults(record.subResults),
+        score: normalizeSubResultScore(record.score),
         createdAt: safeParseDate(record.createdAt),
         recordedAt: safeParseDate(record.recordedAt),
         source: ['practice', 'manual', 'exam', 'duplicate_import', 'review'].includes(record.source || '') ? record.source! : 'practice',
@@ -349,6 +401,7 @@ export function normalizeBackupForImport(body: ImportData, belongsToCurrentUser:
         hasPreferences: Object.keys(preferences).length > 0,
         aiConfig,
         subjects: body.subjects ?? [],
+        notebookShares: body.notebookShares ?? [],
         systemTags: body.systemTags ?? [],
         customTags: body.customTags ?? [],
         errorItems: body.errorItems.map(normalizeErrorItem),
@@ -362,6 +415,7 @@ export function normalizeBackupForImport(body: ImportData, belongsToCurrentUser:
         practiceQuestions: (body.practiceQuestions ?? []).map(normalizePracticeQuestion),
         examPapers: (body.examPapers ?? []).map(normalizeExamPaper),
         paperGroups: body.paperGroups ?? [],
+        customQuestionTypes: body.customQuestionTypes ?? [],
         questionBanks: body.questionBanks ?? [],
     };
 }

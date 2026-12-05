@@ -6,6 +6,8 @@ import type { AuthenticatedContext } from "@/lib/api-handler";
 import { createLogger } from "@/lib/logger";
 import { batchMoveSchema } from "@/lib/schemas/error-items";
 import { allocateSeqNo } from "@/lib/seq-no/seq-no";
+import { buildBatchResults } from "@/lib/error-list/batch-operation";
+import { canWriteNotebook, getNotebookAccessSets, getNotebookRole, writableErrorItemWhere } from "@/lib/notebook-access";
 
 const logger = createLogger('api:error-items:batch-move');
 
@@ -22,14 +24,14 @@ export const POST = withUser(async (req: Request, { user }: AuthenticatedContext
         }
         const { ids, subjectId } = parsed.data;
 
-        // 目标错题本必须属于当前用户，与单题修改的权限规则一致
-        const targetNotebook = await prisma.subject.findUnique({ where: { id: subjectId } });
-        if (!targetNotebook || targetNotebook.userId !== user.id) {
+        // 目标错题本须可写（所有者或 edit 成员），与单题修改的权限规则一致
+        if (!canWriteNotebook(await getNotebookRole(user.id, subjectId))) {
             return forbidden("Not authorized to move to this notebook");
         }
 
+        const access = await getNotebookAccessSets(user.id);
         const owned = await prisma.errorItem.findMany({
-            where: { id: { in: ids }, userId: user.id },
+            where: { id: { in: ids }, ...writableErrorItemWhere(user.id, access.writeIds) },
             select: { id: true, subjectId: true },
         });
         const ownedIds = owned.map((item) => item.id);
@@ -48,7 +50,11 @@ export const POST = withUser(async (req: Request, { user }: AuthenticatedContext
         }
 
         logger.info({ userId: user.id, subjectId, movedCount, failedCount: failed.length }, 'Batch move completed');
-        return NextResponse.json({ moved: movedCount, failed });
+        return NextResponse.json({
+            moved: movedCount,
+            failed,
+            results: buildBatchResults(ids, new Set(ownedIds)),
+        });
     } catch (error) {
         logger.error({ error }, 'Error in batch move');
         return internalError("Failed to move items");

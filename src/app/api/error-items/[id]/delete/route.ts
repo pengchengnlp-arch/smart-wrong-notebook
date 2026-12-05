@@ -4,6 +4,8 @@ import { forbidden, notFound, internalError } from "@/lib/api-errors";
 import { withUser } from "@/lib/api-handler";
 import type { AuthenticatedContext } from "@/lib/api-handler";
 import { createLogger } from "@/lib/logger";
+import { errorItemAccessSelect, resolveErrorItemRole } from "@/lib/notebook-access";
+import { isAdmin } from "@/lib/auth-utils";
 
 const logger = createLogger('api:error-items:delete');
 
@@ -16,14 +18,16 @@ export const DELETE = withUser(async (_req: Request, { user, params }: RouteCont
         // Verify ownership before deletion
         const errorItem = await prisma.errorItem.findUnique({
             where: { id: id },
+            select: errorItemAccessSelect(user.id),
         });
 
         if (!errorItem) {
             return notFound("Item not found");
         }
 
-        if (errorItem.userId !== user.id) {
-            return forbidden("Not authorized to delete this item");
+        // 删除仅所有者或管理员：edit 共享成员可编辑，但不能删除共享错题
+        if (!isAdmin(user) && resolveErrorItemRole(user.id, errorItem) !== "owner") {
+            return forbidden("Only the owner or an administrator can delete this item");
         }
 
         // Delete the item

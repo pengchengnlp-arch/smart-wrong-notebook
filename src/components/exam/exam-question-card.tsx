@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useTimeZone } from "@/contexts/TimeZoneContext";
-import { formatDateTime } from "@/lib/date-time";
-import { ChevronDown, ChevronUp, Loader2, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Loader2, Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { ExamAttemptList } from "@/components/exam/exam-attempt-list";
 import { MarkdownRenderer } from "@/components/markdown-renderer";
 import { RESULT_BADGE_CLASS } from "@/components/mastery-panel";
 import { MistakeReasonPicker } from "@/components/mistake-reason-picker";
@@ -14,9 +14,15 @@ import { QuestionTextSizeToggle, useQuestionTextLarge } from "@/components/quest
 import { PracticeResultPicker } from "@/components/practice-result-picker";
 import { QuestionFigure } from "@/components/question-figure";
 import { FigureScaleEditor } from "@/components/error-detail/figure-scale-editor";
+import { ImageViewer } from "@/components/error-detail/image-viewer";
 import { ExamQuestionRegenerate } from "@/components/exam/exam-question-regenerate";
 import { ExamQuestionScoreInput } from "@/components/exam/exam-question-score-input";
+import { SubQuestionResultEditor, createSubQuestionResultDraft } from "@/components/sub-question-result-editor";
+import { apiClient } from "@/lib/api-client";
+import { getApiErrorMessage } from "@/lib/error-message";
+import { toast } from "@/lib/feedback";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { useQuestionNo } from "@/contexts/QuestionNumberingContext";
 import { stripFigureDescriptions } from "@/lib/question/question-similarity";
 import type { FigureAlign } from "@/lib/figure-scale";
 import type { MistakeReasonKey } from "@/lib/practice/mistake-reasons";
@@ -29,7 +35,8 @@ interface ExamQuestionCardProps {
     /** 显示题号；缺省用卷内 order。按题型分大题时为全卷连续编号 */
     displayNumber?: number;
     /** 录入模式下的待保存结果；undefined 表示非录入模式 */
-    editingResult?: PracticeResult | null;
+    editingResult?: ExamResultDraft | null;
+    /** 单问题目：标记整题结果 */
     onResultChange?: (result: PracticeResult) => void;
     /** 判错时选择的错因 */
     mistakeKeys?: MistakeReasonKey[];
@@ -37,6 +44,8 @@ interface ExamQuestionCardProps {
     onMistakeChange?: (keys: MistakeReasonKey[], otherText: string) => void;
     /** 录入模式下删除某次已录入的结果 */
     onDeleteAttempt?: (attemptId: string) => void;
+    /** 人工修正某次作答的判定、得分与评语 */
+    onUpdateAttempt?: (attemptId: string, patch: ExamAttemptPatch) => Promise<void>;
     /** 单题重新生成完成后回调 */
     onRegenerated?: () => void;
     /** 统一调整全卷配图比例时的临时预览值 */
@@ -45,10 +54,12 @@ interface ExamQuestionCardProps {
     previewFigureAlign?: FigureAlign | null;
     /** 单题保存配图显示与打印比例、位置 */
     onSaveFigureScale?: (questionId: string, figureScale: number, figureAlign: FigureAlign) => Promise<void>;
-    /** 单题切换配图来源（原图 / AI 重绘） */
-    onSaveFigureSource?: (questionId: string, source: 'svg' | 'image') => Promise<void>;
+    /** 单题切换配图来源（原图 / AI 重绘 / 上传配图） */
+    onSaveFigureSource?: (questionId: string, source: FigureSource) => Promise<void>;
     /** 单题保存分值；null 表示清空该题分值 */
     onSaveScore?: (questionId: string, score: number | null) => Promise<void>;
+    /** 答案与解析初始展开（管理员视角不受限） */
+    defaultShowAnswer?: boolean;
 }
 
 export function ExamQuestionCard({
@@ -62,12 +73,14 @@ export function ExamQuestionCard({
     mistakeOtherText,
     onMistakeChange,
     onDeleteAttempt,
+    onUpdateAttempt,
     onRegenerated,
     previewFigureScale,
     previewFigureAlign,
     onSaveFigureScale,
     onSaveFigureSource,
     onSaveScore,
+    defaultShowAnswer = false,
 }: ExamQuestionCardProps) {
     const { t } = useLanguage();
     const [questionTextLarge] = useQuestionTextLarge();
@@ -83,6 +96,30 @@ export function ExamQuestionCard({
         return typeof mapped === "string" ? mapped : question.error;
     })();
 
+    /** 单题 AI 批改：用本题已切出的作答图判定，成功后刷新试卷详情 */
+    const gradeQuestion = async () => {
+        if (grading) return;
+        setGrading(true);
+        try {
+            const result = await apiClient.post<ExamGradingResponse>(`/api/exams/${paperId}/grade`, {
+                questionIds: [question.id],
+                language,
+            }, { timeout: 180000, recoverable: true });
+            if (result.graded.length > 0) {
+                toast.success(t.exam.aiGradeDone.replace("{count}", String(result.graded.length)));
+                onRegenerated?.();
+            } else {
+                const failure = result.failures[0];
+                const mapped = failure ? (t.errors as Record<string, unknown>)[failure.code] : undefined;
+                toast.error(typeof mapped === "string" ? mapped : t.exam.aiGradeFailed);
+            }
+        } catch (error) {
+            toast.error(getApiErrorMessage(error) || t.exam.aiGradeFailed);
+        } finally {
+            setGrading(false);
+        }
+    };
+
     return (
         <Card>
             <CardContent className="space-y-3 pt-4">
@@ -91,11 +128,11 @@ export function ExamQuestionCard({
                     <QuestionTextSizeToggle className="ml-auto" />
                     {question.errorItemId ? (
                         <Link href={`/error-items/${question.errorItemId}`} className="font-mono text-xs text-primary hover:underline">
-                            {t.exam.source} {question.sourceShortId}
+                            {t.exam.source} {sourceNo}
                         </Link>
                     ) : (
                         <span className="font-mono text-xs text-muted-foreground">
-                            {question.sourceShortId} · {t.exam.sourceDeleted}
+                            {sourceNo} · {t.exam.sourceDeleted}
                         </span>
                     )}
                     {question.notebookName && <Badge variant="secondary">{question.notebookName}</Badge>}
@@ -112,24 +149,45 @@ export function ExamQuestionCard({
                 </div>
 
                 {question.attempts.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
-                        {question.attempts.map((attempt, index) => (
-                            <Badge key={attempt.id} variant="outline" className={`gap-1 font-normal ${RESULT_BADGE_CLASS[attempt.result] || ""}`}>
-                                <span>{t.exam.attemptLabel.replace("{n}", String(index + 1))}</span>
-                                <span className="tabular-nums">{formatDateTime(attempt.createdAt, "MM-dd", timeZone)}</span>
-                                <span className="font-semibold">{t.mastery.results[attempt.result]}</span>
-                                {isEditing && onDeleteAttempt && (
-                                    <button
-                                        type="button"
-                                        aria-label={t.mastery.deleteRecord}
-                                        className="-mr-1 rounded hover:bg-black/10"
-                                        onClick={() => onDeleteAttempt(attempt.id)}
-                                    >
-                                        <X className="h-3 w-3" />
-                                    </button>
-                                )}
-                            </Badge>
-                        ))}
+                    <ExamAttemptList
+                        attempts={question.attempts}
+                        onDelete={onDeleteAttempt ?? (() => undefined)}
+                        onUpdate={onUpdateAttempt ?? (async () => undefined)}
+                    />
+                )}
+
+                {(question.answerCrops?.length ?? 0) > 0 && (
+                    <div className="space-y-1">
+                        <p className="text-xs font-medium text-muted-foreground">{t.exam.answerUpload.answerImage}</p>
+                        <div className="flex flex-wrap gap-2">
+                            {question.answerCrops!.map((crop) => (
+                                <button
+                                    key={crop.id}
+                                    type="button"
+                                    aria-label={t.exam.answerUpload.viewCrop}
+                                    title={t.exam.answerUpload.viewCrop}
+                                    className="rounded border transition-shadow hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+                                    onClick={() => setViewerSrc(crop.image)}
+                                >
+                                    <img
+                                        src={crop.image}
+                                        alt={t.exam.answerUpload.answerImage}
+                                        className="max-h-40 max-w-full rounded object-contain"
+                                    />
+                                </button>
+                            ))}
+                        </div>
+                        {!isEditing && (
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => void gradeQuestion()}
+                                disabled={grading}
+                            >
+                                {grading ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Sparkles className="mr-1 h-3.5 w-3.5" />}
+                                {grading ? t.exam.aiGrading : t.exam.aiGradeQuestion}
+                            </Button>
+                        )}
                     </div>
                 )}
 
@@ -152,6 +210,7 @@ export function ExamQuestionCard({
                                 key={`${question.id}-${question.figureScale ?? 100}-${question.figureAlign ?? "center"}-${question.figureSource ?? "svg"}`}
                                 svg={question.figureSvg}
                                 image={question.figureImage}
+                                uploadImage={question.figureUploadImage}
                                 source={question.figureSource}
                                 scale={question.figureScale}
                                 align={question.figureAlign}
@@ -166,6 +225,7 @@ export function ExamQuestionCard({
                             <QuestionFigure
                                 svg={question.figureSvg}
                                 image={question.figureImage}
+                                uploadImage={question.figureUploadImage}
                                 source={question.figureSource}
                                 scale={previewFigureScale ?? question.figureScale}
                                 align={previewFigureAlign ?? question.figureAlign}
@@ -192,8 +252,25 @@ export function ExamQuestionCard({
                     <ExamQuestionRegenerate paperId={paperId} paperMode={paperMode} question={question} onDone={onRegenerated} />
                 )}
 
-                {isEditing && question.status === "ready" && question.errorItemId && onResultChange && (
-                    <PracticeResultPicker value={editingResult} onChange={onResultChange} size="sm" />
+                {isEditing && question.status === "ready" && question.errorItemId && (
+                    (question.subQuestions?.length ?? 0) > 0 ? (
+                        <SubQuestionResultEditor
+                            questions={question.subQuestions ?? []}
+                            value={editingResult?.subResults ?? createSubQuestionResultDraft(question.subQuestions ?? [])}
+                            onChange={onSubResultChange ?? (() => undefined)}
+                            showScore={question.score !== null && question.score !== undefined}
+                            onGradeSub={paperMode === "original" ? async (subQuestionIndex, userAnswer) => {
+                                const graded = await apiClient.post<{ correct: boolean; reason: string }>("/api/practice/grade", {
+                                    errorItemId: question.errorItemId,
+                                    subQuestionIndex,
+                                    userAnswer,
+                                }, { timeout: EXAM_SUB_GRADE_TIMEOUT, recoverable: true });
+                                return graded;
+                            } : undefined}
+                        />
+                    ) : (
+                        onResultChange && <PracticeResultPicker value={editingResult?.result ?? null} onChange={onResultChange} size="sm" />
+                    )
                 )}
                 {isEditing && question.status === "ready" && editingResult === "wrong" && onMistakeChange && (
                     <MistakeReasonPicker
@@ -205,6 +282,7 @@ export function ExamQuestionCard({
                     />
                 )}
             </CardContent>
+            <ImageViewer src={viewerSrc} onClose={() => setViewerSrc(null)} />
         </Card>
     );
 }

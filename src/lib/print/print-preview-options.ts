@@ -5,7 +5,10 @@ import type { PrintDisplayOptions } from "@/components/print-preview/print-optio
 export const PRINT_OPTIONS_STORAGE_KEY = "print-preview-options";
 
 export const DEFAULT_PRINT_OPTIONS: PrintDisplayOptions = {
-    showQuestionText: false,
+    // 文字模式默认开启：题干自带的配图随文字打印，不再默认把拍照原图铺满纸张
+    showQuestionText: true,
+    // 旧版本总是带原图；新增开关保留，仅控制文字模式无配图时的原图补充
+    showOriginalImage: true,
     showAnswers: false,
     showAnalysis: false,
     showTags: false,
@@ -13,7 +16,7 @@ export const DEFAULT_PRINT_OPTIONS: PrintDisplayOptions = {
     answerSpace: "auto",
 };
 
-const BOOLEAN_KEYS = ["showQuestionText", "showAnswers", "showAnalysis", "showTags"] as const;
+const BOOLEAN_KEYS = ["showQuestionText", "showOriginalImage", "showAnswers", "showAnalysis", "showTags"] as const;
 
 /** 解析本地保存的显示选项；字段缺失或不合法时回退默认值 */
 export function parseStoredPrintOptions(raw: string | null): PrintDisplayOptions {

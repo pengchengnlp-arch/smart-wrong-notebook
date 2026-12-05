@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import { BarChart3, BookOpen, CalendarCheck, PencilRuler, PlusCircle } from "lucide-react";
 import type { translations } from "@/lib/translations";
+import { DEFAULT_MOBILE_NAV_FOURTH, isMobileNavFourth, type MobileNavFourth } from "@/lib/mobile-nav";
 
 /** 导航项 key：对应 translations 中 t.nav 的翻译 key */
 export type NavKey = keyof typeof translations.en.nav;

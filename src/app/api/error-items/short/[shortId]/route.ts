@@ -6,6 +6,7 @@ import type { AuthenticatedContext } from "@/lib/api-handler";
 import { createLogger } from "@/lib/logger";
 import { isShortId } from "@/lib/short-id/short-id";
 import { parseSeqNoQuery } from "@/lib/seq-no/seq-no";
+import { accessibleErrorItemOwnerOrShareWhere, errorItemAccessSelect, resolveErrorItemRole } from "@/lib/notebook-access";
 
 const logger = createLogger('api:error-items:short');
 
@@ -27,7 +28,7 @@ export const GET = withUser(async (_req: Request, { user, params }: RouteContext
 
         if (seqNo !== null) {
             const matches = await prisma.errorItem.findMany({
-                where: { userId: user.id, seqNo },
+                where: { seqNo, ...accessibleErrorItemOwnerOrShareWhere(user.id) },
                 select: { id: true, shortId: true, seqNo: true, subject: { select: { name: true } } },
                 orderBy: { createdAt: 'asc' },
                 take: 20,
@@ -50,8 +51,8 @@ export const GET = withUser(async (_req: Request, { user, params }: RouteContext
         }
 
         if (!isShortId(shortId)) return notFound("Item not found");
-        const item = await prisma.errorItem.findUnique({ where: { shortId }, select: { id: true, userId: true, shortId: true, seqNo: true } });
-        if (!item || item.userId !== user.id) {
+        const item = await prisma.errorItem.findUnique({ where: { shortId }, select: { id: true, shortId: true, ...errorItemAccessSelect(user.id) } });
+        if (!item || !resolveErrorItemRole(user.id, item)) {
             return notFound("Item not found");
         }
         return NextResponse.json({ id: item.id, shortId: item.shortId, seqNo: item.seqNo, notebookName: null });

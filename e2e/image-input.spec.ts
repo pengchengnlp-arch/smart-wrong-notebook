@@ -63,6 +63,8 @@ async function assertBottomCropHandle(page: Page) {
     const selection = cropper.locator('.ReactCrop__crop-selection');
     const handle = cropper.locator('.ReactCrop__drag-handle.ord-se');
     await expect(selection).toBeVisible();
+    // 等进入动画结束再量位置与拖动，避免 zoom-in-95 缩放期间坐标与高度偏移
+    await expect.poll(() => cropper.evaluate((el) => el.getAnimations().length)).toBe(0);
     const viewportBox = await viewport.boundingBox();
     const selectionBox = await selection.boundingBox();
     const handleBox = await handle.boundingBox();
@@ -72,7 +74,7 @@ async function assertBottomCropHandle(page: Page) {
     const before = selectionBox.height;
     await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2);
     await page.mouse.down();
-    await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2 - 40);
+    await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2 - 40, { steps: 5 });
     await page.mouse.up();
     await expect.poll(async () => (await selection.boundingBox())?.height ?? 0).toBeLessThan(before - 10);
 }
@@ -310,6 +312,11 @@ test.describe('手机拍照、相册与文件入口', () => {
         for (const name of ['取消', '确认']) {
             await expect(cropper.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
         }
+        // 底部控制区压缩后，裁剪画布仍留出充足高度（390×844 下不少于 300px）
+        const canvasArea = cropper.locator('.overflow-auto').first();
+        const canvasBox = await canvasArea.boundingBox();
+        expect(canvasBox).not.toBeNull();
+        expect(canvasBox!.height).toBeGreaterThan(300);
     });
 
     test('[E2E-I13] 手机竖向长图的单题裁剪下边线在可视区内，可直接拖动下边', async ({ page, scenario }, testInfo) => {

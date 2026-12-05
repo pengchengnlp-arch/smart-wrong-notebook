@@ -108,7 +108,7 @@ async function savedItemsInDraftOrder(batchId: string) {
     const ids = keys
         .map((key) => tasks.find((task) => task.batchItemKey === key)?.errorItemId)
         .filter((id): id is string => !!id);
-    const items = await database.errorItem.findMany({ where: { id: { in: ids } } });
+    const items = await database.errorItem.findMany({ where: { id: { in: ids } }, include: { tags: { select: { name: true } } } });
     return ids.map((id) => items.find((item) => item.id === id)!);
 }
 const waitSplit = async (id: string) => {
@@ -353,6 +353,21 @@ describe('文字多题批次', () => {
         await waitForImportBatchTasksForTest(batch.id);
         const items = await database.errorItem.findMany({ where: { userId: 'user-1' }, select: { source: true } });
         expect(items.map((item) => item.source)).toEqual(['期中数学试卷', '期中数学试卷']);
+    });
+
+    it('在预览页设置统一来源后开始解析，只写入尚无来源的题，逐题来源优先', async () => {
+        const { batch } = await create({ source: 'text', text: '1．计算 1 + 1。\n2．计算 2 + 2。', targetSubjectId: 'math' });
+        const draft = structuredClone(batch.draft);
+        draft.source = '期末数学试卷';
+        draft.items[0].source = '单独来源';
+        const saved = await PATCH(json({ version: batch.version, draft }, 'PATCH'), params(batch.id));
+        expect(saved.status).toBe(200);
+        const { batch: updated } = await saved.json();
+
+        await start(batch.id, { version: updated.version });
+        await waitForImportBatchTasksForTest(batch.id);
+        const items = await savedItemsInDraftOrder(batch.id);
+        expect(items.map((item) => item.source)).toEqual(['单独来源', '期末数学试卷']);
     });
 
     it('公共材料只作用于所属题组，解析时拼在题干前', async () => {
@@ -1064,7 +1079,7 @@ describe('AI 只补标签（analysis=tags）', () => {
         expect(items[0].answerText).toBe('2');
         expect(items[0].analysis).toBe('1+1=2');
         // AI 补全的知识点、难度、题型落库
-        expect(items[0].knowledgePoints).toContain('分数的意义');
+        expect(items[0].tags.map((tag) => tag.name)).toContain('分数的意义');
         expect(items[0].difficultyStars).toBe(3);
         expect(items[0].questionType).toBe('calculation');
 
@@ -1081,9 +1096,9 @@ describe('AI 只补标签（analysis=tags）', () => {
 
         // 草稿已填全部字段时 AI 不被调用（无缺失字段需要补全）
         expect(mocks.suggestKnowledgeTags).not.toHaveBeenCalled();
-        const items = await database.errorItem.findMany();
+        const items = await database.errorItem.findMany({ include: { tags: { select: { name: true } } } });
         expect(items).toHaveLength(1);
-        expect(items[0].knowledgePoints).toContain('自定义知识点');
+        expect(items[0].tags.map((tag) => tag.name)).toContain('自定义知识点');
         expect(items[0].difficultyStars).toBe(4);
         expect(items[0].questionType).toBe('fill_blank');
     });

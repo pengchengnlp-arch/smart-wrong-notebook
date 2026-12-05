@@ -18,6 +18,7 @@ import {
     replaceVariables,
 } from './shared';
 import type { PromptOptions } from './shared';
+import { buildQuestionTypeRules } from '../../question/custom-question-type';
 
 export const DEFAULT_ANALYZE_TEMPLATE = `【角色与核心任务 (ROLE AND CORE TASK)】
 你是一位世界顶尖的、经验丰富的、专业的跨学科考试分析专家（Interdisciplinary Exam Analysis Expert）。你的核心任务是极致准确地分析用户提供的考试题目图片，全面理解所有文本、图表和隐含约束，并提供一个完整、高度结构化且专业的解决方案。
@@ -63,12 +64,18 @@ ${DIFFICULTY_STARS_RULES}
 </difficulty_stars>
 
 <question_type>
-${QUESTION_TYPE_RULES}
+{{question_type_rules}}
 </question_type>
 
 <mistake_analysis>
 如果图片中包含学生的正式错误解答，请分析错误可能发生在哪一步、为什么错、导致了什么后果；必须忽略零散草稿和人的思考过程，如果没有正式错误解答，请留空。
 </mistake_analysis>
+
+<sub_questions>
+如果题干包含两个及以上小问（如（1）（2）、①②），按小问顺序输出 JSON 数组（仅本标签允许 JSON，字符串内换行用 \\n 转义）：
+[{"index":1,"stem":"第(1)问本身的题干","answer":"第(1)问的答案","tags":["第(1)问核心知识点"],"auxTags":["第(1)问辅助知识点"]},{"index":2,"stem":"第(2)问本身的题干","answer":"第(2)问的答案","tags":["第(2)问核心知识点"],"auxTags":[]}]
+stem 只写该小问本身，不重复整题公共题干；answer 写该小问的最终答案，详细过程仍写在 analysis 中；tags 只写该小问实际考查的核心知识点（从【知识点标签列表】选择，最多 5 个），auxTags 写解题所需的辅助知识点（没有则输出 []）；单小问或没有小问时输出 []。
+</sub_questions>
 
 <question_text>
 在此处填写题目的完整文本。使用 Markdown 格式。所有数学公式使用 LaTeX 符号（行内 $...$，块级 $$...$$）。
@@ -331,10 +338,12 @@ ${politicsTagsString}`;
   }
 
   const template = options?.customTemplate || DEFAULT_ANALYZE_TEMPLATE;
+  const questionTypeRules = buildQuestionTypeRules(QUESTION_TYPE_RULES, options?.customQuestionTypes ?? [], language);
 
   return replaceVariables(template, {
     language_instruction: langInstruction,
     knowledge_points_list: tagsSection,
+    question_type_rules: questionTypeRules,
     grade_instruction: generateGradeInstruction(gradeSemester),
     provider_hints: options?.providerHints || ''
   }).trim() + '\n\n' + [
@@ -342,7 +351,7 @@ ${politicsTagsString}`;
     // 未指定错题本时 subject 为 null，学科由 AI 判断，无法提前知道是否语文，统一附带规则
     generateOutputContract('analyze'), DRAFT_FILTER_RULES, generateChineseTranscriptionRules(subject, referenceText, true), langInstruction, LATEX_RULES,
     generateGradeInstruction(gradeSemester), generateGradeRecognitionInstruction(gradeSemester),
-    tagsSection, DIFFICULTY_STARS_RULES, QUESTION_TYPE_RULES,
+    tagsSection, DIFFICULTY_STARS_RULES, questionTypeRules,
     '有配图时必须输出 figure_box（配图稍后会单独重绘，这里不要输出 SVG）；无配图时留空。\n' + FIGURE_BOX_RULES,
   ].filter(Boolean).join('\n\n');
 }

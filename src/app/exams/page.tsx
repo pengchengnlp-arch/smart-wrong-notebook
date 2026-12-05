@@ -10,6 +10,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageLoading } from "@/components/ui/page-loading";
+import { Pagination } from "@/components/ui/pagination";
 import { ExamCreateDrawer } from "@/components/exam/exam-create-drawer";
 import { ExamStatusBadge } from "@/components/exam/exam-status-badge";
 import { DrillTabs } from "@/components/drill/drill-tabs";
@@ -17,23 +18,25 @@ import { Badge } from "@/components/ui/badge";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { usePageTitle } from "@/lib/page-title";
 import { apiClient } from "@/lib/api-client";
-import type { ExamPaperSummary } from "@/types/api";
+import type { ExamPaperSummary, PaginatedResponse } from "@/types/api";
 
 export default function ExamsPage() {
     const { timeZone } = useTimeZone();
     const { t } = useLanguage();
     usePageTitle(t.exam.title);
-    const [papers, setPapers] = useState<ExamPaperSummary[] | null>(null);
+    const [data, setData] = useState<PaginatedResponse<ExamPaperSummary> | null>(null);
+    const [page, setPage] = useState(1);
     const [showForm, setShowForm] = useState(false);
+    const papers = data?.items ?? null;
 
     useEffect(() => {
-        apiClient.get<ExamPaperSummary[]>("/api/exams")
-            .then((data) => {
-                setPapers(data);
-                if (data.length === 0) setShowForm(true);
+        apiClient.get<PaginatedResponse<ExamPaperSummary>>(`/api/exams?page=${page}`)
+            .then((response) => {
+                setData(response);
+                if (response.total === 0) setShowForm(true);
             })
-            .catch(() => setPapers([]));
-    }, []);
+            .catch(() => setData({ items: [], total: 0, page, pageSize: 50, totalPages: 0 }));
+    }, [page]);
 
     const difficultyLabels = t.practice.difficulty as Record<string, string>;
 
@@ -71,7 +74,7 @@ export default function ExamsPage() {
                                                     <FileText className="h-4 w-4 shrink-0 text-primary" />
                                                     {paper.title}
                                                 </span>
-                                                <ExamStatusBadge status={paper.status} recorded={paper.recordedCount > 0} />
+                                                <ExamStatusBadge status={paper.status} gradedCount={paper.gradedCount} totalCount={paper.readyCount} />
                                             </div>
                                             <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
                                                 <span>{formatDateTime(paper.createdAt, "yyyy-MM-dd HH:mm", timeZone)}</span>
@@ -82,7 +85,9 @@ export default function ExamsPage() {
                                                 ) : (
                                                     <span>{difficultyLabels[paper.difficulty] || paper.difficulty}</span>
                                                 )}
-                                                <span>{paper.recordedCount > 0 ? t.exam.recorded : t.exam.notRecorded}</span>
+                                                {paper.readyCount > 0 && (
+                                                    <span>{t.exam.gradedProgress.replace("{graded}", String(paper.gradedCount)).replace("{total}", String(paper.readyCount))}</span>
+                                                )}
                                             </div>
                                         </CardContent>
                                     </Card>
@@ -91,6 +96,16 @@ export default function ExamsPage() {
                         </div>
                     )}
                 </section>
+
+                {data && (
+                    <Pagination
+                        page={page}
+                        totalPages={data.totalPages}
+                        total={data.total}
+                        pageSize={data.pageSize}
+                        onPageChange={setPage}
+                    />
+                )}
             </div>
         </main>
     );

@@ -9,6 +9,12 @@ import { PRACTICE_RESULTS, scheduleMasteryEvaluation } from "@/lib/mastery";
 import { MISTAKE_REASON_KEYS, parseMistakeReasonText, serializeMistakeReasonKeys } from "@/lib/practice/mistake-reasons";
 import { MAX_FIGURE_SVG_LENGTH, sanitizeFigureSvg } from "@/lib/figure-svg";
 import { recordReviewItem } from "@/lib/review/session";
+import { canWriteNotebook, resolveErrorItemRole, subjectAccessSelect } from "@/lib/notebook-access";
+import type { NotebookRole } from "@/lib/notebook-access";
+import { parseSubQuestions, splitSubQuestions } from "@/lib/question/sub-questions";
+import { deriveSubResultOutcome, missingSubQuestionIndexes, normalizeSubResults, serializeSubResults } from "@/lib/question/sub-results";
+import type { SubQuestion } from "@/lib/question/sub-questions";
+import type { SubQuestionResult } from "@/lib/question/sub-results";
 
 const logger = createLogger('api:practice:record');
 
@@ -25,6 +31,10 @@ const recordSchema = z.object({
     mistakeAnalysis: z.string().max(50000).nullable().optional(),
     mistakeReasonKeys: z.array(z.enum(MISTAKE_REASON_KEYS)).max(MISTAKE_REASON_KEYS.length).optional(),
     figureSvg: z.string().max(MAX_FIGURE_SVG_LENGTH).nullable().optional(),
+    // 逐小问结果：按 index 对应题干中的小问；提供时整题 result/isCorrect/score 由各小问汇总
+    subResults: z.array(z.unknown()).max(10).optional(),
+    // 本次作答的整题得分；有小问结果时以各小问得分之和为准
+    score: z.number().min(0).max(1000).optional(),
     // manual：在错题详情中直接录入结果，不附带新题；review：在复习会话中作答
     source: z.enum(['practice', 'manual', 'review']).optional(),
     // 顺序复习会话：作答同时更新会话里这道题的结果与用时（改判也走这里）
@@ -57,9 +67,14 @@ async function handlePost(req: Request, { user }: AuthenticatedContext) {
             parsed.data.mistakeReasonKeys ?? parseMistakeReasonText(mistakeAnalysis),
         );
         // 兼容旧客户端只传 isCorrect 的情况
-        const result = parsed.data.result
+        let result = parsed.data.result
             ?? (parsed.data.isCorrect === true ? 'correct' : parsed.data.isCorrect === false ? 'wrong' : undefined);
         const figureSvg = sanitizeFigureSvg(parsed.data.figureSvg);
+        let score = parsed.data.score ?? null;
+        // 关联原题的小问边界；有 practiceQuestionId 时按题目文字拆分，手动/复习时用错题已保存的小问
+        let itemSubQuestions: SubQuestion[] = [];
+        // 关联原题的共享角色；只读成员只记录自己的作答，不改写所有者的掌握度
+        let itemRole: NotebookRole | null = null;
 
         const userId = user.id;
 
@@ -84,16 +99,45 @@ async function handlePost(req: Request, { user }: AuthenticatedContext) {
             questionFigureSvg = sanitizeFigureSvg(question.figureSvg);
         }
 
-        // 关联原题时校验归属，防止写入他人的错题
+        // 关联原题时校验访问角色，防止写入不可见的错题；只读共享成员也可记录自己的作答
         if (errorItemId) {
             const item = await prisma.errorItem.findUnique({
                 where: { id: errorItemId },
-                select: { userId: true, subject: { select: { name: true } } },
+                select: {
+                    userId: true,
+                    subjectId: true,
+                    subQuestions: true,
+                    subject: { select: { name: true, ...subjectAccessSelect(userId) } },
+                },
             });
-            if (!item || item.userId !== userId) {
+            const role = item ? resolveErrorItemRole(userId, item) : null;
+            if (!item || !role) {
                 return notFound("Item not found");
             }
+            itemRole = role;
             subject ??= item.subject?.name ?? null;
+            itemSubQuestions = parseSubQuestions(item.subQuestions);
+        }
+
+        // 小问边界：优先按本次记录的题目文字拆分（举一反三变式题），否则用错题已保存的小问（复习/手动录入）
+        const subQuestions = questionText?.trim()
+            ? splitSubQuestions(questionText, answerText)
+            : itemSubQuestions;
+        let subResults: SubQuestionResult[] = [];
+        if (parsed.data.subResults && parsed.data.subResults.length > 0) {
+            if (subQuestions.length === 0) {
+                return validationError("Question has no sub questions", [{ code: 'no_sub_questions', path: ['subResults'], message: 'No sub questions to record' }]);
+            }
+            subResults = normalizeSubResults(parsed.data.subResults, subQuestions);
+            const missing = missingSubQuestionIndexes(subResults, subQuestions);
+            if (missing.length > 0) {
+                return validationError("Each sub question needs a result", missing.map((index) => ({
+                    code: 'missing_sub_result', path: ['subResults'], message: `Sub question ${index} has no result`,
+                })));
+            }
+            const derived = deriveSubResultOutcome(subResults);
+            result = derived.result;
+            score = derived.score;
         }
 
         // 错题的做错记录必须有错因；独立练习（没有关联错题）不强制。
@@ -138,12 +182,14 @@ async function handlePost(req: Request, { user }: AuthenticatedContext) {
                     figureSvg: figureSvg ?? questionFigureSvg,
                     source,
                     ...(reviewSessionId ? { reviewSessionId } : {}),
+                    ...(subResults.length > 0 ? { subResults: serializeSubResults(subResults), score } : (score !== null ? { score } : {})),
                 } : {}),
                 ...(takenAt ? { createdAt: new Date(takenAt) } : {}),
             },
         });
 
-        if (errorItemId && result) {
+        // 只读共享成员只写自己的 PracticeRecord；掌握度属于错题本体，仅所有者与可编辑成员可更新
+        if (errorItemId && result && canWriteNotebook(itemRole)) {
             // 统一由完整历史重算状态：做对不再直接置为已掌握，做错按 72h 规则降级
             scheduleMasteryEvaluation([errorItemId]);
         }

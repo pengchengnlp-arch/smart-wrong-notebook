@@ -51,6 +51,13 @@ for (const profile of viewports) {
             expect(records.map((record) => record.examQuestionId).sort()).toEqual(questions.map((question) => question.id).sort());
             await page.reload();
             await expect(page.getByText('第 1 次', { exact: true }).first()).toBeVisible();
+            // 删除记录的按钮热区不小于 24×24px，便于手机触屏点击
+            const deleteButton = page.getByRole('button', { name: '删除记录', exact: true }).first();
+            await expect(deleteButton).toBeVisible();
+            const deleteBox = await deleteButton.boundingBox();
+            expect(deleteBox).not.toBeNull();
+            expect(deleteBox!.width).toBeGreaterThanOrEqual(24);
+            expect(deleteBox!.height).toBeGreaterThanOrEqual(24);
             expect(await scenario.records()).toHaveLength(2);
             await expect.poll(() => scenario.db.errorItem.count({ where: { id: { in: [a.id, b.id] }, masteryProbability: 0.7 } })).toBe(2);
         });
@@ -121,4 +128,28 @@ test('[E2E-M05] 原题直出：创建原题试卷、列表显示原题标签、�
     await expect(page.getByText('原题', { exact: true }).first()).toBeVisible();
 
     await scenario.control({ hold: false });
+});
+
+test('[E2E-M06] 按指定题号出卷并按输入顺序生成题目', async ({ page, scenario }) => {
+    const a = await scenario.item('A');
+    const b = await scenario.item('B');
+    await scenario.item('C');
+    await scenario.login(page);
+    await scenario.control({ hold: true });
+    await page.goto('/exams');
+
+    await page.getByRole('checkbox', { name: /数学/ }).check();
+    // 题数保留默认 10，指定题号后应按题号个数出题
+    await page.getByLabel('指定题号（可选）').fill(`${b.shortId}, ${a.shortId}`);
+    await page.getByRole('button', { name: '生成试卷', exact: true }).click();
+    await page.waitForURL(/\/exams\/[^/]+$/);
+    const id = new URL(page.url()).pathname.split('/').pop()!;
+    await scenario.control({ hold: false });
+
+    await expect.poll(async () => (await scenario.db.examPaper.findUniqueOrThrow({ where: { id } })).status).toBe('ready');
+    const paper = await scenario.db.examPaper.findUniqueOrThrow({ where: { id } });
+    expect(paper.requestedCount).toBe(2);
+    const questions = await scenario.db.examQuestion.findMany({ where: { paperId: id }, orderBy: { order: 'asc' } });
+    expect(questions.map((question) => question.errorItemId)).toEqual([b.id, a.id]);
+    expect((await scenario.model()).calls.filter((call) => call.operation === 'variant')).toHaveLength(2);
 });

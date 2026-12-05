@@ -75,10 +75,34 @@ export async function buildBackupFile(user: User, exportAll: boolean): Promise<B
         where: userFilter,
         include: {
             questions: { orderBy: { order: 'asc' } },
+            answerSheets: {
+                orderBy: { page: 'asc' },
+                include: { crops: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] } },
+            },
         },
     });
 
     const paperGroups = await prisma.paperGroup.findMany({
+        where: userFilter,
+    });
+
+    // 共享关系随所有者备份导出：记录成员邮箱与角色，导入时按邮箱重建（上游第 27 版起）
+    const notebookShares = await prisma.notebookShare.findMany({
+        where: exportAll ? {} : { subject: { userId: user.id } },
+        select: {
+            id: true,
+            subjectId: true,
+            role: true,
+            status: true,
+            createdAt: true,
+            updatedAt: true,
+            member: { select: { email: true, name: true } },
+            invitedBy: { select: { email: true } },
+        },
+    });
+
+    // 自定义题型按用户隔离；备份后错题的 questionType key 才能在导入端还原名称
+    const customQuestionTypes = await prisma.customQuestionType.findMany({
         where: userFilter,
     });
 
@@ -154,8 +178,24 @@ export async function buildBackupFile(user: User, exportAll: boolean): Promise<B
                 answerSpacePx: normalizeCustomAnswerSpacePx(question.answerSpacePx),
                 score: normalizeExamScore(question.score ?? null),
             })),
+            answerSheets: paper.answerSheets.map(({ userId: _sheetUserId, paperId: _sheetPaperId, crops, ...sheet }) => ({
+                ...sheet,
+                crops: crops.map(({ sheetId: _cropSheetId, ...crop }) => crop),
+            })),
         })),
         paperGroups,
+        notebookShares: notebookShares.map((share) => ({
+            id: share.id,
+            subjectId: share.subjectId,
+            memberEmail: share.member.email,
+            memberName: share.member.name,
+            invitedByEmail: share.invitedBy.email,
+            role: share.role,
+            status: share.status,
+            createdAt: share.createdAt,
+            updatedAt: share.updatedAt,
+        })),
+        customQuestionTypes,
         questionBanks,
         ttsSpeeches,
         importTasks,
@@ -175,6 +215,8 @@ export async function buildBackupFile(user: User, exportAll: boolean): Promise<B
         reviewSessionsCount: reviewSessions.length,
         practiceQuestionsCount: practiceQuestions.length,
         examPapersCount: examPapers.length,
+        notebookSharesCount: notebookShares.length,
+        customQuestionTypesCount: customQuestionTypes.length,
         importTasksCount: importTasks.length,
         importBatchesCount: importBatches.length,
         ttsSpeechesCount: ttsSpeeches.length,

@@ -4,14 +4,16 @@ import { getAppTimeZone } from "@/lib/config";
 import { getDayRange } from "@/lib/date-time";
 import { internalError } from "@/lib/api-errors";
 import { createLogger } from "@/lib/logger";
-import { PRACTICE_RECORD_COUNT } from "@/lib/mastery-status";
+import { getMasteryThreshold } from "@/lib/mastery";
 import { parseStatsRange, getRangeStart } from "@/lib/stats/stats-range";
 import { resolveStatsSubjectId } from "@/lib/stats/stats-filter";
-import { buildWeakTags, type WeakTagSourceItem } from "@/lib/tags/weak-tags";
+import { accessibleErrorItemOwnerOrShareWhere } from "@/lib/notebook-access";
+import { createWeakTagAccumulator } from "@/lib/tags/weak-tags";
 import { withUser } from "@/lib/api-handler";
 import type { AuthenticatedContext } from "@/lib/api-handler";
 
 const logger = createLogger('api:stats:weak-tags');
+const WEAK_TAG_ITEM_BATCH_SIZE = 500;
 
 /**
  * GET /api/stats/weak-tags?range=&subjectId=
@@ -27,6 +29,8 @@ export const GET = withUser(async (req: Request, { user }: AuthenticatedContext)
         const url = new URL(req.url);
         const range = parseStatsRange(url.searchParams.get('range'));
         const subjectIdParam = url.searchParams.get('subjectId');
+        // 统计口径：默认整题；scope=sub 按逐问知识点与逐问作答证据
+        const scope = url.searchParams.get('scope') === 'sub' ? 'sub' : 'item';
 
         const subject = await resolveStatsSubjectId(userId, subjectIdParam);
         const subjectId = subject?.id ?? null;
@@ -36,50 +40,125 @@ export const GET = withUser(async (req: Request, { user }: AuthenticatedContext)
         const recentStart = getDayRange(now, timeZone, -29).start;
         const recentEnd = getDayRange(now, timeZone, 1).end;
 
-        const items = await prisma.errorItem.findMany({
-            where: {
-                userId,
-                ...(subjectId ? { subjectId } : {}),
-                ...(rangeStart ? { createdAt: { gte: rangeStart } } : {}),
-            },
-            select: {
-                id: true,
-                subjectId: true,
-                subject: { select: { name: true } },
-                masteryProbability: true,
-                masteryLevel: true,
-                tags: { select: { name: true, tagSet: true } },
-                _count: PRACTICE_RECORD_COUNT,
-                // 近 30 天作答记录：嵌套关系里带 `not: null` 这类否定过滤时，Prisma 无法按父级 id
-                // 拆分查询，错题超过 999 道会触发 SQLite 参数上限，所以先取回再按 source 过滤。
-                practiceRecords: {
-                    where: {
-                        result: { in: ['correct', 'wrong', 'not_attempted'] },
-                        createdAt: { gte: recentStart, lt: recentEnd },
+        const masteryThreshold = await getMasteryThreshold(userId);
+
+        // 批内直接累加进聚合器，不再把全部错题攒成数组
+        const accumulator = createWeakTagAccumulator({ masteryThreshold, scope, recentStart, recentEnd });
+        const where = {
+            ...accessibleErrorItemOwnerOrShareWhere(userId),
+            ...(subjectId ? { subjectId } : {}),
+            ...(rangeStart ? { createdAt: { gte: rangeStart } } : {}),
+        };
+        // 主键游标分批读取轻字段，避免 OFFSET 重扫与超大关系查询。
+        let cursorId: string | null = null;
+        for (;;) {
+            if (scope === 'sub') {
+                // 小问口径需要逐问标签与全量作答证据；有逐问结果时只认对应小问
+                const items: {
+                    id: string;
+                    subjectId: string | null;
+                    subject: { name: string; tagSet: string } | null;
+                    masteryProbability: number | null;
+                    tags: { name: string; tagSet: string }[];
+                    subQuestions: string | null;
+                    practiceRecords: { result: string | null; difficulty: string | null; subResults: string | null; source: string | null; createdAt: Date }[];
+                }[] = await prisma.errorItem.findMany({
+                    where,
+                    orderBy: { id: 'asc' },
+                    take: WEAK_TAG_ITEM_BATCH_SIZE,
+                    ...(cursorId ? { cursor: { id: cursorId }, skip: 1 } : {}),
+                    select: {
+                        id: true,
+                        subjectId: true,
+                        subject: { select: { name: true, tagSet: true } },
+                        masteryProbability: true,
+                        tags: { select: { name: true, tagSet: true } },
+                        subQuestions: true,
+                        practiceRecords: {
+                            where: {
+                                userId,
+                                result: { in: ['correct', 'wrong', 'not_attempted'] },
+                            },
+                            select: { result: true, difficulty: true, subResults: true, source: true, createdAt: true },
+                        },
                     },
-                    select: { result: true, source: true },
-                },
-            },
-        });
+                });
+                accumulator.add(items.map(item => ({
+                    id: item.id,
+                    subjectId: item.subjectId,
+                    subjectName: item.subject?.name ?? null,
+                    masteryProbability: item.masteryProbability,
+                    tags: item.tags,
+                    practiceRecordCount: 0,
+                    recentResults: [],
+                    subQuestions: item.subQuestions,
+                    subjectTagSet: item.subject?.tagSet ?? null,
+                    practiceHistory: item.practiceRecords.map(record => ({
+                        result: record.result,
+                        difficulty: record.difficulty,
+                        subResults: record.subResults,
+                        source: record.source,
+                        createdAt: record.createdAt,
+                    })),
+                })));
+                cursorId = items[items.length - 1]?.id ?? null;
+                if (items.length < WEAK_TAG_ITEM_BATCH_SIZE) break;
+            } else {
+                const items: {
+                    id: string;
+                    subjectId: string | null;
+                    subject: { name: string } | null;
+                    masteryProbability: number | null;
+                    masteryLevel: number;
+                    tags: { name: string; tagSet: string }[];
+                    _count: { practiceRecords: number };
+                    practiceRecords: { result: string | null; source: string | null }[];
+                }[] = await prisma.errorItem.findMany({
+                    where,
+                    orderBy: { id: 'asc' },
+                    take: WEAK_TAG_ITEM_BATCH_SIZE,
+                    ...(cursorId ? { cursor: { id: cursorId }, skip: 1 } : {}),
+                    select: {
+                        id: true,
+                        subjectId: true,
+                        subject: { select: { name: true } },
+                        masteryProbability: true,
+                        masteryLevel: true,
+                        tags: { select: { name: true, tagSet: true } },
+                        _count: { select: { practiceRecords: { where: { result: { not: null }, userId } } } },
+                        practiceRecords: {
+                            where: {
+                                userId,
+                                result: { in: ['correct', 'wrong', 'not_attempted'] },
+                                createdAt: { gte: recentStart, lt: recentEnd },
+                            },
+                            select: { result: true, source: true },
+                        },
+                    },
+                });
+                accumulator.add(items.map(item => ({
+                    id: item.id,
+                    subjectId: item.subjectId,
+                    subjectName: item.subject?.name ?? null,
+                    masteryProbability: item.masteryProbability,
+                    masteryLevel: item.masteryLevel,
+                    tags: item.tags,
+                    practiceRecordCount: item._count.practiceRecords,
+                    recentResults: item.practiceRecords
+                        .filter(record => record.source !== 'duplicate_import')
+                        .map(record => record.result),
+                })));
+                cursorId = items[items.length - 1]?.id ?? null;
+                if (items.length < WEAK_TAG_ITEM_BATCH_SIZE) break;
+            }
+        }
 
-        const sourceItems: WeakTagSourceItem[] = items.map(item => ({
-            id: item.id,
-            subjectId: item.subjectId,
-            subjectName: item.subject?.name ?? null,
-            masteryProbability: item.masteryProbability,
-            masteryLevel: item.masteryLevel,
-            tags: item.tags,
-            practiceRecordCount: item._count.practiceRecords,
-            recentResults: item.practiceRecords
-                .filter(record => record.source !== 'duplicate_import')
-                .map(record => record.result),
-        }));
-
-        const weakTags = buildWeakTags(sourceItems);
+        const weakTags = accumulator.result(10);
 
         return NextResponse.json({
             weakTags,
             range,
+            scope,
             ...(subjectId ? { subjectId, subjectName: subject?.name } : {}),
         });
     } catch (error) {

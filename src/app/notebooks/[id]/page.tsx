@@ -5,13 +5,14 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageLoading } from "@/components/ui/page-loading";
-import { Plus, Pencil, Trash2 } from "lucide-react";
+import { Plus, Pencil, Trash2, Users } from "lucide-react";
 import Link from "next/link";
 import { ErrorList } from "@/components/error-list";
 import { RenameNotebookDialog } from "@/components/rename-notebook-dialog";
 import { RetagNotebookButton } from "@/components/retag-notebook-button";
 import { RepairFiguresButton } from "@/components/repair-figures-button";
 import { NotebookScopeLabel } from "@/components/notebook-scope-label";
+import { NotebookMembersDialog } from "@/components/notebook-members-dialog";
 
 import { Notebook } from "@/types/api";
 import { apiClient } from "@/lib/api-client";
@@ -31,6 +32,8 @@ export default function NotebookDetailPage() {
     usePageTitle(t.notebooks.title, notebook?.name);
     const [loading, setLoading] = useState(true);
     const [renameDialogOpen, setRenameDialogOpen] = useState(false);
+    const [membersDialogOpen, setMembersDialogOpen] = useState(false);
+    const [deleting, setDeleting] = useState(false);
     // 批量重新生成知识点后递增，用于刷新题目列表
     const [listVersion, setListVersion] = useState(0);
 
@@ -61,7 +64,8 @@ export default function NotebookDetailPage() {
     };
 
     const handleDelete = async () => {
-        if (!notebook) return;
+        if (!notebook || deleting) return;
+        setDeleting(true);
         try {
             // 列表中可能刚删过题目，先取最新题目数再判断
             const latest = await apiClient.get<Notebook>(`/api/notebooks/${notebook.id}`);
@@ -75,6 +79,8 @@ export default function NotebookDetailPage() {
         } catch (error) {
             frontendLogger.error('[NotebookDetail]', 'Failed to delete notebook', { error });
             toast.error(getApiErrorMessage(error) || t.notebooks?.deleteError || "Failed to delete");
+        } finally {
+            setDeleting(false);
         }
     };
 
@@ -84,23 +90,29 @@ export default function NotebookDetailPage() {
 
     if (!notebook) return null;
 
+    const role = notebook.role ?? "owner";
+    const isOwner = role === "owner";
+    const canWrite = role === "owner" || role === "edit";
+    const shareCount = (notebook.shares ?? []).length;
+
     return (
         <main className="mx-auto min-h-screen max-w-6xl px-4 py-6 md:px-8 md:py-8">
             <div className="space-y-6">
                 <PageHeader
                     backHref="/notebooks"
                     title={notebook.name}
-                    titleAddon={
+                    titleAddon={isOwner ? (
                         <Button
                             variant="ghost"
                             size="icon-sm"
                             className="shrink-0 text-muted-foreground"
                             onClick={() => setRenameDialogOpen(true)}
                             title={t.notebooks?.rename || "Rename"}
+                            aria-label={t.notebooks?.rename || "Rename"}
                         >
                             <Pencil className="h-4 w-4" />
                         </Button>
-                    }
+                    ) : undefined}
                     description={
                         <>
                             <NotebookScopeLabel notebook={notebook} />
@@ -122,12 +134,16 @@ export default function NotebookDetailPage() {
                             <Button
                                 variant="outline"
                                 size="sm"
-                                className="text-destructive hover:text-destructive"
-                                onClick={handleDelete}
-                                aria-label={t.common.delete}
+                                onClick={() => setMembersDialogOpen(true)}
+                                aria-label={t.notebooks.sharing.members}
                             >
-                                <Trash2 className="h-4 w-4" />
-                                <span className="hidden sm:inline">{t.common.delete}</span>
+                                <Users className="h-4 w-4" />
+                                <span className="hidden sm:inline">
+                                    {shareCount > 0
+                                        ? t.notebooks.sharing.manageWithCount.replace("{count}", String(shareCount))
+                                        : t.notebooks.sharing.manage}
+                                </span>
+                                {shareCount > 0 && <span className="sm:hidden">{shareCount}</span>}
                             </Button>
                             <RetagNotebookButton notebookId={notebook.id} onFinished={() => setListVersion(v => v + 1)} />
                             <RepairFiguresButton notebookId={notebook.id} onFinished={() => setListVersion(v => v + 1)} />
@@ -136,7 +152,18 @@ export default function NotebookDetailPage() {
                                     <Plus className="h-4 w-4" />
                                     <span className="hidden sm:inline">{t.notebooks?.addError || "Add Error"}</span>
                                 </Button>
-                            </Link>
+                            )}
+                            {canWrite && (
+                                <RetagNotebookButton notebookId={notebook.id} onFinished={() => setListVersion(v => v + 1)} />
+                            )}
+                            {canWrite && (
+                                <Link href={`/notebooks/${notebook.id}/add`}>
+                                    <Button aria-label={t.notebooks?.addError || "Add Error"}>
+                                        <Plus className="h-4 w-4" />
+                                        <span className="hidden sm:inline">{t.notebooks?.addError || "Add Error"}</span>
+                                    </Button>
+                                </Link>
+                            )}
                         </>
                     }
                 />
@@ -153,11 +180,21 @@ export default function NotebookDetailPage() {
                     }}
                 />
 
-                <RenameNotebookDialog
-                    open={renameDialogOpen}
-                    onOpenChange={setRenameDialogOpen}
-                    currentName={notebook.name}
-                    onRename={handleRename}
+                {isOwner && (
+                    <RenameNotebookDialog
+                        open={renameDialogOpen}
+                        onOpenChange={setRenameDialogOpen}
+                        currentName={notebook.name}
+                        onRename={handleRename}
+                    />
+                )}
+
+                <NotebookMembersDialog
+                    notebook={notebook}
+                    open={membersDialogOpen}
+                    onOpenChange={setMembersDialogOpen}
+                    onChanged={() => fetchNotebook(notebook.id)}
+                    onLeft={() => router.replace("/notebooks")}
                 />
             </div>
         </main>

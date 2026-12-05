@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { authOptions } from "@/lib/auth";
-import { getServerSession } from "next-auth";
-import { internalError, unauthorized, forbidden } from "@/lib/api-errors";
+import { internalError } from "@/lib/api-errors";
+import { withAdmin } from "@/lib/api-handler";
+import type { AuthenticatedContext } from "@/lib/api-handler";
 import {
     MATH_CURRICULUM, MATH_GRADE_ORDER,
     PHYSICS_CURRICULUM, PHYSICS_GRADE_ORDER,
@@ -26,19 +26,10 @@ interface TagAssociation {
     errorItemId: string;
     tagName: string;
     subject: string;
+    tagSet: string;
 }
 
-export async function POST() {
-    const session = await getServerSession(authOptions);
-
-    if (!session || !session.user) {
-        return unauthorized();
-    }
-
-    if (session.user.role !== 'admin') {
-        return forbidden("Admin access required for tag migration");
-    }
-
+export const POST = withAdmin(async (_req: Request, { session }: AuthenticatedContext) => {
     try {
         logger.info({ email: session.user.email }, 'Tag migration initiated');
         let totalCreated = 0;
@@ -56,7 +47,7 @@ export async function POST() {
                     id: true,
                     tags: {
                         where: { isSystem: true },
-                        select: { name: true, subject: true }
+                        select: { name: true, subject: true, tagSet: true }
                     }
                 }
             });
@@ -68,6 +59,7 @@ export async function POST() {
                         errorItemId: item.id,
                         tagName: tag.name,
                         subject: tag.subject,
+                        tagSet: tag.tagSet,
                     });
                 }
             }
@@ -77,39 +69,39 @@ export async function POST() {
             logger.info('Step 2: Rebuilding system tags...');
 
             // Math
-            await tx.knowledgeTag.deleteMany({ where: { isSystem: true, subject: 'math' } });
+            await tx.knowledgeTag.deleteMany({ where: { isSystem: true, subject: 'math', tagSet: 'default' } });
             totalCreated += await seedMath(tx, MATH_CURRICULUM, MATH_GRADE_ORDER);
 
             // Physics
-            await tx.knowledgeTag.deleteMany({ where: { isSystem: true, subject: 'physics' } });
+            await tx.knowledgeTag.deleteMany({ where: { isSystem: true, subject: 'physics', tagSet: 'default' } });
             totalCreated += await seedStandardSubject(tx, 'physics', PHYSICS_CURRICULUM, PHYSICS_GRADE_ORDER);
 
             // English
-            await tx.knowledgeTag.deleteMany({ where: { isSystem: true, subject: 'english' } });
+            await tx.knowledgeTag.deleteMany({ where: { isSystem: true, subject: 'english', tagSet: 'default' } });
             totalCreated += await seedStandardSubject(tx, 'english', ENGLISH_CURRICULUM, ENGLISH_GRADE_ORDER);
 
             // Chemistry
-            await tx.knowledgeTag.deleteMany({ where: { isSystem: true, subject: 'chemistry' } });
+            await tx.knowledgeTag.deleteMany({ where: { isSystem: true, subject: 'chemistry', tagSet: 'default' } });
             totalCreated += await seedStandardSubject(tx, 'chemistry', CHEMISTRY_CURRICULUM, CHEMISTRY_GRADE_ORDER);
 
             // Biology
-            await tx.knowledgeTag.deleteMany({ where: { isSystem: true, subject: 'biology' } });
+            await tx.knowledgeTag.deleteMany({ where: { isSystem: true, subject: 'biology', tagSet: 'default' } });
             totalCreated += await seedStandardSubject(tx, 'biology', BIOLOGY_CURRICULUM, BIOLOGY_GRADE_ORDER);
 
             // Chinese
-            await tx.knowledgeTag.deleteMany({ where: { isSystem: true, subject: 'chinese' } });
+            await tx.knowledgeTag.deleteMany({ where: { isSystem: true, subject: 'chinese', tagSet: 'default' } });
             totalCreated += await seedStandardSubject(tx, 'chinese', CHINESE_CURRICULUM, CHINESE_GRADE_ORDER);
 
             // History
-            await tx.knowledgeTag.deleteMany({ where: { isSystem: true, subject: 'history' } });
+            await tx.knowledgeTag.deleteMany({ where: { isSystem: true, subject: 'history', tagSet: 'default' } });
             totalCreated += await seedStandardSubject(tx, 'history', HISTORY_CURRICULUM, HISTORY_GRADE_ORDER);
 
             // Geography
-            await tx.knowledgeTag.deleteMany({ where: { isSystem: true, subject: 'geography' } });
+            await tx.knowledgeTag.deleteMany({ where: { isSystem: true, subject: 'geography', tagSet: 'default' } });
             totalCreated += await seedStandardSubject(tx, 'geography', GEOGRAPHY_CURRICULUM, GEOGRAPHY_GRADE_ORDER);
 
             // Politics
-            await tx.knowledgeTag.deleteMany({ where: { isSystem: true, subject: 'politics' } });
+            await tx.knowledgeTag.deleteMany({ where: { isSystem: true, subject: 'politics', tagSet: 'default' } });
             totalCreated += await seedStandardSubject(tx, 'politics', POLITICS_CURRICULUM, POLITICS_GRADE_ORDER);
 
             // 大学：只有年级根节点，知识点由 AI 在错题本内生成
@@ -138,7 +130,8 @@ export async function POST() {
                         where: {
                             name: assoc.tagName,
                             subject: assoc.subject,
-                            isSystem: true
+                            isSystem: true,
+                            tagSet: assoc.tagSet,
                         },
                         select: { id: true }
                     });
@@ -152,7 +145,9 @@ export async function POST() {
 
                         // 查找执行操作的用户
                         const adminUser = await tx.user.findUnique({
-                            where: { email: session.user!.email! },
+                            where: session.user.id
+                                ? { id: session.user.id }
+                                : { email: session.user!.email! },
                             select: { id: true }
                         });
 
@@ -162,7 +157,8 @@ export async function POST() {
                                 where: {
                                     name: assoc.tagName,
                                     subject: assoc.subject,
-                                    userId: adminUser.id
+                                    userId: adminUser.id,
+                                    tagSet: assoc.tagSet,
                                 },
                                 select: { id: true }
                             });
@@ -181,7 +177,8 @@ export async function POST() {
                                     select: { gradeSemester: true }
                                 });
 
-                                const parentId = await findParentTagIdForGrade(errorItem?.gradeSemester, assoc.subject);
+                                // 必须用事务内新建的年级节点；全局 prisma 读到的是事务前即将删除的旧标签
+                                const parentId = await findParentTagIdForGrade(errorItem?.gradeSemester, assoc.subject, tx, assoc.tagSet);
 
                                 customTag = await tx.knowledgeTag.create({
                                     data: {
@@ -189,7 +186,8 @@ export async function POST() {
                                         subject: assoc.subject,
                                         isSystem: false,
                                         userId: adminUser.id,
-                                        parentId: parentId || null
+                                        parentId: parentId || null,
+                                        tagSet: assoc.tagSet,
                                     },
                                     select: { id: true }
                                 });
@@ -233,4 +231,4 @@ export async function POST() {
         logger.error({ error }, 'Tag migration error');
         return internalError("Failed to migrate tags");
     }
-}
+});

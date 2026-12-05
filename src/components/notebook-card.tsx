@@ -15,6 +15,10 @@ interface NotebookCardProps {
     itemLabel?: string;
     /** 总题数 | 已复习 | 已掌握；未提供时只显示总题数 */
     statsLabel?: string;
+    /** 共享错题本的角色标签；自有错题本不传 */
+    roleLabel?: string;
+    /** 共享错题本的所有者显示名 */
+    ownerName?: string | null;
 }
 
 /** 各学科的图标与配色，便于在列表中一眼区分 */
@@ -33,7 +37,7 @@ const SUBJECT_STYLE: Record<NotebookSubject, { icon: LucideIcon; className: stri
 
 const DEFAULT_STYLE = { icon: BookOpen, className: "bg-accent text-accent-foreground" };
 
-export function NotebookCard({ name, stage, subjectKey, errorCount, onClick, itemLabel = "items", statsLabel }: NotebookCardProps) {
+export function NotebookCard({ name, stage, subjectKey, errorCount, onClick, itemLabel = "items", statsLabel, roleLabel, ownerName }: NotebookCardProps) {
     const scope = resolveNotebookScope({ name, stage, subjectKey });
     const { icon: Icon, className: iconClass } = scope.subject ? SUBJECT_STYLE[scope.subject] : DEFAULT_STYLE;
 
@@ -52,7 +56,17 @@ export function NotebookCard({ name, stage, subjectKey, errorCount, onClick, ite
             </div>
 
             <div className="min-w-0 flex-1">
-                <h3 className="truncate font-semibold">{name}</h3>
+                <h3 className="flex items-center gap-2 truncate font-semibold">
+                    <span className="truncate">{name}</span>
+                    {roleLabel && (
+                        <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+                            {roleLabel}
+                        </span>
+                    )}
+                </h3>
+                {ownerName && (
+                    <p className="truncate text-xs text-muted-foreground">{ownerName}</p>
+                )}
                 <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
                     {statsLabel ? (
                         <span className="tabular-nums text-foreground">{statsLabel}</span>

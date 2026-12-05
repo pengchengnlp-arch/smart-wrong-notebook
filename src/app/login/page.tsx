@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { signIn } from "next-auth/react";
+import { getSession, signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -60,6 +60,7 @@ export default function LoginPage() {
             } else if (result?.error) {
                 setError(t.auth?.login?.failed || 'Login failed');
             } else {
+                // 登录后统一进入学习首页（本 fork 不启用独立管理后台）
                 router.push("/");
                 router.refresh();
             }

@@ -7,6 +7,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // Use vi.hoisted to ensure mocks are initialized before module imports
 const mocks = vi.hoisted(() => ({
     notifyAiAccountUsersDeleted: vi.fn(),
+    cookieValue: undefined as string | undefined,
+    cookieStore: {
+        get: vi.fn(),
+        set: vi.fn(),
+        delete: vi.fn(),
+    },
     mockPrismaUser: {
         findUnique: vi.fn(),
         update: vi.fn(),
@@ -30,6 +36,8 @@ vi.mock('@/lib/prisma', () => ({
         $transaction: vi.fn((fn: (tx: unknown) => unknown) => fn({ user: mocks.mockPrismaUser, errorItem: mocks.mockPrismaErrorItem })),
     },
 }));
+
+vi.mock('next/headers', () => ({ cookies: vi.fn(async () => mocks.cookieStore) }));
 
 // Mock next-auth
 vi.mock('next-auth', () => ({
@@ -58,12 +66,31 @@ describe('/api/user', () => {
         email: 'test@example.com',
         name: 'Test User',
         role: 'user',
+        password: 'hashed_secret1',
+    };
+    const viewTarget = {
+        id: 'child-1',
+        email: 'child@example.com',
+        name: 'Child',
+        role: 'user',
+        password: 'hashed_childsecret',
     };
 
     beforeEach(() => {
         vi.clearAllMocks();
-        // withUser 包装器通过 prisma 查询用户，设置默认返回值
-        mocks.mockPrismaUser.findUnique.mockResolvedValue(defaultDbUser);
+        mocks.cookieValue = undefined;
+        mocks.cookieStore.get.mockImplementation(() => mocks.cookieValue ? { value: mocks.cookieValue } : undefined);
+        // withUser 按 session 中的不可变 ID（旧测试 session 没有 ID 时按邮箱）读取当前账号。
+        mocks.mockPrismaUser.findUnique.mockImplementation(async (args: { where?: { id?: string; email?: string } }) => {
+            if (args.where?.id === 'child-1') return viewTarget;
+            if (args.where?.id === 'admin-1') return { ...defaultDbUser, id: 'admin-1', email: 'admin@localhost', name: 'Admin', role: 'admin' };
+            const email = args.where?.email;
+            if (email === 'admin@localhost') return { ...defaultDbUser, id: 'admin-1', email, name: 'Admin', role: 'admin' };
+            if (email === 'normaluser@example.com') return { ...defaultDbUser, id: 'normal-user-1', email };
+            if (email === 'child@example.com') return viewTarget;
+            if (email && email !== defaultDbUser.email) return { ...defaultDbUser, email };
+            return defaultDbUser;
+        });
     });
 
     describe('GET /api/user', () => {
@@ -85,14 +112,37 @@ describe('/api/user', () => {
             expect(data.educationStage).toBe('junior_high');
         });
 
-        it('应该返回 404 当用户不存在', async () => {
+        it('应该返回 401 当用户不存在', async () => {
             mocks.mockPrismaUser.findUnique.mockResolvedValue(null);
 
             const response = await GET();
             const data = await response.json();
 
-            expect(response.status).toBe(404);
-            expect(data.message).toBe('User not found');
+            expect(response.status).toBe(401);
+            expect(data.message).toBe('Authentication required');
+        });
+
+        it('账号停用时 GET 返回 401', async () => {
+            mocks.mockPrismaUser.findUnique.mockResolvedValue({ ...defaultDbUser, isActive: false });
+
+            const response = await GET();
+
+            expect(response.status).toBe(401);
+        });
+
+        it('view-as 模式下 GET 返回目标账号资料', async () => {
+            const { getServerSession } = await import('next-auth');
+            vi.mocked(getServerSession).mockResolvedValue({
+                user: { id: 'admin-1', email: 'admin@localhost', name: 'Admin', role: 'admin' },
+                expires: '2099-01-01',
+            });
+            mocks.cookieValue = 'child-1';
+
+            const response = await GET();
+            const data = await response.json();
+
+            expect(response.status).toBe(200);
+            expect(data.email).toBe('child@example.com');
         });
     });
 
@@ -157,6 +207,31 @@ describe('/api/user', () => {
             expect(response.status).toBe(200);
             expect(mocks.mockPrismaUser.update.mock.calls[0][0].data).toEqual({ themePreference: 'dark' });
             expect(mocks.mockPrismaUser.update.mock.calls[0][0].select.themePreference).toBe(true);
+        });
+
+        it('应该更新手机底部第 4 个入口偏好', async () => {
+            mocks.mockPrismaUser.update.mockResolvedValue({ mobileNavFourth: 'review' });
+
+            const response = await PATCH(new Request('http://localhost/api/user', {
+                method: 'PATCH',
+                body: JSON.stringify({ mobileNavFourth: 'review' }),
+                headers: { 'Content-Type': 'application/json' },
+            }));
+
+            expect(response.status).toBe(200);
+            expect(mocks.mockPrismaUser.update.mock.calls[0][0].data).toEqual({ mobileNavFourth: 'review' });
+            expect(mocks.mockPrismaUser.update.mock.calls[0][0].select.mobileNavFourth).toBe(true);
+        });
+
+        it.each(['paper', '', null])('应该拒绝非法的手机底部第 4 个入口 %s', async (mobileNavFourth) => {
+            const response = await PATCH(new Request('http://localhost/api/user', {
+                method: 'PATCH',
+                body: JSON.stringify({ mobileNavFourth }),
+                headers: { 'Content-Type': 'application/json' },
+            }));
+
+            expect(response.status).toBeGreaterThanOrEqual(400);
+            expect(mocks.mockPrismaUser.update).not.toHaveBeenCalled();
         });
 
         it('应该拒绝不支持的主题偏好', async () => {
@@ -322,7 +397,7 @@ describe('/api/user', () => {
 
             const request = new Request('http://localhost/api/user', {
                 method: 'PATCH',
-                body: JSON.stringify({ password: 'newpassword123' }),
+                body: JSON.stringify({ password: 'newpassword123', currentPassword: 'secret1' }),
                 headers: { 'Content-Type': 'application/json' },
             });
 
@@ -330,6 +405,83 @@ describe('/api/user', () => {
             expect(response.status).toBe(200);
             const updateCall = mocks.mockPrismaUser.update.mock.calls[0][0];
             expect(updateCall.data).not.toHaveProperty('password');
+        });
+
+        it('修改密码缺少当前密码时返回 400', async () => {
+            const response = await PATCH(new Request('http://localhost/api/user', {
+                method: 'PATCH',
+                body: JSON.stringify({ password: 'newpassword123' }),
+                headers: { 'Content-Type': 'application/json' },
+            }));
+
+            expect(response.status).toBe(400);
+            expect((await response.json()).message).toBe('Current password is required');
+            expect(mocks.mockPrismaUser.update).not.toHaveBeenCalled();
+        });
+
+        it('当前密码错误时返回 400，不更新密码', async () => {
+            const response = await PATCH(new Request('http://localhost/api/user', {
+                method: 'PATCH',
+                body: JSON.stringify({ password: 'newpassword123', currentPassword: 'wrong' }),
+                headers: { 'Content-Type': 'application/json' },
+            }));
+
+            expect(response.status).toBe(400);
+            expect((await response.json()).message).toBe('Incorrect current password');
+            expect(mocks.mockPrismaUser.update).not.toHaveBeenCalled();
+        });
+
+        it('管理员首次修改默认密码可不提供当前密码', async () => {
+            const { getServerSession } = await import('next-auth');
+            vi.mocked(getServerSession).mockResolvedValue({
+                user: { email: 'admin@localhost', name: 'Admin', role: 'admin' },
+                expires: '2099-01-01',
+            });
+            mocks.mockPrismaUser.findUnique.mockResolvedValue({
+                ...defaultDbUser, id: 'admin-1', email: 'admin@localhost', name: 'Admin', role: 'admin', password: 'hashed_123456',
+            });
+            mocks.mockPrismaUser.update.mockResolvedValue({ name: 'Admin', email: 'admin@localhost' });
+
+            const response = await PATCH(new Request('http://localhost/api/user', {
+                method: 'PATCH',
+                body: JSON.stringify({ password: 'newAdminPassword123' }),
+                headers: { 'Content-Type': 'application/json' },
+            }));
+
+            expect(response.status).toBe(200);
+            expect(mocks.mockPrismaUser.update.mock.calls[0][0].data.password).toBe('hashed_newAdminPassword123');
+        });
+
+        it('邮箱撞上唯一约束时返回 409', async () => {
+            mocks.mockPrismaUser.update.mockRejectedValue(Object.assign(new Error('Unique constraint failed'), { code: 'P2002' }));
+
+            const response = await PATCH(new Request('http://localhost/api/user', {
+                method: 'PATCH',
+                body: JSON.stringify({ email: 'taken@example.com' }),
+                headers: { 'Content-Type': 'application/json' },
+            }));
+
+            expect(response.status).toBe(409);
+            expect((await response.json()).message).toBe('Email already exists');
+        });
+
+        it('view-as 模式下禁止修改目标账号的密码与邮箱', async () => {
+            const { getServerSession } = await import('next-auth');
+            vi.mocked(getServerSession).mockResolvedValue({
+                user: { id: 'admin-1', email: 'admin@localhost', name: 'Admin', role: 'admin' },
+                expires: '2099-01-01',
+            });
+            mocks.cookieValue = 'child-1';
+
+            for (const body of [{ password: 'newChildPassword', currentPassword: 'childsecret' }, { email: 'new@example.com' }]) {
+                const response = await PATCH(new Request('http://localhost/api/user', {
+                    method: 'PATCH',
+                    body: JSON.stringify(body),
+                    headers: { 'Content-Type': 'application/json' },
+                }));
+                expect(response.status).toBe(403);
+            }
+            expect(mocks.mockPrismaUser.update).not.toHaveBeenCalled();
         });
 
         it('应该接受 admin@localhost 邮箱格式', async () => {
@@ -465,7 +617,7 @@ describe('/api/user', () => {
             const data = await response.json();
 
             expect(response.status).toBe(401);
-            expect(data.message).toBe('Unauthorized');
+            expect(data.message).toBe('Authentication required');
         });
 
         it('未登录用户应该被拒绝访问 PATCH', async () => {
@@ -498,13 +650,39 @@ describe('/api/user', () => {
             const data = await response.json();
 
             expect(response.status).toBe(401);
-            expect(data.message).toBe('Unauthorized');
+            expect(data.message).toBe('Authentication required');
         });
 
 
     });
 
     describe('管理员特有功能', () => {
+        it('带用户 ID 的 session 更新资料时按 ID 定位账号', async () => {
+            const { getServerSession } = await import('next-auth');
+            vi.mocked(getServerSession).mockResolvedValue({
+                user: {
+                    id: 'user-1',
+                    email: 'old@example.com',
+                    name: 'User',
+                    role: 'user',
+                },
+                expires: '2025-12-31',
+            });
+            mocks.mockPrismaUser.update.mockResolvedValue({
+                id: 'user-1',
+                name: 'New User',
+                email: 'new@example.com',
+            });
+
+            await PATCH(new Request('http://localhost/api/user', {
+                method: 'PATCH',
+                body: JSON.stringify({ email: 'new@example.com', name: 'New User' }),
+                headers: { 'Content-Type': 'application/json' },
+            }));
+
+            expect(mocks.mockPrismaUser.update.mock.calls[0][0].where).toEqual({ id: 'user-1' });
+        });
+
         it('管理员修改信息时使用的是自己的 session email', async () => {
             const { getServerSession } = await import('next-auth');
             vi.mocked(getServerSession).mockResolvedValue({
@@ -534,7 +712,7 @@ describe('/api/user', () => {
 
             // 验证更新操作使用了 session 中的 email
             const updateCall = mocks.mockPrismaUser.update.mock.calls[0][0];
-            expect(updateCall.where.email).toBe('admin@localhost');
+            expect(updateCall.where.id).toBe('admin-1');
         });
 
         it('普通用户修改信息时使用的是自己的 session email', async () => {
@@ -566,7 +744,7 @@ describe('/api/user', () => {
 
             // 验证更新操作使用了 session 中的 email（不能修改其他用户）
             const updateCall = mocks.mockPrismaUser.update.mock.calls[0][0];
-            expect(updateCall.where.email).toBe('normaluser@example.com');
+            expect(updateCall.where.id).toBe('normal-user-1');
         });
     });
     describe('DELETE /api/user', () => {
@@ -576,11 +754,11 @@ describe('/api/user', () => {
             headers: { 'Content-Type': 'application/json' },
         });
 
-        it('普通用户输入正确密码后删除自己的账号', async () => {
-            mocks.mockPrismaUser.findUnique.mockResolvedValue({ ...defaultDbUser, password: 'hashed_secret1' });
+        it('管理员输入正确密码后删除自己的账号', async () => {
+            mocks.mockPrismaUser.findUnique.mockResolvedValue({ ...defaultDbUser, role: 'admin', password: 'hashed_secret1' });
             mocks.mockPrismaUser.delete.mockResolvedValue({ id: 'user-1' });
 
-            const response = await DELETE(deleteRequest({ password: 'secret1' }));
+            const response = await DELETE(deleteRequest({ password: 'secret1', confirmEmail: 'test@example.com' }));
 
             expect(response.status).toBe(200);
             expect(await response.json()).toEqual({ success: true });
@@ -589,10 +767,40 @@ describe('/api/user', () => {
             expect(mocks.notifyAiAccountUsersDeleted).toHaveBeenCalledWith(['user-1']);
         });
 
-        it('密码错误时返回 400，不删除账号', async () => {
+        it('学生账号不能自助注销', async () => {
             mocks.mockPrismaUser.findUnique.mockResolvedValue({ ...defaultDbUser, password: 'hashed_secret1' });
 
-            const response = await DELETE(deleteRequest({ password: 'wrong' }));
+            const response = await DELETE(deleteRequest({ password: 'secret1', confirmEmail: 'test@example.com' }));
+
+            expect(response.status).toBe(403);
+            expect(mocks.mockPrismaUser.delete).not.toHaveBeenCalled();
+        });
+
+        it('二次确认账号不一致时返回 400，不校验密码也不删除账号', async () => {
+            mocks.mockPrismaUser.findUnique.mockResolvedValue({ ...defaultDbUser, role: 'admin', password: 'hashed_secret1' });
+
+            const response = await DELETE(deleteRequest({ password: 'secret1', confirmEmail: 'other@example.com' }));
+
+            expect(response.status).toBe(400);
+            expect((await response.json()).message).toBe('Account confirmation does not match');
+            expect(mocks.mockPrismaUser.delete).not.toHaveBeenCalled();
+            expect(mocks.notifyAiAccountUsersDeleted).not.toHaveBeenCalled();
+        });
+
+        it('二次确认可用用户名（大小写不敏感）', async () => {
+            mocks.mockPrismaUser.findUnique.mockResolvedValue({ ...defaultDbUser, role: 'admin', password: 'hashed_secret1' });
+            mocks.mockPrismaUser.delete.mockResolvedValue({ id: 'user-1' });
+
+            const response = await DELETE(deleteRequest({ password: 'secret1', confirmEmail: 'TEST USER' }));
+
+            expect(response.status).toBe(200);
+            expect(mocks.mockPrismaUser.delete).toHaveBeenCalledWith({ where: { id: 'user-1' } });
+        });
+
+        it('管理员密码错误时返回 400，不删除账号', async () => {
+            mocks.mockPrismaUser.findUnique.mockResolvedValue({ ...defaultDbUser, role: 'admin', password: 'hashed_secret1' });
+
+            const response = await DELETE(deleteRequest({ password: 'wrong', confirmEmail: 'test@example.com' }));
 
             expect(response.status).toBe(400);
             expect((await response.json()).message).toBe('Incorrect password');
@@ -600,19 +808,24 @@ describe('/api/user', () => {
             expect(mocks.notifyAiAccountUsersDeleted).not.toHaveBeenCalled();
         });
 
-        it('未提供密码时返回校验错误', async () => {
-            mocks.mockPrismaUser.findUnique.mockResolvedValue({ ...defaultDbUser, password: 'hashed_secret1' });
+        it('管理员未提供密码时返回校验错误', async () => {
+            mocks.mockPrismaUser.findUnique.mockResolvedValue({ ...defaultDbUser, role: 'admin', password: 'hashed_secret1' });
 
-            const response = await DELETE(deleteRequest({}));
+            const response = await DELETE(deleteRequest({ confirmEmail: 'test@example.com' }));
 
             expect(response.status).toBe(400);
             expect(mocks.mockPrismaUser.delete).not.toHaveBeenCalled();
         });
 
-        it('管理员不能注销自己的账号', async () => {
-            mocks.mockPrismaUser.findUnique.mockResolvedValue({ ...defaultDbUser, role: 'admin', password: 'hashed_secret1' });
+        it('view-as 模式下禁止注销目标账号', async () => {
+            const { getServerSession } = await import('next-auth');
+            vi.mocked(getServerSession).mockResolvedValue({
+                user: { id: 'admin-1', email: 'admin@localhost', name: 'Admin', role: 'admin' },
+                expires: '2099-01-01',
+            });
+            mocks.cookieValue = 'child-1';
 
-            const response = await DELETE(deleteRequest({ password: 'secret1' }));
+            const response = await DELETE(deleteRequest({ password: 'childsecret', confirmEmail: 'child@example.com' }));
 
             expect(response.status).toBe(403);
             expect(mocks.mockPrismaUser.delete).not.toHaveBeenCalled();

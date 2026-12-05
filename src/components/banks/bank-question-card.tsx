@@ -10,7 +10,6 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { apiClient } from "@/lib/api-client";
 import { confirmDialog, toast } from "@/lib/feedback";
 import { getApiErrorMessage } from "@/lib/error-message";
-import { GRADE_NAMES } from "@/lib/grade-options";
 import { QUESTION_TYPE_NAMES_EN, QUESTION_TYPE_NAMES_ZH } from "@/lib/question/question-type";
 import type { QuestionType } from "@/lib/question/question-type";
 import type { BankQuestionRow } from "@/lib/question-bank/types";
@@ -23,10 +22,14 @@ interface BankQuestionCardProps {
     onChanged: () => void;
     /** 管理员可删除题库题目；普通账号可加入自己的错题本 */
     canManage: boolean;
+    /** 管理员多选模式：卡片显示选择框 */
+    selectMode?: boolean;
+    selected?: boolean;
+    onToggleSelect?: () => void;
 }
 
 /** 真题库题目卡片：题干、知识点、答案解析，可加入错题本或删除 */
-export function BankQuestionCard({ bankId, question, notebooks, onChanged, canManage }: BankQuestionCardProps) {
+export function BankQuestionCard({ bankId, question, notebooks, onChanged, canManage, selectMode = false, selected = false, onToggleSelect }: BankQuestionCardProps) {
     const { t, language } = useLanguage();
     const [notebookId, setNotebookId] = useState(notebooks[0]?.id ?? "");
     const [busy, setBusy] = useState(false);
@@ -69,12 +72,24 @@ export function BankQuestionCard({ bankId, question, notebooks, onChanged, canMa
     };
 
     const questionTypeNames = language === "zh" ? QUESTION_TYPE_NAMES_ZH : QUESTION_TYPE_NAMES_EN;
-    const gradeName = question.grade ? GRADE_NAMES[question.grade - 1] : null;
+    const gradeName = question.grade ? t.gradeSelection.names[question.grade - 1] : null;
+    const semesterName = question.semester === "上" ? t.gradeSelection.firstSemester : question.semester === "下" ? t.gradeSelection.secondSemester : question.semester ?? "";
 
     return (
-        <div className="space-y-3 rounded-lg border border-border p-4">
+        <div className={`space-y-3 rounded-lg border p-4 ${selectMode && selected ? "border-primary/50 bg-primary/5" : "border-border"}`}>
+            {selectMode && (
+                <label className="flex items-center gap-2 text-xs font-medium">
+                    <input
+                        type="checkbox"
+                        checked={selected}
+                        onChange={onToggleSelect}
+                        aria-label={t.banks.selectQuestion}
+                    />
+                    {t.banks.selectQuestion}
+                </label>
+            )}
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                {gradeName && <span>{gradeName}{question.semester ?? ""}</span>}
+                {gradeName && <span>{gradeName}{semesterName}</span>}
                 {question.questionType && <span>{questionTypeNames[question.questionType as QuestionType] ?? question.questionType}</span>}
                 <DifficultyStars value={question.difficultyStars} showUnrated={false} />
                 {question.source && <span className="truncate">{question.source}</span>}
@@ -113,7 +128,7 @@ export function BankQuestionCard({ bankId, question, notebooks, onChanged, canMa
                 <select
                     value={notebookId}
                     onChange={(event) => setNotebookId(event.target.value)}
-                    className="rounded-md border border-border bg-background px-2 py-1 text-sm"
+                    className="rounded-md border border-border bg-background px-2 py-1 text-base md:text-sm"
                     aria-label={t.banks.targetNotebook}
                 >
                     {notebooks.map((notebook) => (

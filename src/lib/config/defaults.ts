@@ -28,20 +28,22 @@ export const DEFAULT_CONFIG: AppConfig = {
     questionNumbering: DEFAULT_QUESTION_NUMBERING,
     // 配图比对校正默认关闭，避免重绘后额外的带图片 AI 调用；管理员可在「设置 → 通用」开启
     figureReview: process.env.FIGURE_REVIEW === 'true',
+    // 学生端答案与解析默认折叠，避免直接看到解析；管理员可在「设置 → 通用」关闭
+    collapseAnswersForStudents: true,
     openai: {
         instances: process.env.OPENAI_API_KEY ? [{
             id: 'env-default',
             name: 'Default (ENV)',
             apiKey: process.env.OPENAI_API_KEY,
             baseUrl: process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1',
-            model: process.env.OPENAI_MODEL || 'gpt-6.1-sol',
+            model: process.env.OPENAI_MODEL || 'gpt-6.2-sol',
         }] : [],
         activeInstanceId: process.env.OPENAI_API_KEY ? 'env-default' : undefined,
     },
     gemini: {
         apiKey: process.env.GOOGLE_API_KEY,
         baseUrl: process.env.GEMINI_BASE_URL,
-        model: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
+        model: process.env.GEMINI_MODEL || 'gemini-4-hydrogen',
     },
     azure: {
         apiKey: process.env.AZURE_OPENAI_API_KEY,
@@ -83,6 +85,7 @@ export const DEFAULT_CONFIG: AppConfig = {
         analyze: '',
         similar: '',
         reanswer: '',
+        teachingRules: {},
     },
     timeouts: {
         analyze: 180000,
